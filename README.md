@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.7.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability); Event Horizon Extension is still experimental). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.8.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability); Event Horizon Extension is still experimental). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -94,6 +94,7 @@ It looks in `-Dmiracle.java` or `MIRACLE_JAVA` (a Java home or a `java` binary) 
 | `-Dmiracle.java` | none | `Resurrection`: the Java 25+ to relaunch in (a Java home or a `java` binary); also `MIRACLE_JAVA` |
 | `-Dmiracle.javaSearch` | `auto` | `Resurrection`: `explicit` looks only at `miracle.java`/`MIRACLE_JAVA` and `JAVA_HOME` |
 | `-Dmiracle.showCommand` | `false` | `Resurrection`: print the relaunch command |
+| `-Dmiracle.temporis.unsafe` | `auto` | Machina Temporis' stand-in for `sun.misc.Unsafe`: `auto` when this Java denies Unsafe's memory access, `on` always, `off` never |
 
 ### As a Java agent: any launcher, the official one included
 
@@ -361,6 +362,52 @@ rgct.target("net.minecraft.client.renderer.LevelRenderer")
 
 **Don't touch game classes inside `transform()`.** Patches are still being collected at that point, so the class would load unpatched. The loader catches this and refuses to start, naming the mod. An honest crash right away beats a patch that silently didn't apply half an hour into a session.
 
+## Machina Temporis: old calls on a new Java
+
+(Boring name: TimeMachine.) Every game runs on Java 25 here, 1.18.2 as much as 26.3. Old bytecode runs as it is; what breaks is the odd JDK call a new Java took away or denies. So instead of an old JVM, the old call is written out with what Java has now: a macro of new calls. Since 1.8.
+
+### Macros: `everywhere`
+
+A redirect for every method of every class in some packages, libraries included:
+
+```java
+rgct.everywhere("com.example.oldlib.")
+    .redirectVoid(Thread::stop, Thread::interrupt);   // Thread.stop() throws since Java 20
+```
+
+The same shapes as `redirect`: method references, lambdas, `Rgct.call(...)` for what Java won't let you name, and the same cost (an `invokedynamic` site bound to the replacement, inlined like the call it replaced). Kept plain, so it stays cheap over thousands of classes:
+
+- **The packages are named**, as prefixes of binary names (a whole class name works too). There's no "everything", and `java.`, `jdk.`, `sun.` and the loader can't be named: they never pass through RGCT.
+- **The call exactly as written**: a call spelled on `Thread` itself, not on a subclass.
+- **A class whose constant pool never names the call is left as it is**, so a macro costs one look at each class's pool in its packages, and nothing for the rest.
+- **The class the replacement is written in is left alone** (with its nested classes), so the replacement can still make the original call, the way a backport usually wants to.
+- **A redirect for one method wins** over a macro there. Two mods' macros for the same call in overlapping packages stop the game before it starts, naming both.
+- Classes older than Java 7 are left alone with a warning: they can't hold the rewritten call.
+
+The startup report lists macros (`RGCT: 41 macro(s) (Machina Temporis)`, dozens of calls on one class as one line), and the log says when a mod's macros first rewrite something.
+
+### The first anachronism: `Unsafe` → `java.lang.foreign`
+
+Every Minecraft up to 26.2 ships an LWJGL whose `MemoryUtil` reads and writes memory through `sun.misc.Unsafe`: 107 calls in 1.21.11's, 140 in 26.2's. Java 25 only warns about it; with `--sun-misc-unsafe-memory-access=deny` (the default some day) LWJGL dies in its static initializer and so does the game. When this Java denies it (or with `-Dmiracle.temporis.unsafe=on`), the loader installs macros of its own, as `machina-temporis`, over `org.lwjgl.`: 40 of Unsafe's memory methods, each written out with the new memory API.
+
+- An address goes through one segment over all of memory, unaligned and in the platform's byte order, as `Unsafe` did; a primitive array through a segment over the array.
+- Fields of other objects (LWJGL builds a `ByteBuffer` around an address by writing its fields) go through method handles. The new API can't see an object's real layout, so each class gets a layout made up here, `objectFieldOffset` answers in it, and LWJGL's way of finding offsets, reading one after another until a known value turns up, finds them in it too.
+- Netty, which also likes Unsafe, has a switch to do without it: `io.netty.noUnsafe` is set for it.
+- It needs two JVM flags, `--enable-native-access=ALL-UNNAMED` and `--add-opens=java.base/java.nio=ALL-UNNAMED`. `Resurrection` adds them to every relaunch, and on Java 25 or newer, finding Unsafe (or native access) denied and the flags missing, resurrects the game in the same Java with them; `pray` passes them too. Started any other way without them, the game stops before it begins, saying which to add.
+
+Checked on real clients, 1.18.2 and 1.21.11, with Unsafe's memory access denied: from the title screen into a world, commands and all. Measured: the hot path (a read and a write at an address, what `memGetInt` and friends do) costs the same as Unsafe's once the JIT is warm, 2.2 ns per pair in a loop either way; building a buffer around an address (`memByteBuffer`) takes 21 ns instead of 8.5. In a game standing in a world, the stand-in never showed up in the profiler (JFR, 60 s, not one sample).
+
+### Writing your own backport
+
+The loader goes back to 1.18.2 and stops there (see Known limits). Older versions, other libraries, other JDK calls: a backport is a mod, and the tools are the ones above.
+
+1. Run the game on Java 25 and read the first stack trace: it names the call and the class making it. `miracle zandatsu` on a library jar lists what it reaches for.
+2. Write the replacement with what Java has now, taking the receiver first for an instance method, as for any redirect. Keep it in a class of its own: that class is left alone, so it may still make the old call when it can.
+3. `rgct.everywhere("<the library's packages>").redirect(<the old call>, <the replacement>)` in the mod's `transform()`.
+4. Try it with the new Java's strictest settings (`miracle pray client --version <v> --jvm --sun-misc-unsafe-memory-access=deny`), then without.
+
+A library that has its own way of doing without (Netty's `io.netty.noUnsafe`) is better asked than rewritten: a system property set in `transform()` is in time for anything the game loads. Whole old engines in libraries of their own (Apocrypha, boring name: Legacy) come next, when a backport needs one.
+
 ## OSHI: Old School Hook Integration
 
 Two things for people who still remember `ClassNode`s and mapping files.
@@ -465,6 +512,7 @@ Fallbacks are merged in before the dictionary check, so a version is baked only 
 Limits, honestly:
 
 - MiracleLoader itself needs Java 25, and so does every game it runs: `Resurrection` relaunches whatever the launcher started in a Java 25 it finds. Old versions are happier there than you'd think: vanilla 1.16.5 (a Java 8 game) and 1.20.4 (Java 17) go from the title screen into a world and back on Java 25 untouched. The loader's own floor is **1.18.2**, the oldest version checked with it (a mod baked for it, patched in a real client, in a world); below that Mojang's mappings run out at 1.14.4, and nothing older is promised. MiracleToolChain is built on 26.x's rendering and runs on 1.21.11 and 26.x only: a mod for 1.18.2 is plain RGCT.
+- Machina Temporis stands in for `Unsafe` in LWJGL only (and asks Netty to do without); another library that a new Java denies needs a backport of its own. Under the Java agent nobody can add JVM flags for it: put `--enable-native-access=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED` into the launcher's JVM arguments by hand.
 - Mojang's mappings may be used for development but not redistributed: they stay in your cache and are only read. Mods carry just the handful of readable names their RGCT targets need.
 - References into libraries (Brigadier, DataFixerUpper...) aren't obfuscated and aren't checked. Game names hidden in your own strings (reflection) aren't translated; only RGCT targets are.
 - Official Mojang mappings only, for now.
@@ -807,6 +855,8 @@ After step 3 the loader writes down what every mod patches, one line per patch, 
 - [x] The graphics backend, known before the game starts (`options.txt` or `-Dmiracle.backend`), and what it actually runs (`Lensing.backend()`)
 - [x] 1.6: fallbacks with nested classes; hooks that change things as cheap as hooks that look; `interceptHead` on constructors; each mod's resources a pack of its own (tags and atlases merge); `communes_since`; `bonfire` that sees a running game
 - [x] 1.7: redirects of private and `super` calls (`Rgct.call`, `superCall`); animation controllers, Molang variables, a mod's own queries, and `Rites` to play an animation from code
+- [x] 1.8: Machina Temporis: macros over whole packages (`everywhere`), `Unsafe`'s memory access written out with `java.lang.foreign` for LWJGL, the flags it needs added by `Resurrection`; `pray` unpacks natives the old way, and 1.18.2 is the loader's floor
+- [ ] Apocrypha: old engines as libraries, for backports that need them
 - [ ] Event Horizon 0.5: Lensing's own pipelines, for mods' entities and particles
 - [x] Windows: `build.cmd`, `miracle.cmd`, and one Java build for every OS; `miracle consecrate` installs into Prism anywhere
 - [x] MiracleToolChain specification ([docs/SPEC.md](docs/SPEC.md))

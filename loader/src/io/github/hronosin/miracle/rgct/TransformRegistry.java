@@ -65,15 +65,22 @@ public final class TransformRegistry {
         }
     }
 
-    /** A call {@code call} inside {@code method} that {@code modId} replaces; {@code id} is its HookDispatch slot. */
-    record RedirectPatch(String modId, String method, String descriptor, CallScan.Member call, int id) {
+    /**
+     * A call {@code call} inside {@code method} that {@code modId} replaces; {@code id} is its
+     * HookDispatch slot. From a {@link MacroPatch}: any method, and only the call exactly as written.
+     */
+    record RedirectPatch(String modId, String method, String descriptor, CallScan.Member call, int id, MacroPatch macro) {
+        RedirectPatch(String modId, String method, String descriptor, CallScan.Member call, int id) {
+            this(modId, method, descriptor, call, id, null);
+        }
+
         boolean matches(MethodModel mm) {
-            return mm.methodName().equalsString(method)
+            return method == null || mm.methodName().equalsString(method)
                     && (descriptor == null || mm.methodType().equalsString(descriptor));
         }
 
         String label() {
-            return method + (descriptor == null ? "" : descriptor);
+            return method == null ? "<every method>" : method + (descriptor == null ? "" : descriptor);
         }
 
         /** The call site the replacement is bound to: the call's own type, receiver first if it has one; a new returns its object. */
@@ -92,6 +99,29 @@ public final class TransformRegistry {
             }
             MethodTypeDesc t = MethodTypeDesc.ofDescriptor(call.desc());
             return call.isStaticAt(ii) ? t : t.insertParameterTypes(0, ClassDesc.ofInternalName(call.owner()));
+        }
+    }
+
+    /**
+     * Machina Temporis' macro: {@code call} replaced in every class whose name starts with one of
+     * {@code packages}, except the nest of {@code home}, where the replacement is written.
+     */
+    record MacroPatch(String modId, List<String> packages, CallScan.Member call, int id, String home,
+                      java.util.concurrent.atomic.AtomicInteger sites, Set<String> classes) {
+        boolean covers(String className) {
+            if (className.equals(home) || className.startsWith(home + "$")) {
+                return false;
+            }
+            for (String p : packages) {
+                if (className.startsWith(p)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        String label() {
+            return "everywhere in " + String.join(", ", packages);
         }
     }
 
@@ -134,6 +164,12 @@ public final class TransformRegistry {
             ConstantDescs.CD_int, ConstantDescs.CD_Object, ConstantDescs.CD_Object.arrayType(), ConstantDescs.CD_Object);
 
     private final Map<String, ClassPatches> byClass = new LinkedHashMap<>();
+    private final List<MacroPatch> macros = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** Mods whose macros have rewritten something: said once per mod, not once per call. */
+    private final Set<String> firstAtWork = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Never through RGCT (see MiracleClassLoader), so a macro can't cover them. */
+    private static final List<String> NEVER = List.of("java.", "javax.", "jdk.", "sun.", "com.sun.",
+            "io.github.hronosin.miracle.");
     /** Obfuscated jar name -> readable name, from baked variants; only used to make the report readable. */
     private final Map<String, String> readable = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -208,6 +244,80 @@ public final class TransformRegistry {
         patches.redirects.add(new RedirectPatch(modId, method, descriptor, member, id));
     }
 
+    /** A macro's packages: named, and outside what never passes through RGCT. */
+    static void checkMacroPackages(String modId, List<String> packages) {
+        for (String p : packages) {
+            for (String never : NEVER) {
+                if (p.startsWith(never) || never.startsWith(p)) {
+                    throw new IllegalArgumentException("mod '" + modId + "', everywhere(\"" + p + "\"): classes under "
+                            + never + " never pass through RGCT, so a macro can't reach them. Name the packages"
+                            + " that make the call instead.");
+                }
+            }
+        }
+    }
+
+    synchronized void addMacro(String modId, List<String> packages, Object call, Object replacement) {
+        checkOpen();
+        if (call == null || replacement == null) {
+            throw new IllegalArgumentException("a macro needs both the call and its replacement");
+        }
+        checkMacroPackages(modId, packages);
+        CallScan.Member member;
+        try {
+            member = CallScan.call(call);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("mod '" + modId + "', macro " + String.join(", ", packages) + ": "
+                    + e.getMessage(), e);
+        }
+        if (member.kind() == CallScan.Member.SUPER) {
+            throw new IllegalArgumentException("mod '" + modId + "', macro " + String.join(", ", packages)
+                    + ": a super call belongs to one class; redirect it there with target(...).method(...)");
+        }
+        for (MacroPatch other : macros) {
+            if (!other.call().sameCall(member)) {
+                continue;
+            }
+            for (String a : other.packages()) {
+                for (String b : packages) {
+                    if (a.startsWith(b) || b.startsWith(a)) {
+                        throw new RgctConflictException("RGCT conflict: '" + other.modId() + "' and '" + modId
+                                + "' both replace " + member.label() + " everywhere in " + (a.length() > b.length() ? a : b)
+                                + ". Only one mod can replace a call.");
+                    }
+                }
+            }
+        }
+        String at = "everywhere in " + String.join(", ", packages) + " redirect " + member.label();
+        int id = HookDispatch.registerRedirect(new HookDispatch.Redirection(modId, at, replacement));
+        macros.add(new MacroPatch(modId, List.copyOf(packages), member, id, home(replacement),
+                new java.util.concurrent.atomic.AtomicInteger(), java.util.concurrent.ConcurrentHashMap.newKeySet()));
+    }
+
+    /** The top-level class a replacement is written in: a macro leaves its whole nest alone. */
+    private static String home(Object replacement) {
+        if (replacement instanceof java.lang.invoke.MethodHandle) {
+            return "";    // code RGCT never loads (the loader's own): nothing to leave alone
+        }
+        String c = replacement instanceof Shapes.Named n ? n.owner.replace('/', '.') : replacement.getClass().getName();
+        int lambda = c.indexOf("$$Lambda");
+        if (lambda >= 0) {
+            c = c.substring(0, lambda);
+        }
+        int nested = c.indexOf('$');
+        return nested >= 0 ? c.substring(0, nested) : c;
+    }
+
+    /** Macros so far: what each one replaced, in how many places. For the report and tests. */
+    public List<String> macroHits() {
+        List<String> out = new ArrayList<>();
+        for (MacroPatch m : macros) {
+            out.add(m.modId() + " " + m.call().label() + " " + m.label() + ": " + m.sites().get() + " call(s) in "
+                    + m.classes().size() + " class(es)");
+        }
+        return out;
+    }
+
     synchronized void addRaw(String className, String modId, ClassTransform transform) {
         checkOpen();
         if (transform == null) {
@@ -239,10 +349,15 @@ public final class TransformRegistry {
     /** Mods that registered anything for this class, for error messages. */
     public List<String> modsTargeting(String className) {
         ClassPatches p = byClass.get(className);
-        if (p == null) {
-            return List.of();
-        }
         List<String> mods = new ArrayList<>();
+        for (MacroPatch m : macros) {
+            if (m.covers(className) && !mods.contains(m.modId())) {
+                mods.add(m.modId());
+            }
+        }
+        if (p == null) {
+            return mods;
+        }
         p.hooks.forEach(h -> { if (!mods.contains(h.modId())) mods.add(h.modId()); });
         p.redirects.forEach(r -> { if (!mods.contains(r.modId())) mods.add(r.modId()); });
         p.raws.forEach(r -> { if (!mods.contains(r.modId())) mods.add(r.modId()); });
@@ -253,8 +368,27 @@ public final class TransformRegistry {
     /** Who layered what onto which method. Printed once at startup. */
     public List<String> report() {
         List<String> lines = new ArrayList<>();
-        if (byClass.isEmpty()) {
+        if (byClass.isEmpty() && macros.isEmpty()) {
             lines.add("RGCT: no patches registered. Vanilla, but with extra steps.");
+            return lines;
+        }
+        if (!macros.isEmpty()) {
+            lines.add("RGCT: " + macros.size() + " macro(s) (Machina Temporis):");
+            // A backport is often dozens of calls on one class: one line for them, not dozens.
+            Map<String, List<MacroPatch>> groups = new LinkedHashMap<>();
+            for (MacroPatch m : macros) {
+                groups.computeIfAbsent(m.modId() + "\0" + m.label(), k -> new ArrayList<>()).add(m);
+            }
+            for (List<MacroPatch> g : groups.values()) {
+                MacroPatch m = g.get(0);
+                String what = g.size() <= 3
+                        ? String.join(", ", g.stream().map(x -> x.call().label()).toList())
+                        : g.size() + " calls on " + String.join(", ", new java.util.TreeSet<>(
+                                g.stream().map(x -> x.call().owner().replace('/', '.')).toList()));
+                lines.add(String.format("    %-46s <- %s  [replaces %s]", m.label(), m.modId(), what));
+            }
+        }
+        if (byClass.isEmpty()) {
             return lines;
         }
         lines.add("RGCT: patches on " + byClass.size() + " class(es):");
@@ -317,6 +451,10 @@ public final class TransformRegistry {
             for (RawBytesPatch r : e.getValue().rawBytes) {
                 counted.computeIfAbsent(r.modId(), k -> new TreeMap<>()).merge(cls + " rawBytes [whole class]", 1, Integer::sum);
             }
+        }
+        for (MacroPatch m : macros) {
+            counted.computeIfAbsent(m.modId(), k -> new TreeMap<>())
+                    .merge(m.label() + " redirect [" + m.call().label() + "]", 1, Integer::sum);
         }
         Map<String, List<String>> out = new TreeMap<>();
         counted.forEach((mod, lines) -> out.put(mod,
@@ -394,7 +532,8 @@ public final class TransformRegistry {
     public byte[] transform(String className, byte[] bytes, ClassLoader resolverLoader) {
         bytes = Shapes.unlink(bytes, resolverLoader);
         ClassPatches patches = byClass.get(className);
-        if (patches == null) {
+        List<MacroPatch> covering = macrosCovering(className);
+        if (patches == null && covering.isEmpty()) {
             return bytes;
         }
 
@@ -404,11 +543,20 @@ public final class TransformRegistry {
                 ClassHierarchyResolver.ofResourceParsing(resolverLoader)
                         .orElse(ClassHierarchyResolver.defaultResolver())));
         ClassModel model = cf.parse(bytes);
+        List<RedirectPatch> fromMacros = macroRedirects(className, model, covering);
+        if (patches == null && fromMacros.isEmpty()) {
+            return bytes;
+        }
+        if (patches == null) {
+            patches = new ClassPatches();
+        }
+        List<RedirectPatch> redirects = new ArrayList<>(patches.redirects);   // one method's redirect wins: it's first
+        redirects.addAll(fromMacros);
 
         Set<HookPatch> matched = Collections.newSetFromMap(new IdentityHashMap<>());
         Map<RedirectPatch, int[]> calls = new IdentityHashMap<>();
-        patches.redirects.forEach(r -> calls.put(r, new int[] {-1}));
-        ClassTransform transform = hookTransform(className, patches.hooks, patches.redirects, matched, calls,
+        redirects.forEach(r -> calls.put(r, new int[] {-1}));
+        ClassTransform transform = hookTransform(className, patches.hooks, redirects, matched, calls,
                 new Supers(resolverLoader));
         for (RawPatch raw : patches.raws) {
             Log.warn("RGCT: mod '" + raw.modId() + "' raw-patches " + className
@@ -416,8 +564,22 @@ public final class TransformRegistry {
             transform = transform.andThen(raw.transform());
         }
 
-        byte[] out = patches.hooks.isEmpty() && patches.redirects.isEmpty() && patches.raws.isEmpty()
+        byte[] out = patches.hooks.isEmpty() && redirects.isEmpty() && patches.raws.isEmpty()
                 ? bytes : cf.transformClass(model, transform);
+        if (patches.hooks.isEmpty() && patches.redirects.isEmpty() && patches.raws.isEmpty()
+                && patches.rawBytes.isEmpty() && fromMacros.stream().allMatch(r -> calls.get(r)[0] <= 0)) {
+            return bytes;   // the pool named the call, but no code makes it (a method handle, say)
+        }
+        for (RedirectPatch r : fromMacros) {
+            int n = calls.get(r)[0];
+            if (n > 0) {
+                MacroPatch m = r.macro();
+                m.sites().addAndGet(n);
+                if (m.classes().add(className) && firstAtWork.add(m.modId())) {
+                    Log.info("RGCT: macros of '" + m.modId() + "' at work, first in " + className);
+                }
+            }
+        }
         for (RawBytesPatch p : patches.rawBytes) {
             Log.warn("OSHI: mod '" + p.modId() + "' brings its own hooks for " + className
                     + ". Old school rules: you break it, you bought it.");
@@ -447,6 +609,49 @@ public final class TransformRegistry {
                 Log.warn("RGCT: mod '" + h.modId() + "' targets " + className + "#" + h.label()
                         + ", but no such method with a body exists. Wrong game version?");
             }
+        }
+        return out;
+    }
+
+    private List<MacroPatch> macrosCovering(String className) {
+        if (macros.isEmpty()) {
+            return List.of();
+        }
+        List<MacroPatch> out = new ArrayList<>();
+        for (MacroPatch m : macros) {
+            if (m.covers(className)) {
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    /** The macros whose call this class's constant pool names: the rest can't apply, so the class stays as it is. */
+    private static List<RedirectPatch> macroRedirects(String className, ClassModel model, List<MacroPatch> covering) {
+        if (covering.isEmpty()) {
+            return List.of();
+        }
+        Set<String> owners = new java.util.HashSet<>();
+        covering.forEach(m -> owners.add(m.call().owner()));
+        Set<String> refs = new java.util.HashSet<>();
+        for (java.lang.classfile.constantpool.PoolEntry e : model.constantPool()) {
+            if (e instanceof java.lang.classfile.constantpool.MemberRefEntry ref
+                    && !(e instanceof java.lang.classfile.constantpool.FieldRefEntry)
+                    && owners.contains(ref.owner().asInternalName())) {
+                refs.add(ref.owner().asInternalName() + "." + ref.name().stringValue() + ref.type().stringValue());
+            }
+        }
+        List<RedirectPatch> out = new ArrayList<>();
+        for (MacroPatch m : covering) {
+            CallScan.Member c = m.call();
+            if (refs.contains(c.owner() + "." + c.name() + c.desc())) {
+                out.add(new RedirectPatch(m.modId(), null, null, c, m.id(), m));
+            }
+        }
+        if (!out.isEmpty() && model.majorVersion() < ClassFile.JAVA_7_VERSION) {
+            Log.warn("RGCT: " + className + " is a Java " + (model.majorVersion() - 44) + " class, too old for a macro's"
+                    + " rewritten call: left alone (" + out.get(0).call().label() + ")");
+            return List.of();
         }
         return out;
     }
@@ -662,7 +867,7 @@ public final class TransformRegistry {
             }
             if (e instanceof InvokeInstruction ii && !redirects.isEmpty()) {
                 for (RedirectPatch r : redirects) {
-                    if (!r.call().isNew() && r.call().matches(ii, supers)) {
+                    if (!r.call().isNew() && r.call().matches(ii, r.macro() != null ? null : supers)) {
                         calls.get(r)[0]++;
                         // The arguments (and receiver) are already on the stack, exactly as the call wanted them.
                         b.invokedynamic(DynamicCallSiteDesc.of(BOOTSTRAP, "redirect", r.siteType(ii), r.id()));

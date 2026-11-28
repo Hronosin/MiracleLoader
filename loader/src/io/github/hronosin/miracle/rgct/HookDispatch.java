@@ -214,6 +214,9 @@ public final class HookDispatch {
      */
     private static MethodHandle replacement(Redirection r) {
         Object fn = r.replacement();
+        if (fn instanceof MethodHandle mh) {
+            return mh;
+        }
         if (fn instanceof Shapes.Named n) {
             return n.handle();
         }

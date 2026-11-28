@@ -18,7 +18,12 @@ import java.util.stream.Stream;
  */
 final class Runner {
 
-    record Options(String side, String version, boolean build, boolean eula, String username, List<String> extra) {
+    /** What Machina Temporis needs to stand in for sun.misc.Unsafe, should this Java deny it (as Resurrection adds). */
+    static final List<String> TEMPORIS = List.of("--add-opens=java.base/java.nio=ALL-UNNAMED");
+
+    /** {@code jvm}: more JVM options ({@code --jvm}, repeatable), after pray's own, so they win. */
+    record Options(String side, String version, boolean build, boolean eula, String username, List<String> jvm,
+                   List<String> extra) {
     }
 
     private Runner() {
@@ -111,8 +116,10 @@ final class Runner {
         cp.add(Miracle.loaderJar());
         cp.add(s.jar());
         cp.addAll(s.libraries());
-        cmd.addAll(List.of("-Xmx2G", "--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow",
-                "-Dmiracle.target=net.minecraft.server.Main", "-cp", classpath(cp),
+        cmd.addAll(List.of("-Xmx2G", "--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow"));
+        cmd.addAll(TEMPORIS);
+        cmd.addAll(o.jvm());
+        cmd.addAll(List.of("-Dmiracle.target=net.minecraft.server.Main", "-cp", classpath(cp),
                 "io.github.hronosin.miracle.MiracleMain", "nogui"));
         cmd.addAll(o.extra());
         return launch(cmd, run, v);
@@ -162,6 +169,8 @@ final class Runner {
         if (!cmd.contains("--enable-native-access=ALL-UNNAMED")) {
             cmd.add("--enable-native-access=ALL-UNNAMED");
         }
+        cmd.addAll(TEMPORIS);
+        cmd.addAll(o.jvm());
         cmd.add("-Dmiracle.target=" + v.json().get("mainClass"));
         cmd.add("io.github.hronosin.miracle.MiracleMain");
         cmd.addAll(arguments(Json.get(v.json(), "arguments", "game"), vars));

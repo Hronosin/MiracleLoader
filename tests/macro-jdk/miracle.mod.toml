@@ -1,0 +1,2 @@
+id = "macro-jdk"
+entrypoint = "test.macro3.MacroJdk"

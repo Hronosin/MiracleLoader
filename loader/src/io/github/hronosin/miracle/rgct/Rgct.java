@@ -123,6 +123,230 @@ public final class Rgct {
         }
     }
 
+    /**
+     * Machina Temporis' macros (alias TimeMachine, since 1.8): replaces a call in <em>every</em>
+     * method of every class in some packages, libraries included, the way
+     * {@link MethodTarget#redirect} replaces it in one method. Made for backports: an old library
+     * calls a JDK method a new Java took away, and the macro writes it out with what Java has now.
+     *
+     * <pre>{@code
+     * rgct.everywhere("org.lwjgl.system.")
+     *     .redirect(Unsafe::getLong, Anachronisms::getLong);
+     * }</pre>
+     *
+     * <p>Plain and predictable, so it stays cheap on thousands of classes:
+     * <ul>
+     *   <li>only the call exactly as written: a call spelled on {@code Unsafe} itself, not on a
+     *       subclass;</li>
+     *   <li>the packages are prefixes of binary names and must be named: there's no "everything".
+     *       {@code java.}, {@code jdk.}, {@code sun.} and the loader itself never pass through RGCT,
+     *       so they can't be named;</li>
+     *   <li>the class the replacement is written in (with its nested classes) is left alone, so the
+     *       replacement can still make the original call;</li>
+     *   <li>a redirect for one method wins over a macro there; two macros for the same call in
+     *       overlapping packages are a conflict, stopped before the game starts;</li>
+     *   <li>classes older than Java 7 are left alone with a warning (they can't hold the rewritten
+     *       call).</li>
+     * </ul>
+     *
+     * @param packages package prefixes with dots, e.g. {@code "org.lwjgl."}; a full class name works too
+     */
+    public Everywhere everywhere(String... packages) {
+        registry.checkOpen();
+        if (packages == null || packages.length == 0) {
+            throw new IllegalArgumentException("everywhere() needs the packages it covers, e.g. \"org.lwjgl.\"");
+        }
+        java.util.List<String> list = new java.util.ArrayList<>();
+        for (String p : packages) {
+            if (p == null || p.isBlank()) {
+                throw new IllegalArgumentException("everywhere(): a package is empty; name each one, there's no \"everything\"");
+            }
+            list.add(p.replace('/', '.'));
+        }
+        TransformRegistry.checkMacroPackages(modId, list);
+        return new Everywhere(java.util.List.copyOf(list));
+    }
+
+    /** Calls to replace in every class of some packages: see {@link #everywhere}. Same shapes as {@link MethodTarget#redirect}. */
+    public final class Everywhere {
+        private final java.util.List<String> packages;
+
+        private Everywhere(java.util.List<String> packages) {
+            this.packages = packages;
+        }
+
+        public <R> Everywhere redirect(Redirect.Call0<R> call, Redirect.Call0<R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, R> Everywhere redirect(Redirect.Call1<A, R> call, Redirect.Call1<A, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, R> Everywhere redirect(Redirect.Call2<A, B, R> call, Redirect.Call2<A, B, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, R> Everywhere redirect(Redirect.Call3<A, B, C, R> call, Redirect.Call3<A, B, C, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D, R> Everywhere redirect(Redirect.Call4<A, B, C, D, R> call, Redirect.Call4<A, B, C, D, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D, E, R> Everywhere redirect(Redirect.Call5<A, B, C, D, E, R> call, Redirect.Call5<A, B, C, D, E, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D, E, F, R> Everywhere redirect(Redirect.Call6<A, B, C, D, E, F, R> call, Redirect.Call6<A, B, C, D, E, F, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D, E, F, G, R> Everywhere redirect(Redirect.Call7<A, B, C, D, E, F, G, R> call, Redirect.Call7<A, B, C, D, E, F, G, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D, E, F, G, H, R> Everywhere redirect(Redirect.Call8<A, B, C, D, E, F, G, H, R> call, Redirect.Call8<A, B, C, D, E, F, G, H, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D, E, F, G, H, I, R> Everywhere redirect(Redirect.Call9<A, B, C, D, E, F, G, H, I, R> call, Redirect.Call9<A, B, C, D, E, F, G, H, I, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+        public Everywhere redirectVoid(Redirect.Do0 call, Redirect.Do0 replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A> Everywhere redirectVoid(Redirect.Do1<A> call, Redirect.Do1<A> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B> Everywhere redirectVoid(Redirect.Do2<A, B> call, Redirect.Do2<A, B> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C> Everywhere redirectVoid(Redirect.Do3<A, B, C> call, Redirect.Do3<A, B, C> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D> Everywhere redirectVoid(Redirect.Do4<A, B, C, D> call, Redirect.Do4<A, B, C, D> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D, E> Everywhere redirectVoid(Redirect.Do5<A, B, C, D, E> call, Redirect.Do5<A, B, C, D, E> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D, E, F> Everywhere redirectVoid(Redirect.Do6<A, B, C, D, E, F> call, Redirect.Do6<A, B, C, D, E, F> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D, E, F, G> Everywhere redirectVoid(Redirect.Do7<A, B, C, D, E, F, G> call, Redirect.Do7<A, B, C, D, E, F, G> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D, E, F, G, H> Everywhere redirectVoid(Redirect.Do8<A, B, C, D, E, F, G, H> call, Redirect.Do8<A, B, C, D, E, F, G, H> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D, E, F, G, H, I> Everywhere redirectVoid(Redirect.Do9<A, B, C, D, E, F, G, H, I> call, Redirect.Do9<A, B, C, D, E, F, G, H, I> replacement) {
+            return redirectAny(call, replacement);
+        }
+        public <R> Everywhere redirect(Call call, Redirect.Call0<R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, R> Everywhere redirect(Call call, Redirect.Call1<A, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A,B, R> Everywhere redirect(Call call, Redirect.Call2<A, B, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A,B,C, R> Everywhere redirect(Call call, Redirect.Call3<A, B, C, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A,B,C,D, R> Everywhere redirect(Call call, Redirect.Call4<A, B, C, D, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A,B,C,D,E, R> Everywhere redirect(Call call, Redirect.Call5<A, B, C, D, E, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A,B,C,D,E,F, R> Everywhere redirect(Call call, Redirect.Call6<A, B, C, D, E, F, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A,B,C,D,E,F,G, R> Everywhere redirect(Call call, Redirect.Call7<A, B, C, D, E, F, G, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A,B,C,D,E,F,G,H, R> Everywhere redirect(Call call, Redirect.Call8<A, B, C, D, E, F, G, H, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A,B,C,D,E,F,G,H,I, R> Everywhere redirect(Call call, Redirect.Call9<A, B, C, D, E, F, G, H, I, R> replacement) {
+            return redirectAny(call, replacement);
+        }
+        public Everywhere redirectVoid(Call call, Redirect.Do0 replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A> Everywhere redirectVoid(Call call, Redirect.Do1<A> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B> Everywhere redirectVoid(Call call, Redirect.Do2<A, B> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C> Everywhere redirectVoid(Call call, Redirect.Do3<A, B, C> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D> Everywhere redirectVoid(Call call, Redirect.Do4<A, B, C, D> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D, E> Everywhere redirectVoid(Call call, Redirect.Do5<A, B, C, D, E> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D, E, F> Everywhere redirectVoid(Call call, Redirect.Do6<A, B, C, D, E, F> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D, E, F, G> Everywhere redirectVoid(Call call, Redirect.Do7<A, B, C, D, E, F, G> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D, E, F, G, H> Everywhere redirectVoid(Call call, Redirect.Do8<A, B, C, D, E, F, G, H> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        public <A, B, C, D, E, F, G, H, I> Everywhere redirectVoid(Call call, Redirect.Do9<A, B, C, D, E, F, G, H, I> replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        /**
+         * {@link #redirect(Call, Redirect.Call0)} with a method handle of the call's own type
+         * (receiver first). For code RGCT never loads, such as the loader's own anachronisms: a
+         * mod's method reference is bound just as directly.
+         */
+        public Everywhere redirect(Call call, java.lang.invoke.MethodHandle replacement) {
+            return redirectAny(call, replacement);
+        }
+
+        private Everywhere redirectAny(Object call, Object replacement) {
+            registry.addMacro(modId, packages, call, replacement);
+            return this;
+        }
+    }
+
     /** Patches for one class. */
     public final class ClassTarget {
         private final String className;

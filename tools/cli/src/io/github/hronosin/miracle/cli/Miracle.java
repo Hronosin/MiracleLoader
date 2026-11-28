@@ -14,7 +14,7 @@ import java.util.List;
  */
 public final class Miracle {
 
-    static final String VERSION = "1.7.0";
+    static final String VERSION = "1.8.0";
 
     /** A user error: printed without a stack trace. */
     static final class Heresy extends RuntimeException {
@@ -100,9 +100,13 @@ public final class Miracle {
                 String username = option(rest, "--username");
                 boolean noBuild = rest.remove("--no-build");
                 boolean eula = rest.remove("--eula");
+                List<String> jvm = new ArrayList<>();
+                for (String j; (j = option(rest, "--jvm")) != null; ) {
+                    jvm.add(j);
+                }
                 String side = positional(rest, "pray for what? miracle pray client, or miracle pray server");
                 return Runner.pray(Project.find(Path.of("")), new Runner.Options(side, version, !noBuild, eula,
-                        username != null ? username : "Pilgrim", extra));
+                        username != null ? username : "Pilgrim", jvm, extra));
             }
             case "ascend", "publish" -> {
                 return Ascend.run(Path.of(""), rest);

@@ -226,6 +226,24 @@ expect redirect-clash "redirect-mod"
 expect redirect-clash "redirect-clash"
 expect redirect-clash "Only one mod can replace a call."
 
+# --- Machina Temporis' macros: a call replaced in every class of some packages ----------------
+run_with macro "$T/macro-mod.jar"
+expect_code macro 0
+expect macro "macro(s) (Machina Temporis)"
+expect macro "everywhere in org.fakelib., test.macro."
+expect macro "legacy=<STEVE> <ALEX>! game=HEROBRINE"                  # the library and its nested class; not the game
+expect macro "[macro-mod] helper=<X>"                                # a mod class in the packages, loaded later
+expect macro "macros of 'macro-mod' at work, first in"
+expect_not macro "StackOverflowError"                                # the replacement's own class is left alone
+run_with macro-clash "$T/macro-mod.jar" "$T/macro-clash.jar"
+expect_code macro-clash 1
+expect macro-clash "'macro-clash' and 'macro-mod' both replace java.lang.String.toUpperCase()Ljava/lang/String; everywhere in org.fakelib.Legacy"
+run_with macro-jdk "$T/macro-jdk.jar"
+expect_code macro-jdk 1
+expect macro-jdk "never pass through RGCT"
+run_with macro-none
+expect macro-none "legacy=STEVE ALEX! game=HEROBRINE"
+
 # --- both at once: a -javaagent and the loader's main class (or Resurrection) ------------------
 both_ways() {   # both_ways <name> <main class>
     local dir="$ROOT/build/test-runs/$1"
@@ -256,6 +274,20 @@ res resurrect-new "$JAVA"
 expect_code resurrect-new 0
 expect resurrect-new "[FakeMinecraft] done"
 expect_not resurrect-new "Resurrecting"
+# Machina Temporis: Java 25 denying Unsafe's memory access, and no flags to make up for it
+res resurrect-temporis "$JAVA" --sun-misc-unsafe-memory-access=deny
+expect_code resurrect-temporis 0
+expect resurrect-temporis "resurrecting the game in the same Java, with them."
+expect resurrect-temporis "(--enable-native-access=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED)"
+expect resurrect-temporis "Machina Temporis: sun.misc.Unsafe's memory access is denied by this Java"
+expect resurrect-temporis "[FakeMinecraft] done"
+res resurrect-temporis-flags "$JAVA" --sun-misc-unsafe-memory-access=deny --enable-native-access=ALL-UNNAMED \
+    --add-opens=java.base/java.nio=ALL-UNNAMED
+expect_not resurrect-temporis-flags "resurrecting"
+expect resurrect-temporis-flags "denied by this Java"
+JAVA_OPTS="--sun-misc-unsafe-memory-access=deny" run_with temporis-flagless   # MiracleMain itself, no flags: says which
+expect_code temporis-flagless 1
+expect temporis-flagless "Machina Temporis needs --enable-native-access=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED"
 if [ -n "$OLD_JAVA" ]; then
     MIRACLE_JAVA="$NEW_HOME" res resurrect "$OLD_JAVA" -Dmiracle.javaSearch=explicit -Dmiracle.test=kept
     expect_code resurrect 0
@@ -263,6 +295,7 @@ if [ -n "$OLD_JAVA" ]; then
     expect resurrect "[Miracle] Resurrecting the game in Java"
     expect resurrect "[hello-mod] hop, bytecode patch for Steve"      # the mod ran, in the new Java
     expect resurrect "[FakeMinecraft] done"
+    expect_not resurrect "restricted method"                         # the new body got --enable-native-access
     MIRACLE_JAVA="$(dirname "$(dirname "$OLD_JAVA")")" res resurrect-none "$OLD_JAVA" -Dmiracle.javaSearch=explicit
     expect_code resurrect-none 1
     expect resurrect-none "No Java 25 or newer was found, so there is no miracle today."
@@ -816,7 +849,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.7.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.8.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1

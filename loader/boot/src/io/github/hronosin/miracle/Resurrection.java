@@ -49,6 +49,13 @@ public final class Resurrection {
     public static void main(String[] args) throws Throwable {
         int running = major(System.getProperty("java.specification.version"));
         if (running >= NEEDED) {
+            List<String> jvm = ManagementFactory.getRuntimeMXBean().getInputArguments();
+            if (temporisWantsFlags(jvm) && System.getProperty("miracle.resurrected") == null) {
+                say("[Miracle] Machina Temporis: this Java denies what old libraries do, and the flags to stand in for"
+                        + " them are missing (" + join(temporisFlags(jvm)) + "): resurrecting the game in the same Java,"
+                        + " with them.");
+                System.exit(relaunch(new File(new File(System.getProperty("java.home"), "bin"), exe()), args));
+            }
             handOver(args);
             return;
         }
@@ -107,11 +114,13 @@ public final class Resurrection {
         // Options that meant something to the old Java may not exist in the new one (old GC
         // flags, say); the new one should shrug them off rather than refuse to start.
         cmd.add("-XX:+IgnoreUnrecognizedVMOptions");
-        for (String a : ManagementFactory.getRuntimeMXBean().getInputArguments()) {
+        List<String> jvm = ManagementFactory.getRuntimeMXBean().getInputArguments();
+        for (String a : jvm) {
             if (!a.startsWith("-Dmiracle.resurrected")) {
                 cmd.add(a);
             }
         }
+        cmd.addAll(temporisFlags(jvm));
         cmd.add("-Dmiracle.resurrected=" + System.getProperty("java.specification.version"));
         cmd.add("-cp");
         cmd.add(System.getProperty("java.class.path"));
@@ -132,6 +141,49 @@ public final class Resurrection {
             }
         }, "miracle-shepherd"));
         return game.waitFor();
+    }
+
+    // --- Machina Temporis: flags an old game needs on a new Java ----------------------------------
+
+    /**
+     * The JVM flags Machina Temporis needs, that {@code jvm} lacks: native access for the game's
+     * libraries (and the loader, whose stand-in for Unsafe reaches all of memory), and
+     * {@code java.nio} open, so that stand-in can reach a buffer's fields. Harmless when nothing
+     * is denied, so every relaunch gets them.
+     */
+    static List<String> temporisFlags(List<String> jvm) {
+        List<String> out = new ArrayList<String>();
+        boolean nativeAccess = false;
+        for (String a : jvm) {
+            nativeAccess |= a.startsWith("--enable-native-access");
+        }
+        if (!nativeAccess) {
+            out.add("--enable-native-access=ALL-UNNAMED");
+        }
+        if (!jvm.contains("--add-opens=java.base/java.nio=ALL-UNNAMED")) {
+            out.add("--add-opens=java.base/java.nio=ALL-UNNAMED");
+        }
+        return out;
+    }
+
+    /**
+     * On Java 25 or newer, worth a relaunch only when something old is denied here (Unsafe's
+     * memory access, or native access) and the flags to make up for it are missing.
+     */
+    static boolean temporisWantsFlags(List<String> jvm) {
+        String mode = System.getProperty("miracle.temporis.unsafe", "auto");
+        boolean unsafe = "on".equals(mode)
+                || "auto".equals(mode) && "deny".equals(System.getProperty("sun.misc.unsafe.memory.access"));
+        boolean nativeDenied = jvm.contains("--illegal-native-access=deny");
+        return (unsafe || nativeDenied) && !temporisFlags(jvm).isEmpty();
+    }
+
+    private static String join(List<String> parts) {
+        StringBuilder sb = new StringBuilder();
+        for (String p : parts) {
+            sb.append(sb.length() == 0 ? "" : " ").append(p);
+        }
+        return sb.toString();
     }
 
     private static boolean isAlive(Process p) {

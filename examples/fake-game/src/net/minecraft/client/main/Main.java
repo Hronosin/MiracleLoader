@@ -1,6 +1,7 @@
 package net.minecraft.client.main;
 
 import net.minecraft.world.entity.player.Player;
+import org.fakelib.Legacy;
 
 /**
  * Stand-in for the real client entry point, so the loader can be tested without shipping
@@ -25,6 +26,8 @@ public class Main {
         System.out.println("[FakeMinecraft] status=" + steve.status());
         System.out.println("[FakeMinecraft] describe=" + steve.describe());
         System.out.println("[FakeMinecraft] secret=" + steve.secret());
+        System.out.println("[FakeMinecraft] legacy=" + Legacy.shout("steve") + " " + Legacy.Inner.shout("alex")
+                + " game=" + "herobrine".toUpperCase());
         System.out.println("[FakeMinecraft] done");
     }
 }

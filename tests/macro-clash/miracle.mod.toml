@@ -1,0 +1,2 @@
+id = "macro-clash"
+entrypoint = "test.macro2.MacroClash"

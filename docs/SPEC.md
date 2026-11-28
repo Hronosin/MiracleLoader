@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 1.7.0 |
+| Version | 1.8.0 |
 | Status | Draft. Describes the implementation at the commit it ships with; where they disagree, one of them has a bug. |
 | Covers | the `miracle` command line, `miracle-bake`, the `miracle-toolchain` library, and the parts of MiracleLoader they rely on |
 
@@ -168,6 +168,7 @@ Toolchain properties (`-D...`) go to the JVM running `miracle.jar`; through the 
 | `MIRACLE_JAVA`, `-Dmiracle.java` | env, property | `Resurrection` | the Java 25+ to relaunch in: a Java home or a `java` binary (8.8) |
 | `-Dmiracle.javaSearch=explicit` | property | `Resurrection` | look only at `miracle.java`/`MIRACLE_JAVA` and `JAVA_HOME` (8.8) |
 | `-Dmiracle.showCommand=true` | property | `Resurrection` | print the relaunch command (8.8) |
+| `-Dmiracle.temporis.unsafe` | property | loader, `Resurrection` | since 1.8.0: `auto` (default), `on` or `off`: Machina Temporis' stand-in for `sun.misc.Unsafe` (8.11) |
 | `-Dmiracle.resurrected` | property | `Resurrection` | set on the relaunched game (to the old Java's version); a relaunch that is still too old stops instead of looping |
 | `-Dmiracle.directCalls=false` | property | loader | patch the old way: every patched spot calls the dispatcher with an id, instead of an `invokedynamic` site bound to its hook |
 | `-Dmiracle.gameVersion`, `-Dmiracle.obfuscated` | property | loader | override version detection (8.3) |
@@ -222,10 +223,10 @@ Compiles the project, adds fallbacks, packs the jar, then checks and bakes it ag
 #### `pray client|server` (alias `run`)
 
 ```
-miracle pray client|server [--version <v>] [--username <name>] [--no-build] [--eula] [-- <game args>]
+miracle pray client|server [--version <v>] [--username <name>] [--no-build] [--eula] [--jvm <option>]... [-- <game args>]
 ```
 
-Bakes (unless `--no-build`), then runs the game with the loader and the mod. A side other than `client` or `server` is a heresy, raised before anything is built. Section 7 specifies the rest.
+Bakes (unless `--no-build`), then runs the game with the loader and the mod. Each `--jvm` (since 1.8.0) adds one JVM option after the toolchain's own, so it wins: `--jvm --sun-misc-unsafe-memory-access=deny` tries the mod on the Java of tomorrow. A side other than `client` or `server` is a heresy, raised before anything is built. Section 7 specifies the rest.
 
 #### `ascend modrinth|github` (alias `publish`)
 
@@ -491,13 +492,13 @@ The game is started with the Java running the toolchain, in `run/<side>-<version
 
 - The EULA: `--eula` writes `eula.txt` with `eula=true`. Without it, and without an accepted `eula.txt` already there, `pray server` explains and exits 1. The toolchain MUST NOT accept Mojang's EULA on the user's behalf in any other way.
 - On the first run, `server.properties` is written once: `server-ip=127.0.0.1`, `online-mode=false`, `spawn-protection=0`, and a motd. The author's later edits are kept.
-- JVM: `-Xmx2G --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -Dmiracle.target=net.minecraft.server.Main`; game argument `nogui`. The class path is the loader, the server jar and the libraries from Mojang's server bundler.
+- JVM: `-Xmx2G --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow --add-opens=java.base/java.nio=ALL-UNNAMED`, the `--jvm` options, `-Dmiracle.target=net.minecraft.server.Main`; game argument `nogui`. The class path is the loader, the server jar and the libraries from Mojang's server bundler.
 
 ### 7.3 Client
 
 - Libraries, natives for this OS and architecture, and assets are fetched as the version's metadata describes, honouring its OS rules.
 - The player is **offline**: name from `--username` (default `Pilgrim`), UUID derived the way vanilla does for offline players (`OfflinePlayer:<name>`), access token `0`, user type `legacy`. No Microsoft account is involved.
-- JVM and game arguments come from the version's metadata with its `${...}` variables substituted; the toolchain adds `-Xms1G -Xmx4G`, `-Dmiracle.target=<the version's main class>`, and `--enable-native-access=ALL-UNNAMED` and `-cp` if the metadata lacks them. Native libraries are used as jars on the class path.
+- JVM and game arguments come from the version's metadata with its `${...}` variables substituted; the toolchain adds `-Xms1G -Xmx4G`, `-Dmiracle.target=<the version's main class>`, `--enable-native-access=ALL-UNNAMED` and `-cp` if the metadata lacks them, `--add-opens=java.base/java.nio=ALL-UNNAMED` (8.11), and the `--jvm` options. Native libraries are used as jars on the class path.
 
 ### 7.4 Endings
 
@@ -602,7 +603,8 @@ MiracleLoader needs Java 25 (the ClassFile API); its bytecode can't be downgrade
 
 - On Java 25 or newer it calls `MiracleMain.main` in the same process.
 - On an older Java it prints which Java it was started with (and, from the class path, which version the game asks for), looks for Java installations, and picks the newest that is 25 or newer. Where it looks, in order: `-Dmiracle.java` or `MIRACLE_JAVA`; `JAVA_HOME`; then, unless `-Dmiracle.javaSearch=explicit`, every `java` on the `PATH` and the usual places (system JVM folders, SDKMAN, `~/.jdks`, Prism Launcher's and the official launcher's runtimes, Adoptium, Zulu and Microsoft on Windows, macOS's `JavaVirtualMachines`). A Java's version comes from its `release` file, or from asking it.
-- It then starts `<java> -XX:+IgnoreUnrecognizedVMOptions <its own JVM options> -Dmiracle.resurrected=<old version> -cp <its class path> io.github.hronosin.miracle.MiracleMain <arguments>`, with the same standard streams, and exits with the game's exit code. Stopping it stops the game.
+- It then starts `<java> -XX:+IgnoreUnrecognizedVMOptions <its own JVM options> <Machina Temporis' flags> -Dmiracle.resurrected=<old version> -cp <its class path> io.github.hronosin.miracle.MiracleMain <arguments>`, with the same standard streams, and exits with the game's exit code. Stopping it stops the game. Machina Temporis' flags (since 1.8.0) are `--enable-native-access=ALL-UNNAMED` unless some `--enable-native-access` is there already, and `--add-opens=java.base/java.nio=ALL-UNNAMED` unless it is.
+- Since 1.8.0, on Java 25 or newer, it relaunches in the same Java (same command, `-Dmiracle.resurrected` set) when Machina Temporis would need its flags and they are missing: Unsafe's memory access is denied (`sun.misc.unsafe.memory.access` is `deny`, or `-Dmiracle.temporis.unsafe=on`) or the JVM options hold `--illegal-native-access=deny`. Otherwise it hands over in the same process, as before.
 - With no Java 25 or newer, it prints `No Java 25 or newer was found, so there is no miracle today.`, what it found, and how to fix it, and exits with 1.
 
 ### 8.9 The Java agent
@@ -636,6 +638,22 @@ A mod that names notable kinds gets one line: `Reach: <id> starts processes, use
 **The backend** (since 1.3.0). On clients, before the mods' code runs, the loader works out which graphics backend the game is set to use and logs it (`Graphics: Vulkan (options.txt)`): `-Dmiracle.backend=opengl|vulkan` if the player says so; otherwise (`auto`, the default) `preferredGraphicsBackend` in `options.txt` in the game folder (`--gameDir`, else the working folder): `"opengl"`, `"vulkan"` or `"default"`, which is also what a missing file or setting means. Versions before 26.2 have OpenGL only, whatever is set. Servers: `none`. Another `-Dmiracle.backend` value stops the game. `Mods.graphicsBackend()` returns it; what the game ends up running is Event Horizon's `Lensing.backend()` (9.15).
 
 **Raw graphics.** A mod that calls OpenGL or Vulkan past the game's own API (blaze3d, renderpearl) breaks other mods' rendering, and doesn't work on the other backend. `-Dmiracle.rawGraphics`: `warn` (default) logs, per mod, the first such call and where, and what that means for the backend the game is set to (can work here; won't work here; won't if the game picks the other); `refuse` stops the game listing every such mod; `allow` says nothing (the kind still shows in the `Reach` line). Another value stops the game. Servers draw nothing, so the rule doesn't apply there. `bake` warns the author about the same, after baking.
+
+### 8.11 Machina Temporis (since 1.8.0)
+
+**Macros.** `Rgct.everywhere(String... packages)` returns a target whose `redirect`/`redirectVoid` take the same shapes as a method's (8.4's redirects, `Rgct.call` included), plus `redirect(Call, MethodHandle)` for code RGCT never loads. A macro replaces the call in every method with a body of every class whose binary name starts with one of `packages`:
+
+- `packages` MUST be non-empty, each non-blank; a prefix of, or under, `java.`, `javax.`, `jdk.`, `sun.`, `com.sun.` or `io.github.hronosin.miracle.` is refused (`IllegalArgumentException`).
+- Only a call whose instruction names exactly the macro's class, name and descriptor matches (no subclasses). A class whose constant pool names no macro's call is returned untouched.
+- The top-level class the replacement is written in, and its nested classes, are left alone.
+- A class's own redirects are tried before macros, so a method's redirect wins.
+- Two macros of the same call (8.4's sameness) in packages where one is a prefix of the other: `RgctConflictException` naming both mods.
+- A class file older than Java 7 (major version 51) is left alone, with a warning, when a macro would have applied.
+- The startup report lists macros, one line per mod and packages (dozens of calls on one class become `N calls on <class>`); the first class a mod's macros rewrite is logged, once per mod. `miracle.lock` pins a mod's macros like its other patches. No warning is given for a class in the packages that never makes the call.
+
+**The loader's anachronisms**, installed before any mod's `transform()`, under the id `machina-temporis`:
+
+- **Unsafe.** When `-Dmiracle.temporis.unsafe` is `on`, or `auto` (the default) and `sun.misc.unsafe.memory.access` is `deny`: macros over `org.lwjgl.` for `sun.misc.Unsafe`'s `get`/`put` of every primitive (address and object forms), `getBoolean`/`putBoolean`, `getObject`/`putObject`, `getAddress`/`putAddress`, both `copyMemory`, both `setMemory`, `objectFieldOffset` and `arrayBaseOffset`, written with `java.lang.foreign`. A `null` base is an address; a primitive array is the array, offsets counted from Unsafe's `ARRAY_*_BASE_OFFSET`; any other object is its fields, in a layout made per class (superclass fields first, then the class's own instance fields in declaration order, each aligned to its size, from offset 16; references take `ARRAY_OBJECT_INDEX_SCALE`). In that layout a read where no field is reads 0, a read past the last field reads a value of the object's own, and a write to either writes nothing; a reference read as a number reads its identity hash. `io.netty.noUnsafe` is set to `true` unless already set. Needs `--enable-native-access=ALL-UNNAMED` and `--add-opens=java.base/java.nio=ALL-UNNAMED`; without them the loader stops before the game starts, naming them. `off`: never; another value stops the game.
 
 ## 9. The library
 
@@ -1107,6 +1125,7 @@ A mod states what it needs with `depends` (`"miracle>=1.0.0"`, `"miracle-toolcha
 - String references to game names outside RGCT targets (reflection) are never translated (6.3).
 - Windows: checked under Wine with stand-in Javas and on one real Windows 11 (in a VM, so without OpenGL: the client stops at its window); `test.sh` is bash (WSL on Windows).
 - MiracleLoader needs Java 25, so the oldest reachable versions are those that run on it. `Resurrection` (8.8) fixes the launcher's Java, not the game's: the game itself has to work on Java 25. The oldest version checked is 1.18.2 (the loader, bake and `pray`; MiracleToolChain is 1.21.11 and 26.x only). Since 1.8.0 `pray` unpacks natives listed the old way (a library's `natives` map and `classifiers`, up to 1.18.2) into the version's `natives/` folder.
+- Machina Temporis (8.11) stands in for Unsafe in LWJGL only (and asks Netty to do without): another library that denies itself on a new Java needs a backport of its own. Object offsets are made up, so an offset learned from the stand-in means nothing to real Unsafe or to native code. The Java agent (8.9) can't add JVM flags: started that way, the flags go into the launcher's JVM arguments by hand.
 
 ---
 
