@@ -1106,7 +1106,7 @@ A mod states what it needs with `depends` (`"miracle>=1.0.0"`, `"miracle-toolcha
 - The Prophecy sees only calls written in the dependent mod's own classes (9.3); `Blessing.priority` needs a constant.
 - String references to game names outside RGCT targets (reflection) are never translated (6.3).
 - Windows: checked under Wine with stand-in Javas and on one real Windows 11 (in a VM, so without OpenGL: the client stops at its window); `test.sh` is bash (WSL on Windows).
-- MiracleLoader needs Java 25, so the oldest reachable versions are those that run on it. `Resurrection` (8.8) fixes the launcher's Java, not the game's: the game itself has to work on Java 25.
+- MiracleLoader needs Java 25, so the oldest reachable versions are those that run on it. `Resurrection` (8.8) fixes the launcher's Java, not the game's: the game itself has to work on Java 25. The oldest version checked is 1.18.2 (the loader, bake and `pray`; MiracleToolChain is 1.21.11 and 26.x only). Since 1.8.0 `pray` unpacks natives listed the old way (a library's `natives` map and `classifiers`, up to 1.18.2) into the version's `natives/` folder.
 
 ---
 

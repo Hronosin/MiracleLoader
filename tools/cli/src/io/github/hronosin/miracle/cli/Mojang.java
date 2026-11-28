@@ -141,6 +141,63 @@ final class Mojang {
         return paths;
     }
 
+    /**
+     * Natives the old way (up to 1.18.2): a library with {@code "natives": {"linux": "natives-linux"}}
+     * points at a classifier jar whose files are unpacked into {@code dir} (all but what
+     * {@code extract.exclude} names, META-INF/ by default), where java.library.path finds them.
+     * Newer versions list natives as libraries of their own, on the class path; for them this
+     * does nothing. Returns how many jars were unpacked.
+     */
+    static int extractNatives(Version v, Path dir) throws IOException {
+        List<Http.Job> jobs = new ArrayList<>();
+        List<List<String>> excludes = new ArrayList<>();
+        String bits = System.getProperty("os.arch").contains("64") ? "64" : "32";
+        for (Object lib : Json.arr(v.json().get("libraries"))) {
+            if (!rulesAllow(Json.get(lib, "rules"))) {
+                continue;
+            }
+            String classifier = Json.str(lib, "natives", osName());
+            if (classifier == null) {
+                continue;
+            }
+            Object jar = Json.get(lib, "downloads", "classifiers", classifier.replace("${arch}", bits));
+            if (jar == null) {
+                continue;               // none for this OS and architecture (arm64, say)
+            }
+            jobs.add(new Http.Job(Json.str(jar, "url"), mc().resolve("libraries").resolve(Json.str(jar, "path")),
+                    Json.str(jar, "sha1")));
+            List<String> ex = new ArrayList<>();
+            for (Object e : Json.arr(Json.get(lib, "extract", "exclude"))) {
+                ex.add(String.valueOf(e));
+            }
+            excludes.add(ex.isEmpty() ? List.of("META-INF/") : ex);
+        }
+        if (jobs.isEmpty()) {
+            return 0;
+        }
+        Http.fetchAll("natives for " + v.id(), jobs);
+        Files.createDirectories(dir);
+        for (int i = 0; i < jobs.size(); i++) {
+            try (JarFile jf = new JarFile(jobs.get(i).dest().toFile())) {
+                for (JarEntry e : java.util.Collections.list(jf.entries())) {
+                    String name = e.getName();
+                    if (e.isDirectory() || excludes.get(i).stream().anyMatch(name::startsWith) || name.contains("..")) {
+                        continue;
+                    }
+                    Path out = dir.resolve(name);
+                    if (Files.isRegularFile(out) && Files.size(out) == e.getSize()) {
+                        continue;
+                    }
+                    Files.createDirectories(out.getParent());
+                    try (InputStream in = jf.getInputStream(e)) {
+                        Files.copy(in, out, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+            }
+        }
+        return jobs.size();
+    }
+
     /** Libraries for compiling against: no natives. */
     static List<Path> compileLibraries(Version v) throws IOException {
         return libraries(v).stream().filter(p -> !p.getFileName().toString().contains("-natives-")).toList();

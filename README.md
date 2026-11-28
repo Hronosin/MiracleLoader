@@ -464,7 +464,7 @@ Fallbacks are merged in before the dictionary check, so a version is baked only 
 
 Limits, honestly:
 
-- MiracleLoader itself needs Java 25, so the oldest reachable versions are the ones that run on it (1.20.5+ in principle; 1.21.11 is what's tested). The game has to be happy on Java 25 too; the launcher's Java doesn't matter, since `Resurrection` relaunches in a Java 25 it finds.
+- MiracleLoader itself needs Java 25, and so does every game it runs: `Resurrection` relaunches whatever the launcher started in a Java 25 it finds. Old versions are happier there than you'd think: vanilla 1.16.5 (a Java 8 game) and 1.20.4 (Java 17) go from the title screen into a world and back on Java 25 untouched. The loader's own floor is **1.18.2**, the oldest version checked with it (a mod baked for it, patched in a real client, in a world); below that Mojang's mappings run out at 1.14.4, and nothing older is promised. MiracleToolChain is built on 26.x's rendering and runs on 1.21.11 and 26.x only: a mod for 1.18.2 is plain RGCT.
 - Mojang's mappings may be used for development but not redistributed: they stay in your cache and are only read. Mods carry just the handful of readable names their RGCT targets need.
 - References into libraries (Brigadier, DataFixerUpper...) aren't obfuscated and aren't checked. Game names hidden in your own strings (reflection) aren't translated; only RGCT targets are.
 - Official Mojang mappings only, for now.

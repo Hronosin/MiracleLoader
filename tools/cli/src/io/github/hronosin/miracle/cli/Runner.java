@@ -124,6 +124,7 @@ final class Runner {
         String assetIndex = Mojang.assets(v);
         Path natives = v.dir().resolve("natives");
         Files.createDirectories(natives);
+        Mojang.extractNatives(v, natives);
 
         List<Path> cp = new ArrayList<>();
         cp.add(Miracle.loaderJar());

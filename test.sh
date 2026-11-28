@@ -1039,7 +1039,8 @@ expect_code consecrate-fabric 1
 expect consecrate-fabric "already has net.fabricmc.fabric-loader"
 cli consecrate --prism "$PRISM" --uninstall "Pure 26"
 expect consecrate-undo "MiracleLoader removed from \"Pure 26\""
-out="$(cat "$PRISM/instances/Pure 26/mmc-pack.json"; ls "$PRISM/instances/Pure 26/patches" "$PRISM/instances/Pure 26/libraries")"
+# One folder per ls: with two, ls prints their paths, and the checkout's own path may say "miracle".
+out="$(cat "$PRISM/instances/Pure 26/mmc-pack.json"; ls "$PRISM/instances/Pure 26/patches"; ls "$PRISM/instances/Pure 26/libraries")"
 expect_not consecrate-undo-clean "miracle"
 
 echo
