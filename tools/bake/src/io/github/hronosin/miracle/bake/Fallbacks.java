@@ -87,8 +87,11 @@ final class Fallbacks {
      */
     static Result merge(Map<String, ClassModel> main, Map<String, byte[]> fb, String version) {
         // Stack maps are regenerated when the merged classes are translated for the version,
-        // with that version's class hierarchy; here they would only be wrong.
-        ClassFile cf = ClassFile.of(ClassFile.StackMapsOption.DROP_STACK_MAPS);
+        // with that version's class hierarchy; here they would only be wrong, so any hierarchy
+        // will do. (Not none: without stack maps the JDK counts the stack of a method copied in
+        // from the fallback's class file wrong when it has a loop, IndexOutOfBoundsException.)
+        ClassFile cf = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(
+                cd -> java.lang.classfile.ClassHierarchyResolver.ClassHierarchyInfo.ofClass(java.lang.constant.ConstantDescs.CD_Object)));
         String tag = version.replaceAll("[^A-Za-z0-9]", "_");
         Set<String> mainNames = new HashSet<>();
         main.values().forEach(m -> mainNames.add(m.thisClass().asInternalName()));

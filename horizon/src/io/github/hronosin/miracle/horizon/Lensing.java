@@ -400,4 +400,111 @@ public final class Lensing {
     public static List<String> showing() {
         return LensingClient.showing();
     }
+
+    // --- pipelines (0.5): your own shaders on your own beings ------------------------------------
+
+    /** What a pipeline is apart from its shaders: the game's own entity pipeline it starts from. */
+    public enum Base {
+        /** Solid with holes, lit, both faces drawn: what models use. */
+        CUTOUT,
+        /** See-through, lit. */
+        TRANSLUCENT,
+        /** Glowing, unlit, added on top of what's behind: a spider's eyes. */
+        EYES
+    }
+
+    /** How a pipeline's colour meets what's already drawn. */
+    public enum Blend {
+        /** Replaces it. */
+        OPAQUE,
+        /** Over it, by alpha. */
+        TRANSLUCENT,
+        /** Added to it: light. */
+        ADDITIVE
+    }
+
+    /**
+     * A pipeline of your own (0.5): the game's entity pipeline {@code like} it, with your shaders,
+     * {@code assets/<ns>/shaders/core/<name>.vsh} and {@code .fsh} for {@code "<ns>:<name>"},
+     * written in either dialect like any other. Settle it in {@code onLaunch()}; it's made the
+     * first time something is drawn with it.
+     * <pre>{@code
+     * GLOW = Lensing.pipeline("mymod:glow").like(Lensing.Base.TRANSLUCENT).blend(Lensing.Blend.ADDITIVE);
+     * Lensing.draw(WISP, GLOW);              // a sculpted being
+     * }</pre>
+     */
+    public static Pipeline pipeline(String id) {
+        if (!id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
+            throw new IllegalArgumentException("A pipeline id looks like \"mymod:glow\", not \"" + id + "\".");
+        }
+        return new Pipeline(id);
+    }
+
+    /**
+     * Draws a {@code sculpted()} being through {@code pipeline}, its own texture bound as the
+     * game's {@code Sampler0}. If the shaders don't compile, the log says so and the being is
+     * drawn the game's way, until resources reload (F3+T) and they're tried again.
+     */
+    public static void draw(io.github.hronosin.miracle.toolchain.Being<?> being, Pipeline pipeline) {
+        being.look(() -> LensingLook.types(pipeline, being.toString()));
+    }
+
+    /** See {@link #pipeline}. Its shaders get what the base pipeline's get: the same inputs, samplers and defines. */
+    public static final class Pipeline {
+        final String id;
+        volatile Base base = Base.CUTOUT;
+        volatile Blend blend;
+        volatile Boolean cull;
+        volatile String vertex;
+        volatile String fragment;
+        /** Made on first use (render thread), with the render types per texture. */
+        volatile Object made;
+        final Map<String, Object> types = new ConcurrentHashMap<>();
+
+        Pipeline(String id) {
+            this.id = id;
+            int colon = id.indexOf(':');
+            this.vertex = id.substring(0, colon) + ":core/" + id.substring(colon + 1);
+            this.fragment = this.vertex;
+        }
+
+        /** The game's pipeline to start from: inputs, lighting, depth, blending. {@link Base#CUTOUT} by default. */
+        public Pipeline like(Base base) {
+            this.base = base;
+            return this;
+        }
+
+        /** Another blending than the base's. */
+        public Pipeline blend(Blend blend) {
+            this.blend = blend;
+            return this;
+        }
+
+        /** Back faces culled, or not (the base decides by default: not, for all three). */
+        public Pipeline cull(boolean cull) {
+            this.cull = cull;
+            return this;
+        }
+
+        /** Shaders by id, as the game names them: {@code "mymod:core/glow"} is {@code shaders/core/glow.vsh} (or .fsh). */
+        public Pipeline shaders(String vertex, String fragment) {
+            for (String s : new String[] {vertex, fragment}) {
+                if (!s.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
+                    throw new IllegalArgumentException("A shader id looks like \"mymod:core/glow\", not \"" + s + "\".");
+                }
+            }
+            this.vertex = vertex;
+            this.fragment = fragment;
+            return this;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        @Override
+        public String toString() {
+            return "pipeline " + id;
+        }
+    }
 }

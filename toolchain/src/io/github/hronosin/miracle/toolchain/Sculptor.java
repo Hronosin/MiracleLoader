@@ -231,7 +231,7 @@ final class Sculptor {
         private final List<Liturgy.Rite> death = new ArrayList<>();
 
         Sculpture(ModelPart root, Map<String, Liturgy.Rite> rites, List<Choir.Controller> controllers, Being<?> being) {
-            super(root);
+            super(root, Look.of(being));
             this.rites = rites;
             this.controllers = controllers;
             this.being = being;

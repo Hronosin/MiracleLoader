@@ -9,6 +9,17 @@ final class NestMod {
     private static String mood;
 
     static String say() {
+        // A loop with class constants in it: renamed and copied in, the JDK once counted its
+        // stack wrong (bake died with "bitIndex < 0: -1").
+        int strings = 0;
+        for (Class<?> c : new Class<?>[] {String.class, Integer.class, String.class}) {
+            if (c == String.class) {
+                strings++;
+            }
+        }
+        if (strings != 2) {
+            throw new AssertionError(strings);
+        }
         Object anon = new Object() {
             @Override
             public String toString() {

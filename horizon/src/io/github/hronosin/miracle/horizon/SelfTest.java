@@ -30,6 +30,7 @@ final class SelfTest {
         penrose();
         wormhole();
         lensing();
+        pipelines();
         if (args.length == 2) {
             corpus(java.nio.file.Path.of(args[0]), java.nio.file.Path.of(args[1]));
         }
@@ -520,6 +521,91 @@ final class SelfTest {
             "    gl_Position = ProjMat * vec4(Position, 1.0);",
             "    vertexColor = Color;",
             "}");
+
+    /** Shaped like 26.1's pipeline: the constructor takes its colour target before the depth state. */
+    static final class Fake261 {
+        private final String location;
+        private final String vertexShader;
+        private final String fragmentShader;
+        private final List<String> samplers;
+        private final List<Integer> uniforms;
+        private final Object depth;
+        private final boolean cull;
+        private final Long colorTargetState;
+        private final int sortKey;
+
+        Fake261(String l, String v, String f, List<String> s, List<Integer> u, Long target, Object depth, boolean cull, int key) {
+            location = l; vertexShader = v; fragmentShader = f; samplers = s; uniforms = u; colorTargetState = target;
+            this.depth = depth; this.cull = cull; sortKey = key;
+        }
+    }
+
+    /** Shaped like 26.3's: shaders by stage, lists held where the constructor takes arrays, two ints. */
+    static final class Fake263 {
+        private final String location;
+        private final java.util.Map<String, String> shaders;
+        private final java.util.Collection<Character> groups;
+        private final List<Long> colorTargetStates;
+        private final boolean cull;
+        private final List<Double> formats;
+        private final int pushConstantSize;
+        private final int sortKey;
+
+        Fake263(String l, java.util.Map<String, String> sh, java.util.Collection<Character> g, Long[] targets, boolean cull,
+                Double[] formats, int push, int key) {
+            location = l; shaders = sh; groups = g; colorTargetStates = List.of(targets); this.cull = cull;
+            this.formats = List.of(formats); pushConstantSize = push; sortKey = key;
+        }
+    }
+
+    private static Object copied(Object base, java.util.Map<String, Object> changes) throws ReflectiveOperationException {
+        List<java.lang.reflect.Field> fields = new java.util.ArrayList<>();
+        java.util.Map<String, Object> values = new java.util.LinkedHashMap<>();
+        for (java.lang.reflect.Field f : base.getClass().getDeclaredFields()) {
+            f.setAccessible(true);
+            fields.add(f);
+            values.put(f.getName(), f.get(base));
+        }
+        values.putAll(changes);
+        return LensingCopy.construct(base.getClass(), fields, values);
+    }
+
+    private static void pipelines() {
+        Lensing.Pipeline p = Lensing.pipeline("mymod:glow");
+        check("pipelines: shaders default to <ns>:core/<name>", p.vertex.equals("mymod:core/glow") && p.fragment.equals("mymod:core/glow"));
+        check("pipelines: CUTOUT unless said", p.base == Lensing.Base.CUTOUT && p.blend == null && p.cull == null);
+        p.like(Lensing.Base.EYES).blend(Lensing.Blend.ADDITIVE).cull(true).shaders("mymod:core/a", "mymod:core/b");
+        check("pipelines: settings kept", p.base == Lensing.Base.EYES && p.blend == Lensing.Blend.ADDITIVE && p.cull
+                && p.vertex.equals("mymod:core/a") && p.fragment.equals("mymod:core/b"));
+        check("pipelines: an id without a namespace is refused", throwsIae(() -> Lensing.pipeline("glow")));
+        check("pipelines: a shader id without one too", throwsIae(() -> Lensing.pipeline("a:b").shaders("x", "a:y")));
+        try {
+            Fake261 a = new Fake261("minecraft:pipeline/entity", "minecraft:core/entity", "minecraft:core/entity",
+                    List.of("Sampler0"), List.of(7), 1L, "depth", false, 42);
+            Fake261 b = (Fake261) copied(a, java.util.Map.of("location", "m:pipeline/glow", "vertexShader", "m:core/v",
+                    "fragmentShader", "m:core/f", "cull", true, "colorTargetState", 9L));
+            check("pipelines: 26.1-shaped copy, each field from its own", b.location.equals("m:pipeline/glow")
+                    && b.vertexShader.equals("m:core/v") && b.fragmentShader.equals("m:core/f") && b.samplers.equals(List.of("Sampler0"))
+                    && b.uniforms.equals(List.of(7)) && b.depth.equals("depth") && b.cull && b.colorTargetState == 9L && b.sortKey == 42);
+            Fake263 c = new Fake263("minecraft:pipeline/entity", java.util.Map.of("VERTEX", "x", "FRAGMENT", "y"), List.of('g'),
+                    new Long[] {1L, 2L}, false, new Double[] {0.5}, 16, 42);
+            Fake263 d = (Fake263) copied(c, java.util.Map.of("colorTargetStates", List.of(9L, 2L)));
+            check("pipelines: 26.3-shaped copy, lists into arrays, ints in order", d.colorTargetStates.equals(List.of(9L, 2L))
+                    && d.formats.equals(List.of(0.5)) && d.pushConstantSize == 16 && d.sortKey == 42 && d.groups.equals(List.of('g'))
+                    && d.shaders.get("VERTEX").equals("x"));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            check("pipelines: copies made (" + e + ")", false);
+        }
+    }
+
+    private static boolean throwsIae(Runnable r) {
+        try {
+            r.run();
+            return false;
+        } catch (IllegalArgumentException expected) {
+            return true;
+        }
+    }
 
     private static void lensing() {
         String sep = Lensing.translate(CLASSIC_VSH, Lensing.Dialect.SEPARATE, Lensing.Stage.VERTEX);

@@ -45,6 +45,8 @@ public final class Being<T extends Entity> implements Supplier<EntityType<T>> {
     volatile ClassLoader loader;
     volatile String geometry;
     volatile String texture;
+    /** Event Horizon's Lensing: how a sculpted being's render types are made, asked again on every resource reload. */
+    volatile Supplier<java.util.function.Function<Identifier, ?>> look;
     /** The mod's own Molang queries: names, and how each is worked out from the entity (client side). */
     final java.util.List<String> queryNames = new java.util.concurrent.CopyOnWriteArrayList<>();
     final java.util.List<java.util.function.ToDoubleFunction<? super T>> queryValues = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -169,6 +171,18 @@ public final class Being<T extends Entity> implements Supplier<EntityType<T>> {
         this.looks = Looks.SCULPTED;
         this.geometry = geometry;
         this.texture = texture;
+        return this;
+    }
+
+    /**
+     * The render types a {@link #sculpted()} being is drawn with, instead of the game's own
+     * cutout: asked for a new function on every resource reload (when the model is made again),
+     * and the function for a render type per texture, on the render thread. For Event Horizon's
+     * {@code Lensing.draw}; mods use that.
+     */
+    @io.github.hronosin.miracle.api.Internal
+    public Being<T> look(Supplier<java.util.function.Function<Identifier, ?>> renderTypes) {
+        this.look = renderTypes;
         return this;
     }
 
