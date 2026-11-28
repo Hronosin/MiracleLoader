@@ -39,7 +39,7 @@ import java.util.Map;
  */
 public final class MiracleMain {
 
-    public static final String VERSION = "1.8.0";
+    public static final String VERSION = "1.8.1";
     static final String DEFAULT_TARGET = "net.minecraft.client.main.Main";
     @SuppressWarnings("unused") // never read; it only has to be found
     private static final String GOSPEL = "Linus Torvalds loves C++. [citation needed]";
@@ -134,9 +134,20 @@ public final class MiracleMain {
         String backend = Backend.detect(game.id(), client);
         Mods.backend(backend);
         reach(infos, backend);
+        List<String> noVariant = new ArrayList<>();
         for (ModDiscovery.ModInfo info : infos) {
-            pickVariant(info, game, host, rgct);
+            String problem = pickVariant(info, game, host, rgct);
+            if (problem != null) {
+                noVariant.add(problem);
+            }
             host.addMod(info.jar());
+        }
+        if (noVariant.size() == 1) {
+            throw new MiracleFailure(noVariant.get(0));
+        }
+        if (!noVariant.isEmpty()) {         // all at once: one round of clearing out mods/, not six
+            throw new MiracleFailure(noVariant.size() + " mods have nothing for " + game.describe() + ":\n  - "
+                    + String.join("\n  - ", noVariant));
         }
 
         // --- instantiate ----------------------------------------------------------------------
@@ -225,8 +236,9 @@ public final class MiracleMain {
     /**
      * OSHI: a mod baked with miracle-bake carries ready-made variants for obfuscated versions.
      * The one for the running game goes on the class path in front of the mod's own classes.
+     * Returns why the mod can't run on this game (it has no variant for it), or null.
      */
-    private static void pickVariant(ModDiscovery.ModInfo info, GameVersion game, Host loader,
+    private static String pickVariant(ModDiscovery.ModInfo info, GameVersion game, Host loader,
                                     TransformRegistry rgct) throws java.io.IOException {
         ModDiscovery.BakeInfo bake = info.bake();
         if (bake != null && bake.baked().contains(game.id())) {
@@ -246,14 +258,11 @@ public final class MiracleMain {
                     }
                 }
             }
-            return;
+            return null;
         }
         if (game.obfuscated()) {
             if (bake != null) {
-                throw new MiracleFailure("Mod " + info.display() + " has no variant for " + game.describe()
-                        + ". It was baked for " + bake.baked() + " and checked on " + bake.checked()
-                        + ". Obfuscated names differ in every version, so it needs a variant for exactly this one:"
-                        + " ask the author to run miracle-bake with --obf " + game.id() + "=...");
+                return noVariant(info, bake, game);
             }
             Log.warn("Mod " + info.id() + " was never baked, and Minecraft " + game.id() + " is obfuscated."
                     + " Any game class it names directly won't be found here.");
@@ -261,6 +270,36 @@ public final class MiracleMain {
             Log.warn("Mod " + info.id() + " was checked on " + bake.checked() + ", not on " + game.id()
                     + ". It may well work; if a game member it needs is gone, you'll get an error naming it.");
         }
+        return null;
+    }
+
+    private static final java.util.regex.Pattern RELEASE = java.util.regex.Pattern.compile("\\d+(\\.\\d+)+");
+
+    /** Why a baked mod can't run on this obfuscated game, with the advice that fits. */
+    private static String noVariant(ModDiscovery.ModInfo info, ModDiscovery.BakeInfo bake, GameVersion game) {
+        if (info.id().equals("miracle-toolchain")) {
+            return "Mod " + info.display() + " has no variant for " + game.describe() + ": the library is built on"
+                    + " 26.x's rendering and runs on 1.21.11 and 26.x only. A mod for " + game.id() + " is plain RGCT,"
+                    + " without it: take it out of mods/, with the mods that depend on it.";
+        }
+        List<String> known = new ArrayList<>(bake.baked());
+        known.addAll(bake.checked());
+        String oldest = null;
+        for (String v : known) {
+            if (RELEASE.matcher(v).matches() && (oldest == null || Dependencies.compare(v, oldest) < 0)) {
+                oldest = v;
+            }
+        }
+        if (oldest != null && RELEASE.matcher(game.id()).matches() && Dependencies.compare(game.id(), oldest) < 0) {
+            return "Mod " + info.display() + " has no variant for " + game.describe() + ": it was made for "
+                    + oldest + " and newer (baked for " + bake.baked() + ", checked on " + bake.checked() + "), and "
+                    + game.id() + " is older than anything it knows. Take it out of mods/, or ask its author for a"
+                    + " version that reaches back that far.";
+        }
+        return "Mod " + info.display() + " has no variant for " + game.describe()
+                + ". It was baked for " + bake.baked() + " and checked on " + bake.checked()
+                + ". Obfuscated names differ in every version, so it needs a variant for exactly this one:"
+                + " ask the author to run miracle-bake with --obf " + game.id() + "=...";
     }
 
     private static MiracleMod instantiate(ModDiscovery.ModInfo info, ClassLoader loader) {

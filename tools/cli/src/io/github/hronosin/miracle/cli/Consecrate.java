@@ -31,6 +31,9 @@ final class Consecrate {
     private static final List<String> EXAMPLES = List.of("title-mod", "dirt-diamonds", "super-jump", "sprint-jump",
             "jump-counter", "hallelujah");
 
+    /** The oldest version MiracleToolChain runs on. */
+    static final String LIBRARY_FLOOR = "1.21.11";
+
     private Consecrate() {
     }
 
@@ -114,15 +117,27 @@ final class Consecrate {
         Path mods = game.resolve("mods");
         Files.createDirectories(mods);
         List<String> copied = new ArrayList<>();
-        try {
-            Path lib = Miracle.toolchainJar();
-            Files.copy(lib, mods.resolve("miracle-toolchain.jar"), StandardCopyOption.REPLACE_EXISTING);
-            copied.add("miracle-toolchain.jar");
-        } catch (Miracle.Heresy noLibrary) {
-            System.out.println("NOTE: no MiracleToolChain library next to the toolchain, so none was copied; mods that"
-                    + " depend on miracle-toolchain need it in " + mods + ".");
+        // MiracleToolChain (and the examples, built on it or baked for 1.21.11 and 26.x) can't run older.
+        boolean old = mc.matches("\\d+(\\.\\d+)+") && Targets.compare(mc, LIBRARY_FLOOR) < 0;
+        if (old) {
+            System.out.println("NOTE: MiracleToolChain and the example mods run on " + LIBRARY_FLOOR + " and 26.x only,"
+                    + " so none were copied. A mod for " + mc + " is plain RGCT, baked for " + mc + ".");
+            if (Files.exists(mods.resolve("miracle-toolchain.jar"))) {
+                System.out.println("      " + mods.resolve("miracle-toolchain.jar") + " is there from before: it won't"
+                        + " load on " + mc + ", take it out.");
+            }
         }
-        if (examples) {
+        if (!old) {
+            try {
+                Path lib = Miracle.toolchainJar();
+                Files.copy(lib, mods.resolve("miracle-toolchain.jar"), StandardCopyOption.REPLACE_EXISTING);
+                copied.add("miracle-toolchain.jar");
+            } catch (Miracle.Heresy noLibrary) {
+                System.out.println("NOTE: no MiracleToolChain library next to the toolchain, so none was copied; mods"
+                        + " that depend on miracle-toolchain need it in " + mods + ".");
+            }
+        }
+        if (examples && !old) {
             for (String e : EXAMPLES) {
                 Path jar = loader.resolveSibling(e + ".jar");
                 if (Files.isRegularFile(jar)) {

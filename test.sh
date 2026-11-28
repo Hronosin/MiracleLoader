@@ -401,6 +401,15 @@ expect variant-missing "Game: Minecraft fake-2 (obfuscated)"
 expect variant-missing "Mod variant-mod (variant-mod 0.0.0) has no variant for Minecraft fake-2 (obfuscated). It was baked for [fake-1]"
 expect variant-missing "Mod hello-mod was never baked"
 
+# several mods without a variant: all named at once, each with the advice that fits
+JAVA_OPTS="-Dmiracle.gameVersion=1.18.2 -Dmiracle.obfuscated=true" run_with variant-old \
+    "$T/variant-mod.jar" "$T/modern-mod.jar" "$ROOT/build/miracle-toolchain.jar"
+expect_code variant-old 1
+expect variant-old "3 mods have nothing for Minecraft 1.18.2 (obfuscated):"
+expect variant-old "runs on 1.21.11 and 26.x only. A mod for 1.18.2 is plain RGCT"
+expect variant-old "Mod modern-mod (modern-mod 0.0.0) has no variant for Minecraft 1.18.2 (obfuscated): it was made for 1.21.11 and newer"
+expect variant-old "It was baked for [fake-1] and checked on []. Obfuscated names differ"   # no release numbers: no "older"
+
 JAVA_OPTS=-Dmiracle.gameVersion=fake-3 run_with variant-unchecked "$T/variant-mod.jar"
 expect_code variant-unchecked 0
 expect variant-unchecked "Mod variant-mod was checked on [], not on fake-3"
@@ -849,7 +858,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.8.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.8.1 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1067,6 +1076,14 @@ expect consecrate-files "miracle-loader-$(sed -n 's/.*VERSION = "\(.*\)";/\1/p' 
 expect consecrate-files "title-mod.jar"
 cli consecrate --prism "$PRISM" --list
 expect consecrate-marked "[consecrated]"
+mkdir -p "$PRISM/instances/Old 18/minecraft/mods" && touch "$PRISM/instances/Old 18/minecraft/mods/miracle-toolchain.jar"
+printf '{"components":[{"uid":"net.minecraft","version":"1.18.2"}],"formatVersion":1}' > "$PRISM/instances/Old 18/mmc-pack.json"
+cli consecrate --prism "$PRISM" "Old 18" --examples
+expect_code consecrate-old 0
+expect consecrate-old "MiracleToolChain and the example mods run on 1.21.11 and 26.x only, so none were copied"
+expect consecrate-old "is there from before: it won't load on 1.18.2, take it out."
+out="[$(ls "$PRISM/instances/Old 18/minecraft/mods" | tr '\n' ' ')]"
+expect consecrate-old-mods "[miracle-toolchain.jar ]"                # only what was there before
 cli consecrate --prism "$PRISM" fabric-one
 expect_code consecrate-fabric 1
 expect consecrate-fabric "already has net.fabricmc.fabric-loader"

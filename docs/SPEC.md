@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 1.8.0 |
+| Version | 1.8.1 |
 | Status | Draft. Describes the implementation at the commit it ships with; where they disagree, one of them has a bug. |
 | Covers | the `miracle` command line, `miracle-bake`, the `miracle-toolchain` library, and the parts of MiracleLoader they rely on |
 
@@ -311,7 +311,7 @@ Installs MiracleLoader into a Prism Launcher instance. Prism's data folder is `-
 
 - The instance is named by its folder, or by the name Prism shows (`name=` in `instance.cfg`), ignoring case; the rest of the arguments, joined by spaces, are the name. None given, or no match: the instances are listed and it's a heresy.
 - It MUST refuse while a Prism Launcher process is running (Prism rewrites `mmc-pack.json` on exit), and on an instance with Fabric, Quilt, NeoForge, Forge or LiteLoader.
-- Install: `libraries/miracle-loader-<version>.jar` (older `miracle-loader-*.jar` removed), `patches/io.github.hronosin.miracle.json` (a component: `mainClass` `io.github.hronosin.miracle.Resurrection`, the jar as a local library, requiring `net.minecraft`, order 10), the component added to `mmc-pack.json` (backed up to `mmc-pack.json.bak` first; other components kept as they were), and `miracle-toolchain.jar` into the game folder's `mods/` (`.minecraft` or `minecraft`), if the library is next to the toolchain. `--examples` also copies the example mods found next to it (a checkout's `build/`). An obfuscated version gets a note: mods need a variant baked for it.
+- Install: `libraries/miracle-loader-<version>.jar` (older `miracle-loader-*.jar` removed), `patches/io.github.hronosin.miracle.json` (a component: `mainClass` `io.github.hronosin.miracle.Resurrection`, the jar as a local library, requiring `net.minecraft`, order 10), the component added to `mmc-pack.json` (backed up to `mmc-pack.json.bak` first; other components kept as they were), and `miracle-toolchain.jar` into the game folder's `mods/` (`.minecraft` or `minecraft`), if the library is next to the toolchain. `--examples` also copies the example mods found next to it (a checkout's `build/`). An obfuscated version gets a note: mods need a variant baked for it. Since 1.8.1, for a version older than 1.21.11 neither the library nor the examples are copied (they can't run there), with a note, and a note if `mods/` already holds `miracle-toolchain.jar`.
 - `--uninstall` removes the component, the patch and the loader jar, and leaves `mods/` alone. `--list` lists the instances, marking those with MiracleLoader `[consecrated]`.
 
 `prism-install.sh` and `prism-install.cmd` in a checkout build first, then run `consecrate --examples`.
@@ -551,6 +551,8 @@ The loader reads the game version from `version.json` in the game jar (`-Dmiracl
 | was baked for this version | its variant goes in front of its own classes; `rgct-names.txt` feeds the report | its variant (fallbacks merged in) goes in front of its own classes |
 | was baked, not for this version | the game stops: the mod needs a variant for exactly this version | a warning if the version isn't in `checked` (and is known) |
 | was never baked | a warning: names it uses won't be found | loads as is |
+
+Since 1.8.1, the game stops once for all the mods without a variant, naming each, and the advice fits the mod: MiracleToolChain runs on 1.21.11 and 26.x only, so a mod for an older version does without it; a mod whose baked and checked versions are all newer than the game (compared as release numbers) was made for newer versions only; any other needs a variant baked for exactly this version.
 
 ### 8.4 Lifecycle
 
