@@ -31,7 +31,7 @@ final class Snowstorm {
 
     enum Life { ONCE, LOOPING, EXPRESSION }
 
-    enum Shape { POINT, SPHERE, BOX, DISC, CUSTOM }
+    enum Shape { POINT, SPHERE, BOX, DISC, CUSTOM, ENTITY_AABB }
 
     enum Direction { OUTWARDS, INWARDS, VECTOR }
 
@@ -41,6 +41,51 @@ final class Snowstorm {
 
     enum CurveType { LINEAR, BEZIER, CATMULL_ROM, BEZIER_CHAIN }
 
+    /**
+     * What an event does, in this order: its {@code expression}, its {@code particle_effect}
+     * (after {@code pre_effect_expression}, whose variables the new effect is given by name), its
+     * {@code sound_effect}, its {@code log}, then its {@code sequence} in order, then one of its
+     * {@code randomize} by weight.
+     */
+    static final class Event {
+        String effect;
+        String effectType = "emitter";
+        Glossolalia.Assigning pre;
+        String sound;
+        Expression expression;
+        String log;
+        List<Event> sequence = List.of();
+        List<Event> randomize = List.of();
+        double[] weights = new double[0];
+    }
+
+    /**
+     * Where an effect's events go (the game, or the self-test), each from whoever fired it: an
+     * emitter where it stands, a particle where it is, moving as it moves.
+     */
+    interface Sink {
+        Sink NONE = new Sink() {
+            @Override
+            public void effect(String id, String type, Map<String, Double> given, double[] velocity) {
+            }
+
+            @Override
+            public void sound(String id) {
+            }
+
+            @Override
+            public void log(String text) {
+            }
+        };
+
+        /** {@code type}: emitter, emitter_bound, particle or particle_with_velocity; velocity in blocks a second, or null. */
+        void effect(String id, String type, Map<String, Double> given, double[] velocity);
+
+        void sound(String id);
+
+        void log(String text);
+    }
+
     /** {@code variable.<name> = curve(input / range)}, worked out before the expressions that may read it. */
     record Curve(int slot, CurveType type, Expression input, Expression range, double[] nodes,
                  double[] times, double[] leftValues, double[] rightValues, double[] leftSlopes, double[] rightSlopes) {
@@ -49,6 +94,8 @@ final class Snowstorm {
     /** One effect, read once per resource reload. Fields are what the file said, or Bedrock's defaults. */
     static final class Effect {
         final String id;
+        /** {@code description.identifier}, by which other effects' events may name this one. */
+        String identifier;
         final List<String> notes = new ArrayList<>();
         final Glossolalia.Names names = new Glossolalia.Names();
         Material material = Material.BLEND;
@@ -128,6 +175,28 @@ final class Snowstorm {
         double[][] gradientColors;
         boolean lit;
 
+        /** {@code emitter_local_space}: particles move, turn and start moving with what the emitter follows. */
+        boolean localPosition;
+        boolean localRotation;
+        boolean localVelocity;
+
+        final Map<String, Event> events = new java.util.LinkedHashMap<>();
+        final java.util.Set<String> missingEvents = new java.util.TreeSet<>();
+        List<String> emitterCreated = List.of();
+        List<String> emitterExpired = List.of();
+        double[] emitterTimes = new double[0];
+        List<List<String>> emitterTimeline = List.of();
+        double[] travelAt = new double[0];
+        List<List<String>> travelEvents = List.of();
+        double[] travelEvery = new double[0];
+        List<List<String>> travelEveryEvents = List.of();
+        List<String> particleCreated = List.of();
+        List<String> particleExpired = List.of();
+        double[] particleTimes = new double[0];
+        List<List<String>> particleTimeline = List.of();
+        double[] collisionMinSpeed = new double[0];
+        List<String> collisionEvents = List.of();
+
         Effect(String id) {
             this.id = id;
         }
@@ -155,11 +224,12 @@ final class Snowstorm {
         }
         Effect e = new Effect(id);
         String ns = id.substring(0, id.indexOf(':'));
+        e.identifier = get(fx, "description", "identifier") instanceof String ident ? ident : id;
         Object material = get(fx, "description", "basic_render_parameters", "material");
         e.material = switch (String.valueOf(material)) {
             case "particles_add" -> Material.ADD;
             case "particles_alpha", "particles_opaque" -> Material.ALPHA;
-            case "particles_blend" -> Material.BLEND;
+            case "particles_blend", "null" -> Material.BLEND;      // none given: blended
             default -> {
                 e.notes.add("material " + material + " isn't one of particles_alpha, _blend, _add, _opaque: drawn as particles_blend");
                 yield Material.BLEND;
@@ -189,8 +259,16 @@ final class Snowstorm {
         }
 
         Map<?, ?> c = get(fx, "components") instanceof Map<?, ?> m ? m : Map.of();
-        if (get(fx, "events") != null) {
-            e.notes.add("events aren't played yet");
+        if (get(fx, "events") instanceof Map<?, ?> evs) {
+            for (var ev : evs.entrySet()) {
+                e.events.put(String.valueOf(ev.getKey()), event(e, ev.getValue(), "event " + ev.getKey()));
+            }
+        }
+        Map<?, ?> local = map(c, "minecraft:emitter_local_space");
+        if (local != null) {
+            e.localPosition = Boolean.TRUE.equals(local.get("position"));
+            e.localRotation = e.localPosition && Boolean.TRUE.equals(local.get("rotation"));
+            e.localVelocity = Boolean.TRUE.equals(local.get("velocity"));
         }
 
         // Emitter: expressions first, so what they assign is known to be the emitter's.
@@ -225,12 +303,47 @@ final class Snowstorm {
             e.steadyRate = expr(e, steady.get("spawn_rate"), "emitter_rate_steady.spawn_rate", 1);
             e.steadyMax = expr(e, steady.get("max_particles"), "emitter_rate_steady.max_particles", 50);
         } else if (map(c, "minecraft:emitter_rate_manual") != null) {
-            e.notes.add("emitter_rate_manual makes particles only through events, which aren't played yet: nothing comes out");
+            e.rate = Rate.NONE;      // made one by one, by other effects' "particle" events
         } else {
             e.notes.add("no emitter rate (emitter_rate_instant or _steady): nothing comes out");
         }
         readShape(e, c);
-        e.emitterSlots = e.names.assigned().stream().mapToInt(Integer::intValue).toArray();
+        Map<?, ?> emitterEvents = map(c, "minecraft:emitter_lifetime_events");
+        if (emitterEvents != null) {
+            e.emitterCreated = names(e, emitterEvents.get("creation_event"));
+            e.emitterExpired = names(e, emitterEvents.get("expiration_event"));
+            List<Object[]> timeline = keyed(e, emitterEvents.get("timeline"), "emitter_lifetime_events.timeline");
+            e.emitterTimes = timeline.stream().mapToDouble(k -> (double) k[0]).toArray();
+            e.emitterTimeline = timeline.stream().map(k -> names(e, k[1])).toList();
+            List<Object[]> travel = keyed(e, emitterEvents.get("travel_distance_events"), "emitter_lifetime_events.travel_distance_events");
+            e.travelAt = travel.stream().mapToDouble(k -> (double) k[0]).toArray();
+            e.travelEvents = travel.stream().map(k -> names(e, k[1])).toList();
+            if (emitterEvents.get("looping_travel_distance_events") instanceof List<?> loops) {
+                List<double[]> every = new ArrayList<>();
+                List<List<String>> what = new ArrayList<>();
+                for (Object o : loops) {
+                    if (o instanceof Map<?, ?> l && num(l.get("distance"), 0) > 0) {
+                        every.add(new double[]{num(l.get("distance"), 0)});
+                        what.add(names(e, l.get("effects")));
+                    }
+                }
+                e.travelEvery = every.stream().mapToDouble(d -> d[0]).toArray();
+                e.travelEveryEvents = List.copyOf(what);
+            }
+        }
+        // What the emitter's expressions and its own events assign is the emitter's.
+        java.util.Set<Integer> owned = new java.util.LinkedHashSet<>(e.names.assigned());
+        List<String> fired = new ArrayList<>(e.emitterCreated);
+        fired.addAll(e.emitterExpired);
+        e.emitterTimeline.forEach(fired::addAll);
+        e.travelEvents.forEach(fired::addAll);
+        e.travelEveryEvents.forEach(fired::addAll);
+        for (String name : fired) {
+            if (e.events.get(name) != null) {
+                assigns(e.events.get(name), owned);
+            }
+        }
+        e.emitterSlots = owned.stream().mapToInt(Integer::intValue).toArray();
 
         // Particles.
         Object speed = c.get("minecraft:particle_initial_speed");
@@ -288,19 +401,40 @@ final class Snowstorm {
             e.restitution = num(collision.get("coefficient_of_restitution"), 0);
             e.collisionRadius = Math.max(0.01, num(collision.get("collision_radius"), 0.1));
             e.expireOnContact = Boolean.TRUE.equals(collision.get("expire_on_contact"));
-            if (collision.get("events") != null) {
-                e.notes.add("particle_motion_collision.events aren't played yet");
+            Object ce = collision.get("events");
+            List<?> list = ce instanceof List<?> l ? l : ce instanceof Map<?, ?> one ? List.of(one) : List.of();
+            List<String> evs = new ArrayList<>();
+            List<Double> speeds = new ArrayList<>();
+            for (Object o : list) {
+                if (o instanceof Map<?, ?> m && m.get("event") != null) {
+                    evs.addAll(names(e, m.get("event")));
+                    while (speeds.size() < evs.size()) {
+                        speeds.add(num(m.get("min_speed"), 2));
+                    }
+                }
             }
+            e.collisionEvents = List.copyOf(evs);
+            e.collisionMinSpeed = speeds.stream().mapToDouble(Double::doubleValue).toArray();
         }
         readLooks(e, c);
         e.lit = c.containsKey("minecraft:particle_appearance_lighting");
+        Map<?, ?> particleEvents = map(c, "minecraft:particle_lifetime_events");
+        if (particleEvents != null) {
+            e.particleCreated = names(e, particleEvents.get("creation_event"));
+            e.particleExpired = names(e, particleEvents.get("expiration_event"));
+            List<Object[]> timeline = keyed(e, particleEvents.get("timeline"), "particle_lifetime_events.timeline");
+            e.particleTimes = timeline.stream().mapToDouble(k -> (double) k[0]).toArray();
+            e.particleTimeline = timeline.stream().map(k -> names(e, k[1])).toList();
+        }
         readCurves(e, fx);
 
         for (String key : c.keySet().stream().map(String::valueOf).toList()) {
             if (!KNOWN.contains(key)) {
-                e.notes.add(key + (key.contains("local_space") ? " needs an entity to follow, which isn't supported yet" : " isn't supported yet")
-                        + ": ignored");
+                e.notes.add(key + " isn't supported yet: ignored");
             }
+        }
+        for (String missing : e.missingEvents) {
+            e.notes.add("event " + missing + " is named but isn't in \"events\": nothing happens");
         }
         return e;
     }
@@ -315,7 +449,8 @@ final class Snowstorm {
             "minecraft:particle_expire_if_in_blocks", "minecraft:particle_expire_if_not_in_blocks",
             "minecraft:particle_kill_plane", "minecraft:particle_motion_dynamic", "minecraft:particle_motion_parametric",
             "minecraft:particle_motion_collision", "minecraft:particle_appearance_billboard",
-            "minecraft:particle_appearance_tinting", "minecraft:particle_appearance_lighting");
+            "minecraft:particle_appearance_tinting", "minecraft:particle_appearance_lighting",
+            "minecraft:emitter_local_space", "minecraft:emitter_lifetime_events", "minecraft:particle_lifetime_events");
 
     private static void readShape(Effect e, Map<?, ?> c) {
         Map<?, ?> s;
@@ -334,8 +469,7 @@ final class Snowstorm {
         } else if ((s = map(c, "minecraft:emitter_shape_custom")) != null) {
             e.shape = Shape.CUSTOM;
         } else if ((s = map(c, "minecraft:emitter_shape_entity_aabb")) != null) {
-            e.shape = Shape.POINT;
-            e.notes.add("emitter_shape_entity_aabb needs an entity, which isn't supported yet: made at a point");
+            e.shape = Shape.ENTITY_AABB;      // the box of what it follows; a point if it follows nothing
         } else {
             s = map(c, "minecraft:emitter_shape_point");
             e.shape = Shape.POINT;
@@ -482,6 +616,144 @@ final class Snowstorm {
         }
     }
 
+    private static Event event(Effect e, Object o, String where) {
+        Event ev = new Event();
+        if (!(o instanceof Map<?, ?> m)) {
+            e.notes.add(where + " isn't an object: does nothing");
+            return ev;
+        }
+        if (m.get("particle_effect") instanceof Map<?, ?> pe) {
+            ev.effect = pe.get("effect") == null ? null : String.valueOf(pe.get("effect"));
+            ev.effectType = pe.get("type") == null ? "emitter" : String.valueOf(pe.get("type"));
+            if (!Set.of("emitter", "emitter_bound", "particle", "particle_with_velocity").contains(ev.effectType)) {
+                e.notes.add(where + ": particle_effect type " + ev.effectType + " isn't emitter, emitter_bound, particle"
+                        + " or particle_with_velocity: played as emitter");
+                ev.effectType = "emitter";
+            }
+            if (pe.get("pre_effect_expression") != null) {
+                ev.pre = Glossolalia.parseAssigning(pe.get("pre_effect_expression"), where + " pre_effect_expression", e.notes, e.names);
+            }
+        }
+        if (m.get("sound_effect") instanceof Map<?, ?> se && se.get("event_name") != null) {
+            ev.sound = String.valueOf(se.get("event_name"));
+        }
+        if (m.get("expression") != null) {
+            ev.expression = Glossolalia.parse(m.get("expression"), where + " expression", e.notes, e.names);
+        }
+        if (m.get("log") != null) {
+            ev.log = String.valueOf(m.get("log"));
+        }
+        if (m.get("sequence") instanceof List<?> l) {
+            ev.sequence = l.stream().map(x -> event(e, x, where + " sequence")).toList();
+        }
+        if (m.get("randomize") instanceof List<?> l) {
+            ev.randomize = l.stream().map(x -> event(e, x, where + " randomize")).toList();
+            ev.weights = l.stream().mapToDouble(x -> x instanceof Map<?, ?> w ? Math.max(0, num(w.get("weight"), 1)) : 1).toArray();
+        }
+        return ev;
+    }
+
+    /** Slots an event (and what's inside it) assigns to. */
+    private static void assigns(Event ev, java.util.Set<Integer> into) {
+        if (ev.pre != null) {
+            into.addAll(ev.pre.assigns());
+        }
+        ev.sequence.forEach(x -> assigns(x, into));
+        ev.randomize.forEach(x -> assigns(x, into));
+    }
+
+    /** Event names: one, or a list; each checked against the effect's events. */
+    private static List<String> names(Effect e, Object o) {
+        List<String> out = new ArrayList<>();
+        if (o instanceof List<?> l) {
+            l.forEach(x -> out.add(String.valueOf(x)));
+        } else if (o != null) {
+            out.add(String.valueOf(o));
+        }
+        for (String n : out) {
+            if (!e.events.containsKey(n)) {
+                e.missingEvents.add(n);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** {@code {"0.5": ..., "1": ...}} as [key, value] sorted by key. */
+    private static List<Object[]> keyed(Effect e, Object o, String where) {
+        List<Object[]> out = new ArrayList<>();
+        if (o instanceof Map<?, ?> m) {
+            for (var k : m.entrySet()) {
+                try {
+                    out.add(new Object[]{Double.parseDouble(String.valueOf(k.getKey())), k.getValue()});
+                } catch (NumberFormatException x) {
+                    e.notes.add(where + ": " + k.getKey() + " isn't a number: skipped");
+                }
+            }
+        }
+        out.sort((a, b) -> Double.compare((double) a[0], (double) b[0]));
+        return out;
+    }
+
+    /** Runs the named events, in the frame of whoever fired them. */
+    static void fire(Effect fx, List<String> names, Frame f, double[] velocity, Sink sink, Random random) {
+        for (String n : names) {
+            Event ev = fx.events.get(n);
+            if (ev != null) {
+                run(fx, ev, f, velocity, sink, random);
+            }
+        }
+    }
+
+    private static void run(Effect fx, Event ev, Frame f, double[] velocity, Sink sink, Random random) {
+        if (ev.expression != null) {
+            ev.expression.eval(f);
+        }
+        if (ev.effect != null) {
+            Map<String, Double> given = Map.of();
+            if (ev.pre != null) {
+                ev.pre.expression().eval(f);
+                given = new java.util.LinkedHashMap<>();
+                for (int slot : ev.pre.assigns()) {
+                    given.put(fx.names.name(slot), f.get(slot));
+                }
+            }
+            sink.effect(ev.effect, ev.effectType, given, velocity == null ? null : velocity.clone());
+        }
+        if (ev.sound != null) {
+            sink.sound(ev.sound);
+        }
+        if (ev.log != null) {
+            sink.log(ev.log);
+        }
+        for (Event x : ev.sequence) {
+            run(fx, x, f, velocity, sink, random);
+        }
+        if (!ev.randomize.isEmpty()) {
+            double total = 0;
+            for (double w : ev.weights) {
+                total += w;
+            }
+            double pick = random.nextDouble() * total;
+            for (int i = 0; i < ev.randomize.size(); i++) {
+                pick -= ev.weights[i];
+                if (pick < 0 || i == ev.randomize.size() - 1) {
+                    run(fx, ev.randomize.get(i), f, velocity, sink, random);
+                    break;
+                }
+            }
+        }
+    }
+
+    /** The events whose times lie in (from, to]: a timeline crossed this tick. */
+    private static void timeline(Effect fx, double[] times, List<List<String>> events, double from, double to,
+                                 Frame f, double[] velocity, Sink sink, Random random) {
+        for (int i = 0; i < times.length; i++) {
+            if (times[i] > from && times[i] <= to) {
+                fire(fx, events.get(i), f, velocity, sink, random);
+            }
+        }
+    }
+
     // --- playing ---------------------------------------------------------------------------------
 
     /** Sets every curve's variable in {@code f}, from what {@code f} holds now. */
@@ -567,13 +839,35 @@ final class Snowstorm {
         private double active;
         private double sleep;
 
+        /** Where its events go; set before the first tick (the game's emitter, the self-test). */
+        Sink sink = Sink.NONE;
+        /** The box of what it follows, relative to where it stands (min x, y, z, max x, y, z); null if it follows nothing. */
+        double[] box;
+        /** Blocks it has moved, for travel_distance_events. */
+        double travelled;
+        private double[] nextEvery;
+        private double cycleAgeFired = -1;
+        private boolean ended;
+
         Emitter(Effect fx, Random random, double lasting) {
+            this(fx, random, lasting, Sink.NONE, Map.of());
+        }
+
+        /** {@code given}: variables by name, from the event that made it ({@code pre_effect_expression}). */
+        Emitter(Effect fx, Random random, double lasting, Sink sink, Map<String, Double> given) {
             this.fx = fx;
             this.random = random;
             this.lasting = lasting;
+            this.sink = sink;
             this.frame = new Frame(fx.slots());
             for (int r : fx.emitterRandom) {
                 frame.set(r, random.nextDouble());
+            }
+            for (var g : given.entrySet()) {
+                int slot = fx.names.find(g.getKey());
+                if (slot >= 0) {
+                    frame.set(slot, g.getValue());
+                }
             }
             if (fx.emitterCreation != null) {
                 curves(fx, frame);
@@ -584,6 +878,34 @@ final class Snowstorm {
                 sleep = fx.life == Life.LOOPING ? Math.max(0, fx.sleepTime.eval(frame)) : 0;
             }
             frame.set(fx.emitterLifetime, fx.life == Life.EXPRESSION ? 0 : active);
+            nextEvery = fx.travelEvery.clone();
+            fire(fx, fx.emitterCreated, frame, null, sink, random);
+        }
+
+        /** Done now: what follows it is gone, or it's told to stop. Its expiration events, once. */
+        void end() {
+            done = true;
+            if (!ended) {
+                ended = true;
+                fire(fx, fx.emitterExpired, frame, null, sink, random);
+            }
+        }
+
+        /** It moved {@code distance} blocks (following something): travel_distance_events. */
+        void moved(double distance) {
+            if (done || distance <= 0) {
+                return;
+            }
+            double before = travelled;
+            travelled += distance;
+            timeline(fx, fx.travelAt, fx.travelEvents, before, travelled, frame, null, sink, random);
+            for (int i = 0; i < nextEvery.length; i++) {
+                double every = fx.travelEvery[i];
+                while (travelled >= nextEvery[i]) {
+                    fire(fx, fx.travelEveryEvents.get(i), frame, null, sink, random);
+                    nextEvery[i] += every;
+                }
+            }
         }
 
         /** One tick: the emitter's own expressions, then how many particles to make now. */
@@ -597,18 +919,18 @@ final class Snowstorm {
                 fx.emitterUpdate.eval(frame);
             }
             boolean on;
+            boolean ending = false;
+            double into = age - cycleStart;
             switch (fx.life) {
                 case ONCE -> {
                     on = age < active;
-                    if (!on) {
-                        done = true;
-                    }
+                    ending = !on;
                 }
                 case LOOPING -> {
-                    double into = age - cycleStart;
                     if (into >= active + sleep && active + sleep > 0) {
                         cycleStart = age;
                         into = 0;
+                        cycleAgeFired = -1;
                         for (int r : fx.emitterRandom) {
                             frame.set(r, random.nextDouble());
                         }
@@ -621,11 +943,14 @@ final class Snowstorm {
                     on = into < active;
                 }
                 default -> {
-                    if (fx.emitterExpiration.eval(frame) != 0) {
-                        done = true;
-                    }
-                    on = !done && fx.activation.eval(frame) != 0;
+                    ending = fx.emitterExpiration.eval(frame) != 0;
+                    on = !ending && fx.activation.eval(frame) != 0;
                 }
+            }
+            timeline(fx, fx.emitterTimes, fx.emitterTimeline, cycleAgeFired, into, frame, null, sink, random);
+            cycleAgeFired = into;
+            if (ending) {
+                end();
             }
             int n = 0;
             if (on) {
@@ -642,7 +967,7 @@ final class Snowstorm {
             wasActive = on;
             age += DT;
             if (fx.life != Life.ONCE && age >= lasting) {
-                done = true;
+                end();
             }
             return n;
         }
@@ -687,6 +1012,23 @@ final class Snowstorm {
                         at[i] = (a[i] * Math.cos(angle) + b[i] * Math.sin(angle)) * d;
                     }
                     out = normalized(at, random);
+                }
+                case ENTITY_AABB -> {
+                    if (box == null) {
+                        out = unit(random);       // following nothing: a point
+                        break;
+                    }
+                    double[] c = new double[3];
+                    for (int i = 0; i < 3; i++) {
+                        c[i] = (box[i] + box[i + 3]) / 2;
+                        double h = (box[i + 3] - box[i]) / 2;
+                        at[i] = c[i] + (random.nextDouble() * 2 - 1) * h;
+                    }
+                    if (fx.surfaceOnly) {
+                        int face = random.nextInt(3);
+                        at[face] = random.nextBoolean() ? box[face + 3] : box[face];
+                    }
+                    out = normalized(new double[]{at[0] - c[0], at[1] - c[1], at[2] - c[2]}, random);
                 }
                 default -> out = unit(random);   // a point (or custom): no "outward" but any way
             }
@@ -764,6 +1106,14 @@ final class Snowstorm {
             frame.set(fx.particleLifetime, lifetime);
         }
 
+        /** Where its events go; set before {@link #created}. */
+        Sink sink = Sink.NONE;
+
+        /** It's in the world now: its creation events. */
+        void created() {
+            Snowstorm.fire(fx, fx.particleCreated, frame, v, sink, emitter.random);
+        }
+
         private void seeEmitter() {
             for (int s : fx.emitterSlots) {
                 frame.set(s, emitter.frame.get(s));
@@ -780,6 +1130,7 @@ final class Snowstorm {
             if (dead) {
                 return false;
             }
+            double before = age;
             age += DT;
             seeEmitter();
             frame.set(fx.particleAge, age);
@@ -787,6 +1138,7 @@ final class Snowstorm {
             if (fx.particleUpdate != null) {
                 fx.particleUpdate.eval(frame);
             }
+            timeline(fx, fx.particleTimes, fx.particleTimeline, before, age, frame, v, sink, emitter.random);
             if (age >= lifetime || (fx.particleExpiration != null && fx.particleExpiration.eval(frame) != 0)) {
                 return die();
             }
@@ -824,6 +1176,8 @@ final class Snowstorm {
         boolean moved(double[] at, boolean[] stopped) {
             x = at;
             boolean hit = false;
+            double[] into = v.clone();       // as it went into the block, for collision events
+            double hitSpeed = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
             for (int i = 0; i < 3; i++) {
                 if (stopped[i]) {
                     hit = true;
@@ -831,6 +1185,11 @@ final class Snowstorm {
                 }
             }
             if (hit) {
+                for (int i = 0; i < fx.collisionEvents.size(); i++) {
+                    if (hitSpeed >= fx.collisionMinSpeed[i]) {
+                        Snowstorm.fire(fx, List.of(fx.collisionEvents.get(i)), frame, into, sink, emitter.random);
+                    }
+                }
                 if (fx.expireOnContact) {
                     return die();
                 }
@@ -848,8 +1207,12 @@ final class Snowstorm {
             return true;
         }
 
+        /** Gone: its expiration events, once. */
         boolean die() {
-            dead = true;
+            if (!dead) {
+                dead = true;
+                Snowstorm.fire(fx, fx.particleExpired, frame, v, sink, emitter.random);
+            }
             if (counted) {
                 counted = false;
                 emitter.alive--;

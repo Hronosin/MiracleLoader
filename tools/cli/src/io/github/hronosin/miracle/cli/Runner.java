@@ -101,11 +101,13 @@ final class Runner {
         Path props = run.resolve("server.properties");
         if (!Files.isRegularFile(props)) {
             // A development server: reachable from this machine only, and open to the offline
-            // client that 'pray client' starts. Edit freely; it's only written once.
+            // client that 'pray client' starts (26.3's own default is a whitelist, which would turn
+            // it away). Edit freely; it's only written once.
             Files.writeString(props, """
                     # Written once by miracle pray. A dev server: local only, offline logins allowed.
                     server-ip=127.0.0.1
                     online-mode=false
+                    white-list=false
                     spawn-protection=0
                     motd=A MiracleToolChain server. Pray responsibly.
                     """);

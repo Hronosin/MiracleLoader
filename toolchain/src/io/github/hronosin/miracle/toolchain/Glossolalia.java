@@ -35,6 +35,32 @@ public final class Glossolalia {
         public Set<Integer> assigned() {
             return Set.copyOf(lex.assigned);
         }
+
+        /** The slot of a name if something named it, else -1 (and no slot is made). */
+        public int find(String name) {
+            return lex.find(Liturgy.Parser.canonical(name.trim().toLowerCase(Locale.ROOT)));
+        }
+
+        /** The name of a slot, as {@code variable.x} / {@code temp.x}. */
+        public String name(int slot) {
+            return lex.name(slot);
+        }
+    }
+
+    /** An expression and the slots it assigns to, for handing variables on by name. */
+    public record Assigning(Expression expression, Set<Integer> assigns) {
+    }
+
+    /** {@link #parse}, also saying which slots the expression itself assigns to. */
+    public static Assigning parseAssigning(Object value, String where, List<String> notes, Names names) {
+        Set<Integer> before = new java.util.LinkedHashSet<>(names.lex.assigned);
+        names.lex.assigned.clear();
+        try {
+            Expression e = parse(value, where, notes, names);
+            return new Assigning(e, Set.copyOf(names.lex.assigned));
+        } finally {
+            names.lex.assigned.addAll(before);
+        }
     }
 
     /** The variables of one emitter or particle, by slot. */

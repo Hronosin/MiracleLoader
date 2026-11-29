@@ -23,5 +23,6 @@ final class Ignition {
         Omens.entityDied((entity, source) -> Accretion.forget(entity));
         Omens.clientTick(() -> Redshift.client().tick());
         Telescope.install();
+        NebulaWire.wire();
     }
 }

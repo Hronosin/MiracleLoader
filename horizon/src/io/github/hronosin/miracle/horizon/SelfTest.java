@@ -615,6 +615,105 @@ final class SelfTest {
         check("radiation: not made before the registries", throwsIse(() -> r.get()));
     }
 
+    /** Bedrock's events and what follows an entity (0.8), without a game: what reaches the sink, and when. */
+    private static void events() {
+        String json = """
+                {"particle_effect": {
+                  "description": {"identifier": "selftest:ident", "basic_render_parameters": {"texture": "textures/particle/a"}},
+                  "events": {
+                    "born": {"expression": "v.count = v.count + 1;", "log": "born"},
+                    "bell": {"sound_effect": {"event_name": "minecraft:block.note_block.bell"}},
+                    "pick": {"randomize": [{"weight": 1, "log": "a"}, {"weight": 0, "log": "b"}]},
+                    "boom": {"particle_effect": {"effect": "selftest:child", "type": "emitter", "pre_effect_expression": "v.power = 3;"}},
+                    "seq": {"sequence": [{"log": "one"}, {"log": "two"}]},
+                    "hit": {"particle_effect": {"effect": "minecraft:flame", "type": "particle_with_velocity"}},
+                    "gone": {"log": "particle gone"},
+                    "walk": {"log": "walked"},
+                    "step": {"log": "step"}
+                  },
+                  "components": {
+                    "minecraft:emitter_lifetime_events": {"creation_event": "born", "expiration_event": ["boom", "seq"],
+                      "timeline": {"0.1": "bell", "0.2": "pick"}, "travel_distance_events": {"1.5": "walk"},
+                      "looping_travel_distance_events": [{"distance": 1, "effects": ["step"]}]},
+                    "minecraft:emitter_lifetime_once": {"active_time": 0.5},
+                    "minecraft:emitter_rate_instant": {"num_particles": 2},
+                    "minecraft:emitter_shape_entity_aabb": {},
+                    "minecraft:emitter_local_space": {"position": true, "rotation": true, "velocity": true},
+                    "minecraft:particle_initial_speed": [0, -5, 0],
+                    "minecraft:particle_lifetime_expression": {"max_lifetime": 1},
+                    "minecraft:particle_lifetime_events": {"expiration_event": "gone", "timeline": {"0.05": "nope"}},
+                    "minecraft:particle_motion_collision": {"events": [{"event": "hit", "min_speed": 4}]},
+                    "minecraft:particle_appearance_billboard": {"size": [0.1, 0.1]}
+                  }}}""";
+        Snowstorm.Effect fx = Snowstorm.read("selftest:events", json);
+        check("events: a name that isn't in events is said", fx.notes.size() == 1 && fx.notes.getFirst().contains("nope"));
+        check("events: local space and identifier", fx.localPosition && fx.localRotation && fx.localVelocity
+                && "selftest:ident".equals(fx.identifier));
+        java.util.List<String> got = new java.util.ArrayList<>();
+        Snowstorm.Sink sink = new Snowstorm.Sink() {
+            @Override
+            public void effect(String id, String type, java.util.Map<String, Double> given, double[] velocity) {
+                got.add("effect " + id + " " + type + " " + given + (velocity == null ? "" : " " + java.util.Arrays.toString(velocity)));
+            }
+
+            @Override
+            public void sound(String id) {
+                got.add("sound " + id);
+            }
+
+            @Override
+            public void log(String text) {
+                got.add("log " + text);
+            }
+        };
+        Snowstorm.Emitter e = new Snowstorm.Emitter(fx, new java.util.Random(3), 10, sink, java.util.Map.of());
+        check("events: creation runs its expression and logs", got.equals(java.util.List.of("log born"))
+                && e.frame.get(fx.names.slot("v.count")) == 1);
+        e.box = new double[]{-0.3, 0, -0.3, 0.3, 1.8, 0.3};
+        int n = 0;
+        for (int i = 0; i < 6; i++) {
+            n += e.tick();
+        }
+        check("events: an emitter's timeline, by its age", got.contains("sound minecraft:block.note_block.bell")
+                && got.contains("log a") && !got.contains("log b") && n == 2);
+        Snowstorm.Particle p = e.spawn();
+        check("entity_aabb: inside the box it follows", p.x[0] >= -0.3 && p.x[0] <= 0.3 && p.x[1] >= 0 && p.x[1] <= 1.8);
+        got.clear();
+        e.moved(0.7);
+        e.moved(0.9);
+        e.moved(0.5);
+        check("events: travel, once at 1.5 and every 1 block", got.equals(java.util.List.of("log walked", "log step", "log step")));
+        got.clear();
+        p.sink = sink;
+        p.created();
+        p.tick();
+        p.moved(p.x.clone(), new boolean[]{false, true, false});
+        check("events: a collision hard enough, with the speed it hit at",
+                got.equals(java.util.List.of("effect minecraft:flame particle_with_velocity {} [0.0, -5.0, 0.0]")));
+        got.clear();
+        p.die();
+        p.die();
+        check("events: expiration once", got.equals(java.util.List.of("log particle gone")));
+        got.clear();
+        for (int i = 0; i < 10 && !e.done; i++) {
+            e.tick();
+        }
+        check("events: an emitter's end, with what pre_effect_expression hands on",
+                got.equals(java.util.List.of("effect selftest:child emitter {variable.power=3.0}", "log one", "log two")));
+        Snowstorm.Effect child = Snowstorm.read("selftest:child", """
+                {"particle_effect": {"description": {"basic_render_parameters": {"texture": "textures/particle/a"}},
+                  "components": {"minecraft:emitter_initialization": {"creation_expression": "v.twice = v.power * 2;"},
+                    "minecraft:emitter_rate_instant": {}, "minecraft:particle_appearance_billboard": {"size": [1, 1]}}}}""");
+        Snowstorm.Emitter ce = new Snowstorm.Emitter(child, new java.util.Random(4), 10, Snowstorm.Sink.NONE,
+                java.util.Map.of("variable.power", 3.0, "variable.unknown", 9.0));
+        check("events: a child effect gets its variables by name", ce.frame.get(child.names.slot("v.twice")) == 6
+                && child.names.find("v.unknown") == -1);
+        Snowstorm.Emitter point = new Snowstorm.Emitter(fx, new java.util.Random(5), 10);
+        point.tick();
+        Snowstorm.Particle q = point.spawn();
+        check("entity_aabb: following nothing, a point", q.x[0] == 0 && q.x[1] == 0 && q.x[2] == 0);
+    }
+
     /** Bedrock particle files, as Snowstorm writes them, played without a game. */
     private static void snowstorm() {
         String burst = """
@@ -654,8 +753,7 @@ final class SelfTest {
                 }""";
         Snowstorm.Effect fx = Snowstorm.read("selftest:burst", burst);
         check("snowstorm: material and texture", fx.material == Snowstorm.Material.ADD && "selftest:sheet".equals(fx.texture));
-        check("snowstorm: what isn't played is said", fx.notes.stream().anyMatch(n -> n.contains("events"))
-                && fx.notes.stream().anyMatch(n -> n.contains("emitter_local_space")) && fx.notes.size() == 2);
+        check("snowstorm: events and local space are read now, without a word", fx.notes.isEmpty() && fx.events.containsKey("pop"));
         Snowstorm.Emitter e = new Snowstorm.Emitter(fx, new java.util.Random(1), 10);
         int first = e.tick();
         int second = e.tick();
@@ -753,6 +851,7 @@ final class SelfTest {
                 .curves.getFirst();
         check("snowstorm: a bezier chain, flat at its keys", near(Snowstorm.curve(chain, 0), 0) && near(Snowstorm.curve(chain, 1), 1)
                 && near(Snowstorm.curve(chain, 0.5), 0.5));
+        events();
         Nebula n = Hawking.nebula("selftest:magic").lasting(5);
         check("nebula: settings kept, once per id", n.lasting == 5 && throwsIae(() -> Hawking.nebula("selftest:magic"))
                 && throwsIae(() -> Hawking.nebula("selftest:spark")) && throwsIae(() -> Hawking.nebula("selftest:x").lasting(0)));

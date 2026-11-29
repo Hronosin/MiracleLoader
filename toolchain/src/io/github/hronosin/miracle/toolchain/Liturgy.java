@@ -143,6 +143,22 @@ final class Liturgy {
         int varCount() {
             return vars.size();
         }
+
+        /** The slot of a canonical name, or -1 if nothing named it. */
+        int find(String canonical) {
+            Integer slot = vars.get(canonical);
+            return slot == null ? -1 : slot;
+        }
+
+        /** The canonical name of a slot. */
+        String name(int slot) {
+            for (var e : vars.entrySet()) {
+                if (e.getValue() == slot) {
+                    return e.getKey();
+                }
+            }
+            throw new IllegalArgumentException("no slot " + slot);
+        }
     }
 
     private Liturgy() {

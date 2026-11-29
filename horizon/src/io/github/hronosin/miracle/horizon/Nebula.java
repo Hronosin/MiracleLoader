@@ -3,6 +3,7 @@ package io.github.hronosin.miracle.horizon;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 
 import java.util.function.Supplier;
 
@@ -19,8 +20,9 @@ import java.util.function.Supplier;
  * }</pre>
  * {@code get()} is a particle type like any other, so {@code /particle mymod:magic} and every
  * {@link Hawking} shape take it: each particle of it is an emitter, playing the effect where it
- * appears. What of the format is played, and what isn't (yet), is in SPEC 9.15; what a file
- * asks for that isn't is logged once.
+ * appears. (0.8) {@code play(entity)} plays it on an entity instead, following it, until the
+ * entity is gone or {@code stop(entity)}. What of the format is played, and what isn't (yet), is
+ * in SPEC 9.15; what a file asks for that isn't is logged once.
  */
 public final class Nebula implements Supplier<ParticleOptions> {
 
@@ -73,6 +75,31 @@ public final class Nebula implements Supplier<ParticleOptions> {
     public void here(Vec at) {
         Supplier<ParticleOptions> self = this;
         Hawking.here(self.get(), at, Vec.ZERO);
+    }
+
+    /**
+     * Server: the effect on {@code entity}, following it (its local space, its box), for every
+     * player within 64 blocks of it; it ends when the entity is gone or with {@link #stop}. A
+     * looping effect already playing on it isn't started twice, so playing it again now and then
+     * shows it to players who came near later; one that plays once plays each time.
+     */
+    public void play(Entity entity) {
+        NebulaWire.send(this, entity, false);
+    }
+
+    /** Server: ends the effect on {@code entity} (its expiration events play; its particles live out their lives). */
+    public void stop(Entity entity) {
+        NebulaWire.send(this, entity, true);
+    }
+
+    /** Client: {@link #play(Entity)}, on this screen only. */
+    public void here(Entity entity) {
+        NebulaClient.follow(this, entity);
+    }
+
+    /** Client: {@link #stop(Entity)}, on this screen only. */
+    public void stopHere(Entity entity) {
+        NebulaClient.unfollow(this, entity);
     }
 
     @Override
