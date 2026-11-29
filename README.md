@@ -890,7 +890,7 @@ After step 3 the loader writes down what every mod patches, one line per patch, 
 - [x] 1.7: redirects of private and `super` calls (`Rgct.call`, `superCall`); animation controllers, Molang variables, a mod's own queries, and `Rites` to play an animation from code
 - [x] 1.8: Machina Temporis: macros over whole packages (`everywhere`), `Unsafe`'s memory access written out with `java.lang.foreign` for LWJGL, the flags it needs added by `Resurrection`; `pray` unpacks natives the old way, and 1.18.2 is the loader's floor
 - [ ] Apocrypha: old engines as libraries, for backports that need them
-- [ ] Machina Temporis, further back: more experiments with versions older than 1.18.2, and mapping lists for them (dictionaries for what Mojang's mappings don't cover, the versions before 1.14.4)
+- [ ] Machina Temporis, further back: more experiments with 1.18.2 and older, mapping lists for them (Mojang's own go back to 1.14.4; older ones need dictionaries of their own), and example backports for Apocrypha
 - [x] Event Horizon 0.5: Lensing's own pipelines, for mods' sculpted beings
 - [x] Event Horizon 0.6: particles of a mod's own, from code, drawn through its pipelines
 - [x] Event Horizon 0.7: particle effects from Bedrock's files (Snowstorm), emitters and curves included
