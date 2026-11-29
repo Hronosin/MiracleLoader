@@ -54,7 +54,9 @@ import java.util.regex.Pattern;
  * <p>A fallback source file is a <em>partial</em> class with the same name as the real one:
  * <ul>
  *   <li>a method <b>with a body</b> replaces the method of the same name and descriptor (or is
- *       added, if the real class has none);</li>
+ *       added, if the real class has none); failing that, it replaces the real methods of the
+ *       same name and number of parameters whose descriptors name a game class this version
+ *       doesn't have (a type that moved: the fallback says it in this version's names);</li>
  *   <li>a {@code native} method, and any field, is only a declaration so the file compiles: it
  *       refers to the real class's member and is dropped;</li>
  *   <li>constructors and static initializers of the partial class are dropped too;</li>
@@ -86,6 +88,12 @@ final class Fallbacks {
      * @param fb    this version's fallback classes (entry path relative to the version folder -> bytes)
      */
     static Result merge(Map<String, ClassModel> main, Map<String, byte[]> fb, String version) {
+        return merge(main, fb, version, internal -> true);
+    }
+
+    /** {@code gameHas}: whether this version has a game class (readable internal name). */
+    static Result merge(Map<String, ClassModel> main, Map<String, byte[]> fb, String version,
+                        java.util.function.Predicate<String> gameHas) {
         // Stack maps are regenerated when the merged classes are translated for the version,
         // with that version's class hierarchy; here they would only be wrong, so any hierarchy
         // will do. (Not none: without stack maps the JDK counts the stack of a method copied in
@@ -162,7 +170,7 @@ final class Fallbacks {
                 out.put(path, f);
                 notes.add("added class " + Remapper.dotted(name));
             } else if (name.equals(host)) {
-                out.put(path, cf.parse(mergeClass(cf, main.get(path), f, replaced, added, notes)));
+                out.put(path, cf.parse(mergeClass(cf, main.get(path), f, replaced, added, notes, gameHas)));
                 mergedHosts.add(host);
             } else {
                 notes.add((main.containsKey(path) ? "replaced class " : "added class ") + Remapper.dotted(name));
@@ -184,8 +192,21 @@ final class Fallbacks {
         return m.flags().has(AccessFlag.SYNTHETIC) && m.methodName().stringValue().startsWith("lambda$fallback$");
     }
 
+    /** Whether a descriptor names a game class (net/minecraft, com/mojang) this version doesn't have. */
+    static boolean namesMissing(String descriptor, java.util.function.Predicate<String> gameHas) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("L([^;]+);").matcher(descriptor);
+        while (m.find()) {
+            String c = m.group(1);
+            if ((c.startsWith("net/minecraft/") || c.startsWith("com/mojang/")) && !gameHas.test(c)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static byte[] mergeClass(ClassFile cf, ClassModel real, ClassModel partial,
-                                     int[] replaced, int[] added, List<String> notes) {
+                                     int[] replaced, int[] added, List<String> notes,
+                                     java.util.function.Predicate<String> gameHas) {
         String who = real.thisClass().asInternalName().replace('/', '.');
         Map<String, MethodModel> realMethods = new HashMap<>();
         real.methods().forEach(m -> realMethods.put(key(m), m));
@@ -212,8 +233,25 @@ final class Fallbacks {
                 replaced[0]++;
                 notes.add("replaced " + who + "#" + key(m));
             } else {
-                added[0]++;
-                notes.add("added " + who + "#" + key(m) + " (no method with this name and descriptor to replace)");
+                // A type that moved: the real method with this name and arity this version can't link.
+                List<MethodModel> moved = real.methods().stream()
+                        .filter(x -> x.methodName().stringValue().equals(name)
+                                && x.methodTypeSymbol().parameterCount() == m.methodTypeSymbol().parameterCount()
+                                && !drop.contains(key(x)) && namesMissing(x.methodType().stringValue(), gameHas))
+                        .toList();
+                for (MethodModel x : moved) {
+                    if (x.flags().has(AccessFlag.STATIC) != m.flags().has(AccessFlag.STATIC)) {
+                        throw new IllegalArgumentException("fallback " + who + "#" + key(m) + " is "
+                                + (m.flags().has(AccessFlag.STATIC) ? "static" : "not static") + ", the real " + key(x) + " isn't");
+                    }
+                    drop.add(key(x));
+                    replaced[0]++;
+                    notes.add("replaced " + who + "#" + key(x) + " with #" + key(m) + " (its types aren't in this version)");
+                }
+                if (moved.isEmpty()) {
+                    added[0]++;
+                    notes.add("added " + who + "#" + key(m) + " (no method with this name and descriptor to replace)");
+                }
             }
             take.add(m);
         }

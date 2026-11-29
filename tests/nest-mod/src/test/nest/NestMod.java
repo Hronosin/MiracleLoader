@@ -37,6 +37,11 @@ public final class NestMod implements MiracleMod {
         return anon.toString();
     }
 
+    /** Takes a type the obfuscated game hasn't: its fallback says it with one that game has (a type that moved). */
+    static String perch(Wings w) {
+        return "perched on " + w.flap();
+    }
+
     /** Not replaced: its lambda stays. */
     static Supplier<String> kept() {
         return () -> "kept " + mood;

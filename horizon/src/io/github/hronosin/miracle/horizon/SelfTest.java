@@ -615,6 +615,50 @@ final class SelfTest {
         check("radiation: not made before the registries", throwsIse(() -> r.get()));
     }
 
+    /** Facing modes and directions (0.9). */
+    private static void billboards() {
+        java.util.function.BiFunction<String, String, Snowstorm.Effect> fx = (mode, extra) -> Snowstorm.read("selftest:b", """
+                {"particle_effect": {"description": {"basic_render_parameters": {"texture": "textures/particle/a"}},
+                  "components": {"minecraft:emitter_rate_instant": {"num_particles": 1}, "minecraft:emitter_lifetime_once": {},
+                    "minecraft:emitter_shape_point": {"direction": [0, 0, 1]}, "minecraft:particle_initial_speed": 2,
+                    "minecraft:particle_appearance_billboard": {"size": [0.4, 0.1], "facing_camera_mode": "%s" %s}%s}}}"""
+                .formatted(mode, "", extra));
+        Snowstorm.Effect streak = fx.apply("direction_x", "");
+        Snowstorm.Emitter e = new Snowstorm.Emitter(streak, new java.util.Random(6), 10);
+        e.tick();
+        Snowstorm.Particle p = e.spawn();
+        check("billboards: direction_x, pointing where it goes", streak.facing == Snowstorm.Facing.DIRECTION_X
+                && near(p.direction[2], 2) && near(p.direction[0], 0) && streak.notes.isEmpty());
+        check("billboards: wide, turned so it looks a quarter as tall", near(p.size, 0.4) && p.wide && near(Math.cos(p.tilt), 0.25));
+        java.util.Map<String, Snowstorm.Facing> modes = java.util.Map.of("lookat_direction", Snowstorm.Facing.LOOKAT_DIRECTION,
+                "direction_z", Snowstorm.Facing.DIRECTION_Z, "emitter_transform_xz", Snowstorm.Facing.EMITTER_XZ,
+                "rotate_y", Snowstorm.Facing.Y, "lookat_xyz", Snowstorm.Facing.XYZ);
+        boolean all = true;
+        for (var m : modes.entrySet()) {
+            all &= fx.apply(m.getKey(), "").facing == m.getValue();
+        }
+        check("billboards: Bedrock's facing modes by name", all);
+        Snowstorm.Effect odd = fx.apply("sideways", "");
+        check("billboards: a mode Bedrock doesn't have is said", odd.facing == Snowstorm.Facing.XYZ
+                && odd.notes.stream().anyMatch(n -> n.contains("sideways")));
+        Snowstorm.Effect custom = Snowstorm.read("selftest:c", """
+                {"particle_effect": {"description": {"basic_render_parameters": {"texture": "textures/particle/a"}},
+                  "components": {"minecraft:emitter_rate_instant": {}, "minecraft:particle_initial_speed": 0,
+                    "minecraft:particle_appearance_billboard": {"size": [0.1, 0.1], "facing_camera_mode": "direction_y",
+                      "direction": {"mode": "custom", "custom_direction": [1, "v.particle_age", 0]}}}}}""");
+        Snowstorm.Emitter ce = new Snowstorm.Emitter(custom, new java.util.Random(7), 10);
+        ce.tick();
+        Snowstorm.Particle cp = ce.spawn();
+        check("billboards: a custom direction, by Molang", near(cp.direction[0], 1) && near(cp.direction[1], 0));
+        Snowstorm.Effect still = fx.apply("direction_z", "");
+        Snowstorm.Emitter se = new Snowstorm.Emitter(still, new java.util.Random(8), 10);
+        se.tick();
+        Snowstorm.Particle sp = se.spawn();
+        sp.v = new double[]{0, 0.001, 0};
+        sp.tick();
+        check("billboards: too slow to say, the last direction stays", near(sp.direction[2], 2));
+    }
+
     /** Bedrock's events and what follows an entity (0.8), without a game: what reaches the sink, and when. */
     private static void events() {
         String json = """
@@ -815,8 +859,8 @@ final class SelfTest {
         Snowstorm.Effect f2 = Snowstorm.read("selftest:fountain", fountain);
         check("snowstorm: a texture outside textures/particle/ is said", f2.texture == null
                 && f2.notes.stream().anyMatch(n -> n.contains("textures/particle/")));
-        check("snowstorm: unknown Molang and a billboard that isn't square are said",
-                f2.notes.stream().anyMatch(n -> n.contains("math.nope")) && f2.notes.stream().anyMatch(n -> n.contains("square")));
+        check("snowstorm: unknown Molang is said, a billboard that isn't square isn't any more",
+                f2.notes.stream().anyMatch(n -> n.contains("math.nope")) && f2.notes.stream().noneMatch(n -> n.contains("square")));
         check("snowstorm: alpha material, lit", f2.material == Snowstorm.Material.ALPHA && f2.lit && !fx.lit);
         Snowstorm.Emitter steady = new Snowstorm.Emitter(f2, new java.util.Random(2), 3);
         int made = 0;
@@ -833,7 +877,8 @@ final class SelfTest {
         Snowstorm.Particle q = steady.spawn();
         check("snowstorm: lifetime from Molang, per particle", q.lifetime >= 1 && q.lifetime < 2);
         check("snowstorm: uv in pixels of the texture", near(q.u0, 0.25) && near(q.u1, 0.75) && near(q.v0, 0.25) && near(q.v1, 0.75));
-        check("snowstorm: square as the larger side", near(q.size, 0.3));
+        check("snowstorm: not square: the larger side, turned so the other looks as long",
+                near(q.size, 0.3) && !q.wide && near(Math.cos(q.tilt) * 0.3, 0.1));
         q.tick();
         boolean alive = q.moved(new double[]{q.x[0], 0.4, q.x[2]}, new boolean[]{false, true, false});
         check("snowstorm: a bounce off a block", alive && near(q.v[1], -1));
@@ -852,6 +897,7 @@ final class SelfTest {
         check("snowstorm: a bezier chain, flat at its keys", near(Snowstorm.curve(chain, 0), 0) && near(Snowstorm.curve(chain, 1), 1)
                 && near(Snowstorm.curve(chain, 0.5), 0.5));
         events();
+        billboards();
         Nebula n = Hawking.nebula("selftest:magic").lasting(5);
         check("nebula: settings kept, once per id", n.lasting == 5 && throwsIae(() -> Hawking.nebula("selftest:magic"))
                 && throwsIae(() -> Hawking.nebula("selftest:spark")) && throwsIae(() -> Hawking.nebula("selftest:x").lasting(0)));

@@ -468,7 +468,8 @@ expect wings-native "jumpPower=0.42"
 cp "$T/nest-mod.jar" "$BAKED/"
 out="$("$JAVA" -jar build/miracle-bake.jar --native fake=build/fake-minecraft.jar \
         --obf fake-obf=build/fake-minecraft-obf.jar,test-fixtures/fake-obf-game/mappings.txt "$BAKED/nest-mod.jar" 2>&1)"
-expect bake-nest "fake-obf  obfuscated    ok, 1 game references translated, 1 fallback method(s), 3 fallback class(es), baked"
+expect bake-nest "fake-obf  obfuscated    ok, 2 game references translated, 2 fallback method(s), 3 fallback class(es), baked"
+expect bake-nest "note: replaced test.nest.NestMod#perch(Lnet/minecraft/world/entity/Wings;)Ljava/lang/String; with #perch(Lnet/minecraft/world/entity/player/Player;)Ljava/lang/String; (its types aren't in this version)"
 expect bake-nest "note: added class test.nest.NestMod\$fallback\$fake_obf\$1"
 expect bake-nest "note: replaced class test.nest.NestMod\$Feathers"
 expect bake-nest "note: added class test.nest.NestMod\$Step"
@@ -873,7 +874,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.8.5 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.8.6 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1

@@ -35,7 +35,13 @@ final class Snowstorm {
 
     enum Direction { OUTWARDS, INWARDS, VECTOR }
 
-    enum Facing { XYZ, Y }
+    /**
+     * {@code facing_camera_mode}: facing the camera ({@code XYZ}; {@code Y} turning about Y only),
+     * along the particle's direction ({@code DIRECTION_X}/{@code _Y}/{@code _Z}: that local axis
+     * along it; {@code LOOKAT_DIRECTION}: Y along it, turned about it to face the camera), or in
+     * the emitter's planes ({@code EMITTER_XY}/{@code _XZ}/{@code _YZ}).
+     */
+    enum Facing { XYZ, Y, DIRECTION_X, DIRECTION_Y, DIRECTION_Z, LOOKAT_DIRECTION, EMITTER_XY, EMITTER_XZ, EMITTER_YZ }
 
     enum Tint { NONE, RGBA, GRADIENT }
 
@@ -157,6 +163,10 @@ final class Snowstorm {
 
         Expression[] size;
         Facing facing = Facing.XYZ;
+        /** The billboard's {@code direction}: custom, or (null) from the velocity, above this speed. */
+        Expression[] customDirection;
+        double minSpeed = 0.01;
+        Expression[] parametricDirection;
         double textureWidth = 1;
         double textureHeight = 1;
         Expression[] uv;
@@ -391,7 +401,7 @@ final class Snowstorm {
                 e.parametricRotation = expr(e, parametric.get("rotation"), "particle_motion_parametric.rotation", 0);
             }
             if (parametric.get("direction") != null) {
-                e.notes.add("particle_motion_parametric.direction is only for facing modes that aren't supported yet: ignored");
+                e.parametricDirection = vec(e, parametric.get("direction"), "particle_motion_parametric.direction", 3, 0);
             }
         }
         Map<?, ?> collision = map(c, "minecraft:particle_motion_collision");
@@ -495,13 +505,27 @@ final class Snowstorm {
             e.size = consts(0, 0);
         } else {
             e.size = vec(e, b.get("size"), "particle_appearance_billboard.size", 2, 0.1);
-            if (b.get("size") instanceof List<?> l && l.size() == 2 && !String.valueOf(l.get(0)).equals(String.valueOf(l.get(1)))) {
-                e.notes.add("a billboard that isn't square is drawn square, as its larger side (for now)");
-            }
             String mode = String.valueOf(b.get("facing_camera_mode"));
-            e.facing = mode.equals("rotate_y") || mode.equals("lookat_y") ? Facing.Y : Facing.XYZ;
-            if (b.get("facing_camera_mode") != null && !Set.of("rotate_xyz", "lookat_xyz", "rotate_y", "lookat_y").contains(mode)) {
-                e.notes.add("facing_camera_mode " + mode + " isn't supported yet: faces the camera");
+            e.facing = switch (mode) {
+                case "rotate_y", "lookat_y" -> Facing.Y;
+                case "direction_x" -> Facing.DIRECTION_X;
+                case "direction_y" -> Facing.DIRECTION_Y;
+                case "direction_z" -> Facing.DIRECTION_Z;
+                case "lookat_direction" -> Facing.LOOKAT_DIRECTION;
+                case "emitter_transform_xy" -> Facing.EMITTER_XY;
+                case "emitter_transform_xz" -> Facing.EMITTER_XZ;
+                case "emitter_transform_yz" -> Facing.EMITTER_YZ;
+                case "rotate_xyz", "lookat_xyz", "null" -> Facing.XYZ;
+                default -> {
+                    e.notes.add("facing_camera_mode " + mode + " isn't one Bedrock has: faces the camera");
+                    yield Facing.XYZ;
+                }
+            };
+            if (b.get("direction") instanceof Map<?, ?> d) {
+                if ("custom".equals(d.get("mode"))) {
+                    e.customDirection = vec(e, d.get("custom_direction"), "billboard custom_direction", 3, 0);
+                }
+                e.minSpeed = num(d.get("min_speed_threshold"), 0.01);
             }
             Object uv = b.get("uv");
             if (uv instanceof Map<?, ?> u) {
@@ -1082,6 +1106,11 @@ final class Snowstorm {
         double[] step = new double[3];
         boolean collides;
         double size;
+        /** Not square: the long side is its width ({@code wide}) or its height, and it's turned {@code tilt} radians about it. */
+        boolean wide = true;
+        double tilt;
+        /** Where it points, for the facing modes along a direction (its velocity unless the file says). */
+        double[] direction = {0, 1, 0};
         double u0;
         double v0;
         double u1;
@@ -1146,6 +1175,7 @@ final class Snowstorm {
                 double[] to = eval(fx.relativePosition, frame);     // relative to the emitter, as Bedrock has it
                 for (int i = 0; i < 3; i++) {
                     step[i] = to[i] - x[i];
+                    v[i] = step[i] / DT;                            // its velocity, for its direction and events
                 }
                 collides = false;
             } else {
@@ -1226,7 +1256,19 @@ final class Snowstorm {
                 fx.particleRender.eval(frame);
             }
             double[] s = eval(fx.size, frame);
-            size = Math.max(Math.abs(s[0]), Math.abs(s[1]));
+            double sw = Math.abs(s[0]);
+            double sh = Math.abs(s[1]);
+            size = Math.max(sw, sh);
+            // Not square: a square of the larger side, turned about that side so the other looks as long.
+            wide = sw >= sh;
+            tilt = size <= 0 ? 0 : Math.acos(Math.min(sw, sh) / size);
+            if (fx.customDirection != null) {
+                direction = eval(fx.customDirection, frame);
+            } else if (fx.parametricDirection != null) {
+                direction = eval(fx.parametricDirection, frame);
+            } else if (v[0] * v[0] + v[1] * v[1] + v[2] * v[2] > fx.minSpeed * fx.minSpeed) {
+                direction = v.clone();
+            }
             double w = fx.textureWidth;
             double h = fx.textureHeight;
             double[] uv;

@@ -1,5 +1,7 @@
 package test.nest;
 
+import net.minecraft.world.entity.player.Player;
+
 /**
  * Fallback for fake-obf: say() without flying, with an anonymous class of its own (renamed, and a
  * nestmate: it reads the real class's private field), and Feathers replaced whole, without Wings.
@@ -40,5 +42,10 @@ final class NestMod {
         String how() {
             return "step by step";
         }
+    }
+
+    /** perch(Wings), in this version's types. */
+    static String perch(Player p) {
+        return "perched on " + p.getName();
     }
 }

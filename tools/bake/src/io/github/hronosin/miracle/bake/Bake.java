@@ -174,7 +174,7 @@ public final class Bake {
                 used.add(v.version);
                 Fallbacks.Result res;
                 try {
-                    res = Fallbacks.merge(classes, fallbacks.get(v.version), v.version);
+                    res = Fallbacks.merge(classes, fallbacks.get(v.version), v.version, v.classes::containsKey);
                 } catch (IllegalArgumentException ex) {
                     allOk = false;
                     System.out.println(label + "BAD FALLBACK: " + ex.getMessage());
@@ -184,7 +184,7 @@ public final class Bake {
                 long nested = res.notes().stream().filter(n -> n.startsWith("replaced class") || n.startsWith("added class")).count();
                 fb = ", " + res.replaced() + " fallback method(s)" + (res.added() > 0 ? " + " + res.added() + " added" : "")
                         + (nested > 0 ? ", " + nested + " fallback class(es)" : "");
-                res.notes().stream().filter(n -> n.startsWith("added") || n.startsWith("replaced class")
+                res.notes().stream().filter(n -> n.startsWith("added") || n.startsWith("replaced class") || n.contains("aren't in this version")
                         || n.startsWith("dropped")).forEach(n -> notes.add("             note: " + n));
             }
 
