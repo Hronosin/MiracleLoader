@@ -31,6 +31,7 @@ final class SelfTest {
         wormhole();
         lensing();
         pipelines();
+        radiation();
         if (args.length == 2) {
             corpus(java.nio.file.Path.of(args[0]), java.nio.file.Path.of(args[1]));
         }
@@ -595,6 +596,30 @@ final class SelfTest {
                     && d.shaders.get("VERTEX").equals("x"));
         } catch (ReflectiveOperationException | RuntimeException e) {
             check("pipelines: copies made (" + e + ")", false);
+        }
+    }
+
+    private static void radiation() {
+        Radiation r = Hawking.radiation("selftest:spark").lifetime(5, 9).gravity(0.5f).size(0.3f, 0f)
+                .color(0xFF0000, 0x0000FF).fades().glows().animated();
+        check("radiation: settings kept", r.minLife == 5 && r.maxLife == 9 && r.gravity == 0.5f && r.sizeFrom == 0.3f
+                && r.sizeTo == 0f && r.colorFrom == 0xFF0000 && r.colorTo == 0x0000FF && r.alphaTo == 0f && r.glows && r.animated);
+        check("radiation: once per id", throwsIae(() -> Hawking.radiation("selftest:spark")));
+        check("radiation: an id with a namespace", throwsIae(() -> Hawking.radiation("spark")));
+        check("radiation: a lifetime of at least a tick", throwsIae(() -> Hawking.radiation("selftest:a").lifetime(0)));
+        check("radiation: through a particle pipeline only",
+                throwsIae(() -> Hawking.radiation("selftest:b").through(Lensing.pipeline("selftest:glow"))));
+        Lensing.Pipeline particles = Lensing.pipeline("selftest:sparkle").like(Lensing.Base.PARTICLE);
+        check("radiation: a particle pipeline taken", Hawking.radiation("selftest:c").through(particles).pipeline == particles);
+        check("radiation: not made before the registries", throwsIse(() -> r.get()));
+    }
+
+    private static boolean throwsIse(Runnable r) {
+        try {
+            r.run();
+            return false;
+        } catch (IllegalStateException expected) {
+            return true;
         }
     }
 

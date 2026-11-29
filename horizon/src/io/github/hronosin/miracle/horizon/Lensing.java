@@ -410,7 +410,9 @@ public final class Lensing {
         /** See-through, lit. */
         TRANSLUCENT,
         /** Glowing, unlit, added on top of what's behind: a spider's eyes. */
-        EYES
+        EYES,
+        /** (0.6) The game's see-through particles: quads of the particle atlas, for {@link Hawking#radiation}. */
+        PARTICLE
     }
 
     /** How a pipeline's colour meets what's already drawn. */
@@ -419,7 +421,10 @@ public final class Lensing {
         OPAQUE,
         /** Over it, by alpha. */
         TRANSLUCENT,
-        /** Added to it: light. */
+        /**
+         * Added to it: light. It doesn't write depth (light doesn't hide what's behind it), so a
+         * spark's faint edge never cuts a dark ring out of the sparks behind it.
+         */
         ADDITIVE
     }
 
@@ -446,6 +451,9 @@ public final class Lensing {
      * drawn the game's way, until resources reload (F3+T) and they're tried again.
      */
     public static void draw(io.github.hronosin.miracle.toolchain.Being<?> being, Pipeline pipeline) {
+        if (pipeline.base == Base.PARTICLE) {
+            throw new IllegalArgumentException(pipeline + " is like PARTICLE: it draws particles (Radiation.through), not beings.");
+        }
         being.look(() -> LensingLook.types(pipeline, being.toString()));
     }
 

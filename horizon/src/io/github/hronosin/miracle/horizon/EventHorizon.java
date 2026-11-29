@@ -30,6 +30,8 @@ public final class EventHorizon implements MiracleMod {
     public void transform(Rgct rgct) {
         // Lensing: the game's shader loading, so mods' shaders are translated for this version
         LensingWiring.install(rgct);
+        // Hawking: particles of a mod's own, registered with the game's, and their providers on clients
+        HawkingTypes.install(rgct);
     }
 
     @Override

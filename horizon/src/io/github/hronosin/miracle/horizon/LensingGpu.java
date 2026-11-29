@@ -1,5 +1,6 @@
 package io.github.hronosin.miracle.horizon;
 
+import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -13,6 +14,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Pipelines, 26.x. The game's pipeline class moved (blaze3d to 26.2, renderpearl from 26.3) and
@@ -35,12 +37,20 @@ final class LensingGpu {
             case CUTOUT -> RenderTypes.entityCutout(texture);
             case TRANSLUCENT -> RenderTypes.entityTranslucent(texture);
             case EYES -> RenderTypes.eyes(texture);
+            case PARTICLE -> throw new IllegalArgumentException("a particle pipeline draws particles, not beings");
         };
     }
 
+    /** The game's pipeline a base names: an entity render type's, or translucent particles'. */
+    static Object basePipeline(Lensing.Base base) throws ReflectiveOperationException {
+        if (base == Lensing.Base.PARTICLE) {
+            return SingleQuadParticle.Layer.class.getMethod("pipeline").invoke(SingleQuadParticle.Layer.TRANSLUCENT);
+        }
+        return RenderType.class.getMethod("pipeline").invoke(vanilla(base, ANY));
+    }
+
     static Object build(Lensing.Pipeline p) throws ReflectiveOperationException {
-        RenderType vanilla = vanilla(p.base, ANY);
-        Object base = RenderType.class.getMethod("pipeline").invoke(vanilla);
+        Object base = basePipeline(p.base);
         Class<?> c = base.getClass();
         Map<String, Object> values = new LinkedHashMap<>();
         List<Field> fields = new ArrayList<>();
@@ -71,21 +81,27 @@ final class LensingGpu {
             values.put("cull", p.cull);
         }
         if (p.blend != null) {
-            Object target = colorTarget(c.getPackageName(), p.blend);
+            Object function = p.blend == Lensing.Blend.OPAQUE ? null
+                    : Class.forName(c.getPackageName() + ".BlendFunction", true, RenderType.class.getClassLoader())
+                            .getField(p.blend == Lensing.Blend.ADDITIVE ? "ADDITIVE" : "TRANSLUCENT").get(null);
+            Optional<Object> blending = Optional.ofNullable(function);
             Object old = values.containsKey("colorTargetStates") ? values.get("colorTargetStates") : values.get("colorTargetState");
             Object now;
             if (old instanceof Object[] array) {
                 Object[] copy = array.clone();
-                copy[0] = target;
+                copy[0] = with(copy[0], "blendFunction", blending);
                 now = copy;
             } else if (old instanceof List<?> list) {
                 List<Object> copy = new ArrayList<>(list);
-                copy.set(0, target);
+                copy.set(0, with(copy.get(0), "blendFunction", blending));
                 now = List.copyOf(copy);
             } else {
-                now = target;
+                now = with(old, "blendFunction", blending);
             }
             values.put(values.containsKey("colorTargetStates") ? "colorTargetStates" : "colorTargetState", now);
+            if (p.blend == Lensing.Blend.ADDITIVE && values.get("depthStencilState") != null) {
+                values.put("depthStencilState", with(values.get("depthStencilState"), "writeDepth", false));
+            }
         }
         return LensingCopy.construct(c, fields, values);
     }
@@ -101,16 +117,30 @@ final class LensingGpu {
         return Map.copyOf(entries);
     }
 
-    /** Its blending: the version's ColorTargetState, with the version's BlendFunction. */
-    private static Object colorTarget(String pkg, Lensing.Blend blend) throws ReflectiveOperationException {
-        ClassLoader loader = RenderType.class.getClassLoader();
-        Class<?> target = Class.forName(pkg + ".ColorTargetState", true, loader);
-        if (blend == Lensing.Blend.OPAQUE) {
-            return target.getField("DEFAULT").get(null);
+    /**
+     * A copy of {@code record} with one component changed and nothing else: a colour target keeps
+     * its format and write mask, a depth state its test and bias.
+     */
+    static Object with(Object record, String component, Object value) throws ReflectiveOperationException {
+        java.lang.reflect.RecordComponent[] parts = record.getClass().getRecordComponents();
+        Object[] args = new Object[parts.length];
+        Class<?>[] types = new Class<?>[parts.length];
+        boolean found = false;
+        for (int i = 0; i < parts.length; i++) {
+            types[i] = parts[i].getType();
+            parts[i].getAccessor().setAccessible(true);
+            args[i] = parts[i].getAccessor().invoke(record);
+            if (parts[i].getName().equals(component)) {
+                args[i] = value;
+                found = true;
+            }
         }
-        Class<?> function = Class.forName(pkg + ".BlendFunction", true, loader);
-        Object f = function.getField(blend == Lensing.Blend.ADDITIVE ? "ADDITIVE" : "TRANSLUCENT").get(null);
-        return target.getConstructor(function).newInstance(f);
+        if (!found) {
+            throw new NoSuchFieldException(record.getClass().getName() + " has no " + component);
+        }
+        java.lang.reflect.Constructor<?> ctor = record.getClass().getDeclaredConstructor(types);
+        ctor.setAccessible(true);
+        return ctor.newInstance(args);
     }
 
     /** The render type: the base's own setup (as the game's entityCutout, entityTranslucent, eyes), with this pipeline. */
@@ -130,6 +160,7 @@ final class LensingGpu {
                 case TRANSLUCENT -> b.useLightmap().useOverlay().affectsCrumbling().sortOnUpload()
                         .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE);
                 case EYES -> b.sortOnUpload();
+                case PARTICLE -> throw new IllegalArgumentException("a particle pipeline draws particles, not beings");
             }
             return (RenderType) create().invoke(null, "lensing:" + p.id + " " + texture, b.createRenderSetup());
         } catch (ReflectiveOperationException e) {

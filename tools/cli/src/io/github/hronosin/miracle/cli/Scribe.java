@@ -47,8 +47,9 @@ final class Scribe {
         if (music) {
             throw new Miracle.Heresy("--music is for sounds: miracle scribe sound <name> <file> --music");
         }
-        if (args.size() < 2 || !List.of("item", "block", "entity").contains(args.get(0))) {
-            throw new Miracle.Heresy("scribe what? miracle scribe item <name>, block <name>, entity <name>, or sound <name> <file>");
+        if (args.size() < 2 || !List.of("item", "block", "entity", "particle").contains(args.get(0))) {
+            throw new Miracle.Heresy("scribe what? miracle scribe item <name>, block <name>, entity <name>, particle <name>,"
+                    + " or sound <name> <file>");
         }
         if (egg != null && !args.get(0).equals("entity")) {
             throw new Miracle.Heresy("--egg is for entities: their spawn egg can borrow a vanilla one's look");
@@ -73,6 +74,20 @@ final class Scribe {
         List<String> wrote = new ArrayList<>();
         List<String> kept = new ArrayList<>();
 
+        if (kind.equals("particle")) {
+            // The game's own way: a list of pictures from textures/particle/, in the particle atlas.
+            write(assets.resolve("particles/" + name + ".json"), """
+                    {
+                      "textures": [ "%s" ]
+                    }
+                    """.formatted(id), force, wrote, kept, res);
+            glow(assets.resolve("textures/particle/" + name + ".png"), force, wrote, kept, res);
+            wrote.forEach(f -> System.out.println("  wrote " + f));
+            kept.forEach(f -> System.out.println("  kept  " + f + " (exists; --force to overwrite)"));
+            System.out.println("It is written. " + id + " has its scripture; now make it in code (Event Horizon):"
+                    + " Hawking.radiation(\"" + id + "\"). More pictures in the list play one after another with .animated().");
+            return 0;
+        }
         if (kind.equals("item")) {
             write(assets.resolve("items/" + name + ".json"), """
                     {
@@ -234,6 +249,25 @@ final class Scribe {
                     argb = d > 6 ? 0 : d == 6 ? rgb(r / 3, g / 3, b / 3) : rgb(r + (6 - d) * 8, g + (6 - d) * 8, b + (6 - d) * 8);
                 }
                 img.setRGB(x, y, argb);
+            }
+        }
+        Files.createDirectories(file.getParent());
+        ImageIO.write(img, "png", file.toFile());
+        wrote.add(root.relativize(file).toString());
+    }
+
+    /** An 8x8 soft white dot, see-through at the rim: tinted by the particle's colour. */
+    private static void glow(Path file, boolean force, List<String> wrote, List<String> kept, Path root) throws IOException {
+        if (Files.exists(file) && !force) {
+            kept.add(root.relativize(file).toString());
+            return;
+        }
+        BufferedImage img = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 8; x++) {
+                double d = Math.hypot(x - 3.5, y - 3.5) / 4.0;
+                int a = clamp((int) Math.round(255 * Math.max(0, 1 - d * d)));
+                img.setRGB(x, y, a << 24 | 0xFFFFFF);
             }
         }
         Files.createDirectories(file.getParent());

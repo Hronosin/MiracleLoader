@@ -14,7 +14,7 @@ import java.util.List;
  */
 public final class Miracle {
 
-    static final String VERSION = "1.8.2";
+    static final String VERSION = "1.8.3";
 
     /** A user error: printed without a stack trace. */
     static final class Heresy extends RuntimeException {
@@ -218,6 +218,8 @@ public final class Miracle {
                       --no-egg               entity: no spawn egg, no loot (a projectile, say)
                       --model                entity: a Blockbench geometry (a biped) and a texture to paint over,
                                              for Being.sculpted()
+                  miracle scribe particle <name>  its picture list and a soft white dot to tint, for
+                                         Event Horizon's Hawking.radiation
                   miracle scribe sound <name> <file>  a sound: to Ogg Vorbis (mono, so it comes from a place),
                                          sounds.json and its subtitle; again with the same name adds a variant
                       --music                stereo and streamed, no subtitle (unless --title)

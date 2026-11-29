@@ -33,16 +33,22 @@ final class LensingLook {
         };
     }
 
-    private static boolean usable(Lensing.Pipeline p, String who) {
-        try {
-            if (p.made == null) {
-                synchronized (p) {
-                    if (p.made == null) {
-                        p.made = LensingGpu.build(p);
-                    }
+    /** The game's pipeline for {@code p}, made on first use. */
+    static Object made(Lensing.Pipeline p) throws ReflectiveOperationException {
+        if (p.made == null) {
+            synchronized (p) {
+                if (p.made == null) {
+                    p.made = LensingGpu.build(p);
                 }
             }
-            if (LensingGpu.compiles(p.made)) {
+        }
+        return p.made;
+    }
+
+    /** Whether {@code p} can be drawn with now: made, and compiled by the device; logged when not. */
+    static boolean usable(Lensing.Pipeline p, String who) {
+        try {
+            if (LensingGpu.compiles(made(p))) {
                 return true;
             }
             Log.error("Lensing: " + p + " doesn't compile (the lines above say why): " + who

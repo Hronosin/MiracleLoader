@@ -687,6 +687,13 @@ expect heretic-model "geometry 64x64: body, rightLeg, leftLeg, head, rightArm, l
 pcli scribe item wafer --model
 expect_code scribe-model-item 1
 expect scribe-model-item "--model is for entities"
+pcli scribe particle spark
+expect_code scribe-particle 0
+expect scribe-particle "wrote assets/holy_hops/particles/spark.json"
+expect scribe-particle "wrote assets/holy_hops/textures/particle/spark.png"
+expect scribe-particle 'Hawking.radiation("holy_hops:spark")'
+out="$(cat "$CLI_HOME/holy-hops/resources/assets/holy_hops/particles/spark.json")"
+expect scribe-particle-list '"textures": [ "holy_hops:spark" ]'
 
 # --- ascend: everything short of the network ------------------------------------------------
 pcli ascend
@@ -858,7 +865,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.8.2 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.8.3 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1

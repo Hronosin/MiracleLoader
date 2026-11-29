@@ -22,6 +22,31 @@ public final class Hawking {
     private Hawking() {
     }
 
+    // --- particles of your own (0.6) -------------------------------------------------------------
+
+    /**
+     * A particle of your own, {@code "mymod:spark"}: settle how it looks and moves on what this
+     * returns, in {@code onLaunch()}. See {@link Radiation}.
+     */
+    public static Radiation radiation(String id) {
+        return HawkingTypes.add(id);
+    }
+
+    /** Server: {@code count} particles bursting from {@code at}, each its own way, about {@code speed} blocks a tick. */
+    public static void burst(ServerLevel level, ParticleOptions particle, Vec at, int count, double speed) {
+        level.sendParticles(particle, at.x(), at.y(), at.z(), Math.max(1, count), 0, 0, 0, speed);
+    }
+
+    /** Server: one particle at {@code at}, moving by exactly {@code velocity} (blocks a tick). */
+    public static void emit(ServerLevel level, ParticleOptions particle, Vec at, Vec velocity) {
+        level.sendParticles(particle, at.x(), at.y(), at.z(), 0, velocity.x(), velocity.y(), velocity.z(), 1);
+    }
+
+    /** Client: one particle on this screen only, moving by {@code velocity}; nobody else sees it. */
+    public static void here(ParticleOptions particle, Vec at, Vec velocity) {
+        HawkingClient.here(particle, at.x(), at.y(), at.z(), velocity.x(), velocity.y(), velocity.z());
+    }
+
     /** One particle at each point, standing still. */
     public static void points(ServerLevel level, ParticleOptions particle, Iterable<Vec> points) {
         for (Vec p : points) {
