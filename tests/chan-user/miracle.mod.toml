@@ -1,0 +1,3 @@
+id = "chan-user"
+entrypoint = "org.test.chanuser.ChanUser"
+depends = ["chan-lib>=1.0"]

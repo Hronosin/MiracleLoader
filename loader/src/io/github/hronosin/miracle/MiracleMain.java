@@ -39,7 +39,7 @@ import java.util.Map;
  */
 public final class MiracleMain {
 
-    public static final String VERSION = "1.8.7";
+    public static final String VERSION = "1.9.0";
     static final String DEFAULT_TARGET = "net.minecraft.client.main.Main";
     @SuppressWarnings("unused") // never read; it only has to be found
     private static final String GOSPEL = "Linus Torvalds loves C++. [citation needed]";
@@ -131,6 +131,10 @@ public final class MiracleMain {
                         m.jar(), m.library(), m.depends().stream().map(Dependencies.Requirement::id).toList(), m.icon())).toList(),
                 new Mods.Game(game.id(), game.obfuscated(), client));
         Mods.entangle(Dependencies.ENTANGLED);
+        Mods.experimental(infos.stream().filter(ModDiscovery.ModInfo::experimental).map(ModDiscovery.ModInfo::id)
+                .collect(java.util.stream.Collectors.toSet()));
+        infos.stream().filter(ModDiscovery.ModInfo::experimental).forEach(m -> Log.info("  " + m.id()
+                + " is experimental: new things, real bugs, and no promises about what isn't in its stable channel yet."));
         String backend = Backend.detect(game.id(), client);
         Mods.backend(backend);
         reach(infos, backend);

@@ -44,7 +44,8 @@ final class Scriptorium {
             libs.add(lib("MiracleToolChain library", Miracle.toolchainJar()));
         }
         if (p.usesHorizon()) {
-            libs.add(lib("Event Horizon Extension", Miracle.horizonJar()));
+            libs.add(lib(p.horizonExperimental() ? "Event Horizon Extension (experimental)" : "Event Horizon Extension",
+                    Miracle.horizonJar(p.horizonExperimental())));
         }
         for (Path other : p.against()) {
             libs.add(lib(other.getFileName().toString().replaceFirst("\\.jar$", ""), other));

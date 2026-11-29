@@ -21,6 +21,16 @@ public final class Mods {
     public record Mod(String id, String name, String version, List<String> authors, Path jar, boolean library,
                       List<String> depends, String icon) {
 
+        /**
+         * Whether this is a library's experimental channel ({@code channel = "experimental"}):
+         * everything its stable channel has, plus what isn't stable yet, with no promises about that.
+         *
+         * @since 1.9.0
+         */
+        public boolean experimental() {
+            return EXPERIMENTAL.contains(id);
+        }
+
         /** The icon's bytes (a PNG), or null. Read from the jar each time; cache it if you show it often. */
         public byte[] iconBytes() {
             if (icon == null) {
@@ -136,6 +146,13 @@ public final class Mods {
     }
 
     private static volatile Map<String, List<String>> entangled = Map.of();
+    private static volatile java.util.Set<String> EXPERIMENTAL = java.util.Set.of();
+
+    /** Loader use only: the ids that came in their experimental channel, right after {@link #revealed}. */
+    @Internal
+    public static synchronized void experimental(java.util.Set<String> ids) {
+        EXPERIMENTAL = java.util.Set.copyOf(ids);
+    }
 
     /**
      * The mods {@code id} is entangled with: those its {@code entangles} lists that are here, in a

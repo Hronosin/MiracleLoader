@@ -207,13 +207,15 @@ public final class Build {
         // dep-lib first: needs-lib compiles against it; heir-lib too: heir-mod extends its class.
         buildJar(Paths.get("tests/dep-lib"), testMods.resolve("dep-lib.jar"), api, loaderJar.toString());
         buildJar(Paths.get("tests/heir-lib"), testMods.resolve("heir-lib.jar"), api, loaderJar.toString());
+        // chan-lib-x too: chan-bold calls what only the experimental channel has.
+        buildJar(Paths.get("tests/chan-lib-x"), testMods.resolve("chan-lib-x.jar"), api, loaderJar.toString());
         for (Path m : children(Paths.get("tests"))) {
             String name = m.getFileName().toString();
-            if (name.equals("dep-lib") || name.equals("heir-lib")) {
+            if (name.equals("dep-lib") || name.equals("heir-lib") || name.equals("chan-lib-x")) {
                 continue;
             }
-            buildJar(m, testMods.resolve(name + ".jar"),
-                    api + SEP + cp(testMods.resolve("dep-lib.jar"), testMods.resolve("heir-lib.jar"), bind), loaderJar.toString());
+            buildJar(m, testMods.resolve(name + ".jar"), api + SEP + cp(testMods.resolve("dep-lib.jar"),
+                    testMods.resolve("heir-lib.jar"), testMods.resolve("chan-lib-x.jar"), bind), loaderJar.toString());
         }
 
         say("Built. Try: " + (WINDOWS ? "run.cmd" : "./run.sh"));
@@ -283,10 +285,15 @@ public final class Build {
         buildJar(Paths.get("toolchain"), toolchain, loaderJar + SEP + mcCp, libsCp);
         runJar("--create", "--file", OUT.resolve("miracle-toolchain-sources.jar").toString(), "-C", "toolchain/src", ".");
 
-        say("==> Event Horizon Extension (experimental)");
+        say("==> Event Horizon Extension");
         Path horizon = OUT.resolve("event-horizon.jar");
         buildJar(Paths.get("horizon"), horizon, cp(loaderJar, toolchain) + SEP + mcCp, libsCp + SEP + toolchain);
         runJar("--create", "--file", OUT.resolve("event-horizon-sources.jar").toString(), "-C", "horizon/src", ".");
+        say("==> Event Horizon Extension, experimental channel");
+        Path horizonX = OUT.resolve("event-horizon-experimental.jar");
+        Path stagedX = experimental(Paths.get("horizon"));
+        buildJar(stagedX, horizonX, cp(loaderJar, toolchain) + SEP + mcCp, libsCp + SEP + toolchain);
+        runJar("--create", "--file", OUT.resolve("event-horizon-experimental-sources.jar").toString(), "-C", stagedX.resolve("src").toString(), ".");
         for (String m : REAL_MODS) {
             buildJar(Paths.get("examples", m), OUT.resolve(m + ".jar"), cp(loaderJar, toolchain) + SEP + mcCp,
                     libsCp + SEP + toolchain);
@@ -334,6 +341,7 @@ public final class Build {
             cmd.addAll(bakeArgs);
             cmd.add(toolchain.toString());
             cmd.add(horizon.toString());
+            cmd.add(horizonX.toString());
             for (String m : REAL_MODS) {
                 cmd.add(OUT.resolve(m + ".jar").toString());
             }
@@ -342,6 +350,27 @@ public final class Build {
         }
         preach(toolchain); // after baking: baking rewrites the jar
         preach(horizon);
+        preach(horizonX);
+    }
+
+    /**
+     * A library's experimental channel: its sources with {@code experimental/} laid over them.
+     * A file there with the same path replaces the stable one, a new file is added, and
+     * {@code experimental/miracle.mod.toml} (with {@code channel = "experimental"}) is the
+     * jar's. One tree, so what stabilizes only moves out of {@code experimental/}.
+     */
+    static Path experimental(Path lib) throws IOException {
+        Path x = lib.resolve("experimental");
+        if (!Files.isRegularFile(x.resolve("miracle.mod.toml"))) {
+            throw new IOException(x + " needs a miracle.mod.toml of its own (with channel = \"experimental\")");
+        }
+        Path staged = OUT.resolve("staged").resolve(lib.getFileName() + "-experimental");
+        for (String part : List.of("src", "resources", "fallback", "baked")) {
+            copyTree(lib.resolve(part), staged.resolve(part));
+            copyTree(x.resolve(part), staged.resolve(part));
+        }
+        Files.copy(x.resolve("miracle.mod.toml"), staged.resolve("miracle.mod.toml"), StandardCopyOption.REPLACE_EXISTING);
+        return staged;
     }
 
     // --- jars -------------------------------------------------------------------------------

@@ -59,7 +59,7 @@ final class Runner {
         Path library = mods.resolve("miracle-toolchain.jar");
         Path horizon = mods.resolve("event-horizon.jar");
         if (p.usesHorizon()) {
-            Files.copy(Miracle.horizonJar(), horizon, StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(Miracle.horizonJar(p.horizonExperimental()), horizon, StandardCopyOption.REPLACE_EXISTING);
         } else {
             Files.deleteIfExists(horizon);
         }

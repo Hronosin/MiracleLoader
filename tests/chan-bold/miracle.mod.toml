@@ -1,0 +1,3 @@
+id = "chan-bold"
+entrypoint = "org.test.chanbold.ChanBold"
+depends = ["chan-lib@experimental>=1.1"]

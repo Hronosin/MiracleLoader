@@ -46,7 +46,7 @@ final class Builder {
             base.add(Miracle.toolchainJar());
         }
         if (p.usesHorizon()) {
-            base.add(Miracle.horizonJar());
+            base.add(Miracle.horizonJar(p.horizonExperimental()));
         }
         base.addAll(p.against());
 

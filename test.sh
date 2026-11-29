@@ -874,12 +874,37 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.8.7 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.9.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
 expect ghost-dep "needs-ghost needs holy-grail, which is not in the mods folder."
 expect ghost-dep "needs-ghost needs miracle-toolchain, which is not in the mods folder. It's the MiracleToolChain library"
+
+# --- channels: a library's stable and experimental versions --------------------------------------
+run_with chan-stable "$T/chan-user.jar" "$T/chan-lib.jar"
+expect_code chan-stable 0
+expect chan-stable "[chan-user] steady light, experimental lamp: false, me: false"
+expect_not chan-stable "is experimental"
+
+run_with chan-x "$T/chan-user.jar" "$T/chan-bold.jar" "$T/chan-lib-x.jar"
+expect_code chan-x 0
+expect chan-x "Channel Lamp (chan-lib 1.1.0, experimental), a library"
+expect chan-x "chan-lib is experimental: new things, real bugs, and no promises about what isn't in its stable channel yet."
+expect chan-x "[chan-user] steady light, experimental lamp: true, me: false"
+expect chan-x "[chan-bold] flickering light (may change)"
+
+run_with chan-wrong "$T/chan-bold.jar" "$T/chan-lib.jar"
+expect_code chan-wrong 1
+expect chan-wrong "chan-bold needs chan-lib (experimental) >= 1.1, but the stable chan-lib is here: it uses what only the experimental one has yet. Swap in chan-lib-experimental-*.jar (it has all the stable one has)."
+
+run_with chan-both "$T/chan-user.jar" "$T/chan-lib.jar" "$T/chan-lib-x.jar"
+expect_code chan-both 1
+expect chan-both "Both channels of 'chan-lib' are here: chan-lib-x.jar and chan-lib.jar. Keep one: the experimental one has everything the stable one has."
+
+run_with chan-weird "$T/chan-weird.jar"
+expect_code chan-weird 1
+expect chan-weird "chan-weird.jar: miracle.mod.toml, channel = \"nightly\": a library comes as \"stable\" (the default) or \"experimental\""
 
 # --- apocrypha: what Java took away, back as a library -----------------------------------------
 run_with apocrypha "$T/old-bind-mod.jar" "build/apocrypha/apocrypha-bind.jar"
@@ -1050,6 +1075,11 @@ if [ -f build/event-horizon.jar ]; then
     expect_code horizon-selftest 0
     expect horizon-selftest "failed"
     expect_not horizon-selftest "FAIL:"
+    out="$("$JAVA" -cp build/miracle-loader.jar:build/miracle-toolchain.jar:build/event-horizon-experimental.jar \
+        io.github.hronosin.miracle.horizon.SelfTest 2>&1)"; code=$?
+    expect_code horizon-x-selftest 0
+    expect horizon-x-selftest "failed"
+    expect_not horizon-x-selftest "FAIL:"
     # Lensing against every vanilla shader, when a classic and a 26.3 client are in the real cache
     CORPUS="${MIRACLE_HOME:-$HOME/.cache/miracle}/minecraft/versions"
     if [ -f "$CORPUS/26.2/client.jar" ] && [ -f "$CORPUS/26.3/client.jar" ]; then

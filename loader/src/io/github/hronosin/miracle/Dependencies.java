@@ -20,26 +20,37 @@ import java.util.Set;
  */
 final class Dependencies {
 
-    /** One entry of {@code depends}: an id, and optionally a minimum version. */
-    record Requirement(String id, String atLeast) {
+    /**
+     * One entry of {@code depends}: an id, optionally {@code @experimental} (the library's
+     * experimental channel, not the stable one), and optionally a minimum version.
+     */
+    record Requirement(String id, String atLeast, boolean experimental) {
 
         static Requirement parse(String s) {
             String t = s.strip();
             int ge = t.indexOf(">=");
             String id = (ge < 0 ? t : t.substring(0, ge)).strip();
             String min = ge < 0 ? null : t.substring(ge + 2).strip();
+            boolean experimental = id.endsWith("@experimental");
+            if (experimental) {
+                id = id.substring(0, id.length() - "@experimental".length()).strip();
+            }
             if (!id.matches("[a-z][a-z0-9_-]{1,63}")) {
-                throw new IllegalArgumentException("'" + s + "' is not a mod id (optionally followed by >=version)");
+                throw new IllegalArgumentException("'" + s + "' is not a mod id (optionally followed by @experimental, then >=version)");
             }
             if (min != null && !min.matches("\\d+(\\.\\d+)*([-+].*)?")) {
                 throw new IllegalArgumentException("'" + s + "': the version after >= should look like 1.2.3");
             }
-            return new Requirement(id, min);
+            if (experimental && id.equals("miracle")) {
+                throw new IllegalArgumentException("'" + s + "': the loader has no experimental channel");
+            }
+            return new Requirement(id, min, experimental);
         }
 
         @Override
         public String toString() {
-            return atLeast == null ? id : id + " >= " + atLeast;
+            String who = experimental ? id + " (experimental)" : id;
+            return atLeast == null ? who : who + " >= " + atLeast;
         }
     }
 
@@ -69,6 +80,10 @@ final class Dependencies {
                 }
                 if (r.atLeast() != null && compare(have, r.atLeast()) < 0) {
                     problems.add(m.id() + " needs " + r + ", but " + r.id() + " " + have + " is here. Update it.");
+                }
+                if (r.experimental() && !byId.get(r.id()).experimental()) {
+                    problems.add(m.id() + " needs " + r + ", but the stable " + r.id() + " is here: it uses what only the"
+                            + " experimental one has yet. Swap in " + r.id() + "-experimental-*.jar (it has all the stable one has).");
                 }
                 if (r.id().equals(m.id())) {
                     problems.add(m.id() + " depends on itself. Bold, but no.");
@@ -118,6 +133,10 @@ final class Dependencies {
                 if (r.atLeast() != null && compare(other.version(), r.atLeast()) < 0) {
                     Log.warn(m.id() + " entangles " + r + ", but " + r.id() + " " + other.version()
                             + " is here: not entangled with it.");
+                    continue;
+                }
+                if (r.experimental() && !other.experimental()) {
+                    Log.warn(m.id() + " entangles " + r + ", but the stable " + r.id() + " is here: not entangled with it.");
                     continue;
                 }
                 if (reaches(r.id(), m.id(), after)) {

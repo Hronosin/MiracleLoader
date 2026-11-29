@@ -26,9 +26,9 @@ final class ModDiscovery {
      */
     record ModInfo(String id, String name, String version, String entrypoint, List<String> authors, Path jar,
                    BakeInfo bake, List<Dependencies.Requirement> depends, String icon,
-                   List<Dependencies.Requirement> entangles) {
+                   List<Dependencies.Requirement> entangles, boolean experimental) {
         String display() {
-            return name + " (" + id + " " + version + ")";
+            return name + " (" + id + " " + version + (experimental ? ", experimental" : "") + ")";
         }
 
         boolean library() {
@@ -74,6 +74,11 @@ final class ModDiscovery {
             }
             Path clash = seen.putIfAbsent(info.id(), jar);
             if (clash != null) {
+                ModInfo other = mods.stream().filter(m -> m.id().equals(info.id())).findFirst().orElseThrow();
+                if (other.experimental() != info.experimental()) {
+                    throw new DiscoveryException("Both channels of '" + info.id() + "' are here: " + clash.getFileName()
+                            + " and " + jar.getFileName() + ". Keep one: the experimental one has everything the stable one has.");
+                }
                 throw new DiscoveryException("Two mods claim the id '" + info.id() + "': "
                         + clash.getFileName() + " and " + jar.getFileName() + ". Delete one of them.");
             }
@@ -133,6 +138,11 @@ final class ModDiscovery {
         // (library = true), so a forgotten entrypoint doesn't silently turn a mod into a library.
         boolean library = Boolean.TRUE.equals(toml.get("library"));
         String entrypoint = library ? null : requireString(toml, "entrypoint", jar);
+        String channel = optionalString(toml, "channel", "stable");
+        if (!channel.equals("stable") && !channel.equals("experimental")) {
+            throw new DiscoveryException(jar.getFileName() + ": " + METADATA_FILE + ", channel = \"" + channel
+                    + "\": a library comes as \"stable\" (the default) or \"experimental\"");
+        }
         String name = optionalString(toml, "name", id);
         String version = optionalString(toml, "version", "0.0.0");
         List<String> authors = optionalList(toml, "authors");
@@ -162,7 +172,8 @@ final class ModDiscovery {
                 }
             }
         }
-        return new ModInfo(id, name, version, entrypoint, authors, jar, bake, List.copyOf(depends), icon, List.copyOf(entangles));
+        return new ModInfo(id, name, version, entrypoint, authors, jar, bake, List.copyOf(depends), icon, List.copyOf(entangles),
+                channel.equals("experimental"));
     }
 
     private static String requireString(Map<String, Object> toml, String key, Path jar) throws DiscoveryException {

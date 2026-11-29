@@ -33,6 +33,7 @@ final class SelfTest {
         pipelines();
         radiation();
         snowstorm();
+        Experiments.selfTest(SelfTest::check);
         if (args.length == 2) {
             corpus(java.nio.file.Path.of(args[0]), java.nio.file.Path.of(args[1]));
         }

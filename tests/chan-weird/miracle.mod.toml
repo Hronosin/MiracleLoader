@@ -1,0 +1,3 @@
+id = "chan-weird"
+library = true
+channel = "nightly"

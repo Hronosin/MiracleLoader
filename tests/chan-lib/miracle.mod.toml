@@ -1,0 +1,4 @@
+id = "chan-lib"
+name = "Channel Lamp"
+version = "1.0.0"
+library = true

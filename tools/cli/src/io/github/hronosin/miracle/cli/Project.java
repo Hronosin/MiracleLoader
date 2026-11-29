@@ -65,9 +65,14 @@ record Project(Path dir, String id, String name, String version, String minecraf
         return usesHorizon() || depends.stream().anyMatch(d -> d.strip().matches("miracle-toolchain\\s*(>=.*)?"));
     }
 
-    /** True if miracle.mod.toml says depends = ["event-horizon", ...]. */
+    /** True if miracle.mod.toml says depends = ["event-horizon", ...] (either channel). */
     boolean usesHorizon() {
-        return depends.stream().anyMatch(d -> d.strip().matches("event-horizon\\s*(>=.*)?"));
+        return depends.stream().anyMatch(d -> d.strip().matches("event-horizon(@experimental)?\\s*(>=.*)?"));
+    }
+
+    /** True if it asks for Event Horizon's experimental channel: depends = ["event-horizon@experimental", ...]. */
+    boolean horizonExperimental() {
+        return depends.stream().anyMatch(d -> d.strip().matches("event-horizon@experimental\\s*(>=.*)?"));
     }
 
     Path buildDir() {

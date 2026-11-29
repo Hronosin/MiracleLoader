@@ -24,5 +24,6 @@ final class Ignition {
         Omens.clientTick(() -> Redshift.client().tick());
         Telescope.install();
         NebulaWire.wire();
+        Experiments.wire();
     }
 }

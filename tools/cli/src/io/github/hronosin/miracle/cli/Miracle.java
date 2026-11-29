@@ -14,7 +14,7 @@ import java.util.List;
  */
 public final class Miracle {
 
-    static final String VERSION = "1.8.7";
+    static final String VERSION = "1.9.0";
 
     /** A user error: printed without a stack trace. */
     static final class Heresy extends RuntimeException {
@@ -292,8 +292,13 @@ public final class Miracle {
         }
     }
 
-    /** Event Horizon Extension, for mods that depend on event-horizon. */
-    static Path horizonJar() {
+    /** Event Horizon Extension, for mods that depend on event-horizon: the experimental channel for event-horizon@experimental. */
+    static Path horizonJar(boolean experimental) {
+        if (experimental) {
+            return sibling("event-horizon-experimental.jar", "miracle.horizonExperimentalJar", "MIRACLE_HORIZON_EXPERIMENTAL_JAR",
+                    "Event Horizon's experimental channel isn't at %s. It comes in the release zip; in a checkout, ./build.sh"
+                            + " builds it along with the stable one. Or point -Dmiracle.horizonExperimentalJar=... at it.");
+        }
         return sibling("event-horizon.jar", "miracle.horizonJar", "MIRACLE_HORIZON_JAR",
                 "Event Horizon Extension isn't at %s. It comes in the release zip; in a checkout, ./build.sh builds it"
                         + " along with the library. Or point -Dmiracle.horizonJar=... at it.");

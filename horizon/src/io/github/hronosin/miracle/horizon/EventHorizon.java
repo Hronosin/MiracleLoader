@@ -6,8 +6,8 @@ import io.github.hronosin.miracle.rgct.Rgct;
 import java.util.function.Consumer;
 
 /**
- * Event Horizon Extension: MiracleToolChain, extended past the point of no return. An experimental
- * library on top of the library: vector math ({@link Vec}, {@link Quat}, {@link Curve},
+ * Event Horizon Extension: MiracleToolChain, extended past the point of no return. A library on
+ * top of the library: vector math ({@link Vec}, {@link Quat}, {@link Curve},
  * {@link Ease}, {@link Noise}, {@link Shape}, {@link Ballistics}, {@link Geodesic}), raycasts
  * ({@link Singularity}), forces ({@link Tidal}), attributes and stats ({@link Accretion}), auras
  * ({@link Ergosphere}), time ({@link Redshift}), particles ({@link Hawking}), scale
@@ -17,10 +17,13 @@ import java.util.function.Consumer;
  *
  * <p>Mods use it with {@code depends = ["miracle-toolchain", "event-horizon"]}: Event Horizon needs
  * the library installed, and a mod that calls the library itself says so too, so the library
- * prepares what it needs. Unlike
- * MiracleToolChain's, its API is {@link Experimental}: it may change in any release.
+ * prepares what it needs.
+ *
+ * <p>Since 1.0 its API is frozen like MiracleToolChain's: within 1.x, nothing a mod can use
+ * breaks. It comes in two channels: the stable one, and an experimental one with everything the
+ * stable one has plus what isn't frozen yet, marked {@link Experimental}. A mod using those says
+ * {@code depends = ["event-horizon@experimental>=1.1"]}.
  */
-@Experimental
 public final class EventHorizon implements MiracleMod {
 
     public static final String ID = "event-horizon";
@@ -32,6 +35,8 @@ public final class EventHorizon implements MiracleMod {
         LensingWiring.install(rgct);
         // Hawking: particles of a mod's own, registered with the game's, and their providers on clients
         HawkingTypes.install(rgct);
+        // what only the experimental channel has (nothing, in the stable one)
+        Experiments.transform(rgct);
     }
 
     @Override
