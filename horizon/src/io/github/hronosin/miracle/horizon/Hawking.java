@@ -32,6 +32,14 @@ public final class Hawking {
         return HawkingTypes.add(id);
     }
 
+    /**
+     * A particle effect in Bedrock's format (0.7), {@code "mymod:magic"}: its file is
+     * {@code assets/mymod/particle_effects/magic.json}. Make it in {@code onLaunch()}. See {@link Nebula}.
+     */
+    public static Nebula nebula(String id) {
+        return HawkingTypes.addNebula(id);
+    }
+
     /** Server: {@code count} particles bursting from {@code at}, each its own way, about {@code speed} blocks a tick. */
     public static void burst(ServerLevel level, ParticleOptions particle, Vec at, int count, double speed) {
         level.sendParticles(particle, at.x(), at.y(), at.z(), Math.max(1, count), 0, 0, 0, speed);

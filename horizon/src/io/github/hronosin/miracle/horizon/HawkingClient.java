@@ -31,23 +31,39 @@ final class HawkingClient {
         reloads++;
     }
 
+    static int reloads() {
+        return reloads;
+    }
+
     /** At the end of ParticleResources#registerProviders: ours, through its own private register(type, registration). */
     static void providers(Object resources) {
-        if (HawkingTypes.ALL.isEmpty()) {
+        if (HawkingTypes.ALL.isEmpty() && HawkingTypes.NEBULAE.isEmpty()) {
             return;
         }
         try {
             Method register = null;
+            Method plain = null;
             for (Method m : resources.getClass().getDeclaredMethods()) {
                 Class<?>[] p = m.getParameterTypes();
-                if (p.length == 2 && p[0] == ParticleType.class && p[1].isInterface() && p[1] != ParticleProvider.class) {
-                    register = m;
+                if (p.length == 2 && p[0] == ParticleType.class && p[1].isInterface()) {
+                    if (p[1] == ParticleProvider.class) {
+                        plain = m;
+                    } else {
+                        register = m;
+                    }
                 }
             }
-            if (register == null) {
-                throw new IllegalStateException("ParticleResources has no register(type, sprite registration)");
+            if (register == null || plain == null) {
+                throw new IllegalStateException("ParticleResources has no register(type, sprite registration) and register(type, provider)");
             }
             register.setAccessible(true);
+            plain.setAccessible(true);
+            for (Nebula n : HawkingTypes.NEBULAE) {
+                if (n.type != null) {
+                    ParticleProvider<SimpleParticleType> provider = (type, level, x, y, z, vx, vy, vz, random) -> NebulaClient.emitter(n, level, x, y, z, random);
+                    plain.invoke(resources, n.type, provider);
+                }
+            }
             Class<?> registration = register.getParameterTypes()[1];
             for (Radiation r : HawkingTypes.ALL) {
                 if (r.type == null) {
@@ -78,14 +94,15 @@ final class HawkingClient {
         }
         int now = reloads;
         if (r.layerFor != now) {
-            r.layer = ownLayer(r);
+            r.layer = ownLayer(r.pipeline, r.toString());
             r.layerFor = now;
         }
         return (SingleQuadParticle.Layer) r.layer;
     }
 
-    private static SingleQuadParticle.Layer ownLayer(Radiation r) {
-        if (!LensingLook.usable(r.pipeline, r.toString())) {
+    /** A translucent particle layer drawn by {@code pipeline}, if it compiles; else the game's translucent one. Once per reload. */
+    static SingleQuadParticle.Layer ownLayer(Lensing.Pipeline pipeline, String who) {
+        if (!LensingLook.usable(pipeline, who)) {
             return SingleQuadParticle.Layer.TRANSLUCENT;
         }
         try {
@@ -93,12 +110,12 @@ final class HawkingClient {
                 Class<?>[] p = c.getParameterTypes();
                 if (p.length == 3 && p[0] == boolean.class && p[1] == net.minecraft.resources.Identifier.class) {
                     return (SingleQuadParticle.Layer) c.newInstance(true,
-                            SingleQuadParticle.Layer.TRANSLUCENT.textureAtlasLocation(), LensingLook.made(r.pipeline));
+                            SingleQuadParticle.Layer.TRANSLUCENT.textureAtlasLocation(), LensingLook.made(pipeline));
                 }
             }
             throw new IllegalStateException("no Layer(boolean, Identifier, pipeline) here");
         } catch (ReflectiveOperationException | RuntimeException e) {
-            Log.error("Hawking: no layer for " + r + " with " + r.pipeline + " (" + e + "): drawn the game's way.");
+            Log.error("Hawking: no layer for " + who + " with " + pipeline + " (" + e + "): drawn the game's way.");
             return SingleQuadParticle.Layer.TRANSLUCENT;
         }
     }

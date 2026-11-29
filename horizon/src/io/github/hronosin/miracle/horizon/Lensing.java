@@ -476,6 +476,13 @@ public final class Lensing {
             this.fragment = this.vertex;
         }
 
+        /** The base's own shaders instead of a mod's (null vertex and fragment): for blending the game's look differently. */
+        Pipeline gameShaders() {
+            this.vertex = null;
+            this.fragment = null;
+            return this;
+        }
+
         /** The game's pipeline to start from: inputs, lighting, depth, blending. {@link Base#CUTOUT} by default. */
         public Pipeline like(Base base) {
             this.base = base;

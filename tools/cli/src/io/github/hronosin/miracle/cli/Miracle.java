@@ -14,7 +14,7 @@ import java.util.List;
  */
 public final class Miracle {
 
-    static final String VERSION = "1.8.3";
+    static final String VERSION = "1.8.4";
 
     /** A user error: printed without a stack trace. */
     static final class Heresy extends RuntimeException {
@@ -220,6 +220,8 @@ public final class Miracle {
                                              for Being.sculpted()
                   miracle scribe particle <name>  its picture list and a soft white dot to tint, for
                                          Event Horizon's Hawking.radiation
+                  miracle scribe nebula <name>  a particle effect in Bedrock's format (what Snowstorm exports)
+                                         and its texture, for Event Horizon's Hawking.nebula
                   miracle scribe sound <name> <file>  a sound: to Ogg Vorbis (mono, so it comes from a place),
                                          sounds.json and its subtitle; again with the same name adds a variant
                       --music                stereo and streamed, no subtitle (unless --title)

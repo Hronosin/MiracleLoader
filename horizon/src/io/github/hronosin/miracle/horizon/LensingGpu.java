@@ -62,14 +62,14 @@ final class LensingGpu {
             }
         }
         Identifier id = Identifier.parse(p.id);
-        Identifier vertex = Identifier.parse(p.vertex);
-        Identifier fragment = Identifier.parse(p.fragment);
         values.put("location", Identifier.fromNamespaceAndPath(id.getNamespace(), "pipeline/" + id.getPath()));
-        if (values.containsKey("vertexShader")) {                     // to 26.2
+        Identifier vertex = p.vertex == null ? null : Identifier.parse(p.vertex);       // null: the base's own
+        Identifier fragment = p.fragment == null ? null : Identifier.parse(p.fragment);
+        if (vertex != null && values.containsKey("vertexShader")) {   // to 26.2
             values.put("vertexShader", vertex);
             values.put("fragmentShader", fragment);
         }
-        if (values.get("shaders") instanceof Map<?, ?> shaders) {     // 26.3: by shader type
+        if (vertex != null && values.get("shaders") instanceof Map<?, ?> shaders) {     // 26.3: by shader type
             Map<Object, Object> mine = new LinkedHashMap<>();
             for (Object stage : shaders.keySet()) {
                 String s = stage.toString();

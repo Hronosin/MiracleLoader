@@ -694,6 +694,14 @@ expect scribe-particle "wrote assets/holy_hops/textures/particle/spark.png"
 expect scribe-particle 'Hawking.radiation("holy_hops:spark")'
 out="$(cat "$CLI_HOME/holy-hops/resources/assets/holy_hops/particles/spark.json")"
 expect scribe-particle-list '"textures": [ "holy_hops:spark" ]'
+pcli scribe nebula mist
+expect_code scribe-nebula 0
+expect scribe-nebula "wrote assets/holy_hops/particle_effects/mist.json"
+expect scribe-nebula "wrote assets/holy_hops/textures/particle/mist.png"
+expect scribe-nebula 'Hawking.nebula("holy_hops:mist")'
+out="$(cat "$CLI_HOME/holy-hops/resources/assets/holy_hops/particle_effects/mist.json")"
+expect scribe-nebula-file '"identifier": "holy_hops:mist"'
+expect scribe-nebula-file '"texture": "textures/particle/mist"'
 
 # --- ascend: everything short of the network ------------------------------------------------
 pcli ascend
@@ -865,7 +873,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.8.3 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.8.4 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1

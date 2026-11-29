@@ -32,6 +32,7 @@ final class SelfTest {
         lensing();
         pipelines();
         radiation();
+        snowstorm();
         if (args.length == 2) {
             corpus(java.nio.file.Path.of(args[0]), java.nio.file.Path.of(args[1]));
         }
@@ -612,6 +613,150 @@ final class SelfTest {
         Lensing.Pipeline particles = Lensing.pipeline("selftest:sparkle").like(Lensing.Base.PARTICLE);
         check("radiation: a particle pipeline taken", Hawking.radiation("selftest:c").through(particles).pipeline == particles);
         check("radiation: not made before the registries", throwsIse(() -> r.get()));
+    }
+
+    /** Bedrock particle files, as Snowstorm writes them, played without a game. */
+    private static void snowstorm() {
+        String burst = """
+                {
+                  "format_version": "1.10.0",
+                  "particle_effect": {
+                    "description": {
+                      "identifier": "snowstorm:burst",
+                      "basic_render_parameters": {"material": "particles_add", "texture": "textures/particle/sheet"}
+                    },
+                    "curves": {
+                      "variable.grow": {"type": "linear", "input": "v.particle_age", "horizontal_range": "v.particle_lifetime",
+                                        "nodes": [0, 1, 0.5]},
+                      "variable.smooth": {"type": "catmull_rom", "input": "v.particle_age", "horizontal_range": 2,
+                                          "nodes": [9, 0, 1, 9]}
+                    },
+                    "events": {"pop": {"sound_effect": {"event_name": "random.pop"}}},
+                    "components": {
+                      "minecraft:emitter_initialization": {"creation_expression": "v.hue = 0.25;"},
+                      "minecraft:emitter_local_space": {"position": true},
+                      "minecraft:emitter_rate_instant": {"num_particles": 40},
+                      "minecraft:emitter_lifetime_once": {"active_time": 0.5},
+                      "minecraft:emitter_shape_sphere": {"offset": [0, 1, 0], "radius": 2, "surface_only": true, "direction": "outwards"},
+                      "minecraft:particle_initial_speed": 4,
+                      "minecraft:particle_lifetime_expression": {"max_lifetime": 1},
+                      "minecraft:particle_motion_dynamic": {"linear_acceleration": [0, -10, 0]},
+                      "minecraft:particle_appearance_billboard": {
+                        "size": ["v.grow * 0.2", "v.grow * 0.2"], "facing_camera_mode": "lookat_xyz",
+                        "uv": {"texture_width": 32, "texture_height": 8,
+                               "flipbook": {"base_UV": [0, 0], "size_UV": [8, 8], "step_UV": [8, 0], "max_frame": 4,
+                                            "stretch_to_lifetime": true}}
+                      },
+                      "minecraft:particle_appearance_tinting": {"color": {"interpolant": "v.particle_age / v.particle_lifetime",
+                        "gradient": {"0.0": "#FFFF0000", "1.0": "#000000FF"}}}
+                    }
+                  }
+                }""";
+        Snowstorm.Effect fx = Snowstorm.read("selftest:burst", burst);
+        check("snowstorm: material and texture", fx.material == Snowstorm.Material.ADD && "selftest:sheet".equals(fx.texture));
+        check("snowstorm: what isn't played is said", fx.notes.stream().anyMatch(n -> n.contains("events"))
+                && fx.notes.stream().anyMatch(n -> n.contains("emitter_local_space")) && fx.notes.size() == 2);
+        Snowstorm.Emitter e = new Snowstorm.Emitter(fx, new java.util.Random(1), 10);
+        int first = e.tick();
+        int second = e.tick();
+        check("snowstorm: an instant emitter makes them all at once", first == 40 && second == 0);
+        java.util.List<Snowstorm.Particle> ps = new java.util.ArrayList<>();
+        for (int i = 0; i < first; i++) {
+            ps.add(e.spawn());
+        }
+        boolean onSphere = true;
+        boolean outwards = true;
+        for (Snowstorm.Particle p : ps) {
+            double dx = p.x[0];
+            double dy = p.x[1] - 1;
+            double dz = p.x[2];
+            onSphere &= near(Math.sqrt(dx * dx + dy * dy + dz * dz), 2);
+            outwards &= near(p.v[0] * dx + p.v[1] * dy + p.v[2] * dz, 4 * 2);   // speed 4 along the radius
+        }
+        check("snowstorm: on the sphere's surface, around its offset", onSphere);
+        check("snowstorm: outwards at the initial speed", outwards);
+        Snowstorm.Particle p = ps.getFirst();
+        double vy = p.v[1];
+        for (int i = 0; i < 10; i++) {
+            p.tick();
+            p.moved(new double[]{p.x[0] + p.step[0], p.x[1] + p.step[1], p.x[2] + p.step[2]}, new boolean[3]);
+        }
+        check("snowstorm: acceleration, in blocks a second", near(p.v[1], vy - 5));
+        check("snowstorm: a linear curve, by age over lifetime", Math.abs(p.size - 0.2) < 1e-9);   // age 0.5 of 1: nodes 0, 1, 0.5
+        int frameNo = (int) Math.floor(p.age / p.lifetime * 4);
+        check("snowstorm: a flipbook stretched over its life", (frameNo == 1 || frameNo == 2) && near(p.u0, frameNo * 8 / 32.0)
+                && near(p.u1, (frameNo + 1) * 8 / 32.0) && near(p.v0, 0) && near(p.v1, 1));
+        check("snowstorm: a gradient, #AARRGGBB", near(p.r, 0.5) && near(p.g, 0) && near(p.b, 0.5) && near(p.a, 0.5));
+        check("snowstorm: catmull_rom runs through its inner nodes",
+                near(Snowstorm.curve(fx.curves.get(1), 0), 0) && near(Snowstorm.curve(fx.curves.get(1), 1), 1));
+        check("snowstorm: the emitter's variables, seen by its particles", p.frame.get(fx.names.slot("v.hue")) == 0.25);
+        for (int i = 0; i < 20 && p.tick(); i++) {
+            p.moved(p.x, new boolean[3]);
+        }
+        check("snowstorm: a particle dies at its lifetime, and the emitter knows", p.dead && e.alive == first - 1);
+        for (int i = 0; i < 20; i++) {
+            e.tick();
+        }
+        check("snowstorm: a once emitter ends after its active time", e.done);
+
+        String fountain = """
+                {"format_version": "1.10.0", "particle_effect": {
+                  "description": {"identifier": "x:y", "basic_render_parameters": {"material": "particles_alpha", "texture": "textures/blocks/stone"}},
+                  "components": {
+                    "minecraft:emitter_rate_steady": {"spawn_rate": 20, "max_particles": 3},
+                    "minecraft:emitter_lifetime_looping": {"active_time": 1},
+                    "minecraft:emitter_shape_disc": {"radius": 1, "plane_normal": "y", "direction": [0, 1, 0]},
+                    "minecraft:particle_initial_speed": 2,
+                    "minecraft:particle_lifetime_expression": {"max_lifetime": "v.particle_random_1 + 1"},
+                    "minecraft:particle_kill_plane": [0, 1, 0, -0.5],
+                    "minecraft:particle_motion_collision": {"enabled": true, "coefficient_of_restitution": 0.5},
+                    "minecraft:particle_appearance_billboard": {"size": [0.1, 0.3], "uv": {"texture_width": 16, "texture_height": 16, "uv": [4, 4], "uv_size": [8, 8]}},
+                    "minecraft:particle_appearance_tinting": {"color": ["v.particle_random_2", 0.5, "math.nope(1)", 1]},
+                    "minecraft:particle_appearance_lighting": {}
+                  }}}""";
+        Snowstorm.Effect f2 = Snowstorm.read("selftest:fountain", fountain);
+        check("snowstorm: a texture outside textures/particle/ is said", f2.texture == null
+                && f2.notes.stream().anyMatch(n -> n.contains("textures/particle/")));
+        check("snowstorm: unknown Molang and a billboard that isn't square are said",
+                f2.notes.stream().anyMatch(n -> n.contains("math.nope")) && f2.notes.stream().anyMatch(n -> n.contains("square")));
+        check("snowstorm: alpha material, lit", f2.material == Snowstorm.Material.ALPHA && f2.lit && !fx.lit);
+        Snowstorm.Emitter steady = new Snowstorm.Emitter(f2, new java.util.Random(2), 3);
+        int made = 0;
+        for (int i = 0; i < 10; i++) {
+            int n = steady.tick();
+            for (int k = 0; k < n; k++) {
+                Snowstorm.Particle q = steady.spawn();
+                made++;
+                check("snowstorm: in the disc, going its way", near(q.x[1], 0) && q.x[0] * q.x[0] + q.x[2] * q.x[2] <= 1 + 1e-9
+                        && near(q.v[1], 2) && near(q.v[0], 0));
+            }
+        }
+        check("snowstorm: a steady emitter keeps under max_particles", made == 3 && steady.alive == 3);
+        Snowstorm.Particle q = steady.spawn();
+        check("snowstorm: lifetime from Molang, per particle", q.lifetime >= 1 && q.lifetime < 2);
+        check("snowstorm: uv in pixels of the texture", near(q.u0, 0.25) && near(q.u1, 0.75) && near(q.v0, 0.25) && near(q.v1, 0.75));
+        check("snowstorm: square as the larger side", near(q.size, 0.3));
+        q.tick();
+        boolean alive = q.moved(new double[]{q.x[0], 0.4, q.x[2]}, new boolean[]{false, true, false});
+        check("snowstorm: a bounce off a block", alive && near(q.v[1], -1));
+        check("snowstorm: across the kill plane it dies", !q.moved(new double[]{q.x[0], 0.6, q.x[2]}, new boolean[3]) && q.dead);
+        for (int i = 0; i < 80 && !steady.done; i++) {
+            steady.tick();
+        }
+        check("snowstorm: a looping emitter at a point lasts what it was given", steady.done && steady.age > 3 - 1e-9 && steady.age < 3.1);
+        check("snowstorm: not a particle file", throwsIae(() -> Snowstorm.read("x:y", "{\"animations\": {}}")));
+        Snowstorm.Curve chain = Snowstorm.read("x:c", """
+                {"particle_effect": {"description": {"basic_render_parameters": {"texture": "textures/particle/a"}},
+                  "curves": {"v.c": {"type": "bezier_chain", "input": 0, "nodes": {"0": {"value": 0, "slope": 0}, "1": {"value": 1, "slope": 0}}},
+                             "v.b": {"type": "bezier", "input": 0, "nodes": [0, 0, 1, 1]}},
+                  "components": {"minecraft:emitter_rate_instant": {}, "minecraft:particle_appearance_billboard": {"size": [1, 1]}}}}""")
+                .curves.getFirst();
+        check("snowstorm: a bezier chain, flat at its keys", near(Snowstorm.curve(chain, 0), 0) && near(Snowstorm.curve(chain, 1), 1)
+                && near(Snowstorm.curve(chain, 0.5), 0.5));
+        Nebula n = Hawking.nebula("selftest:magic").lasting(5);
+        check("nebula: settings kept, once per id", n.lasting == 5 && throwsIae(() -> Hawking.nebula("selftest:magic"))
+                && throwsIae(() -> Hawking.nebula("selftest:spark")) && throwsIae(() -> Hawking.nebula("selftest:x").lasting(0)));
+        check("nebula: not made before the registries", throwsIse(() -> n.get()));
     }
 
     private static boolean throwsIse(Runnable r) {

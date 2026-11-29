@@ -47,9 +47,9 @@ final class Scribe {
         if (music) {
             throw new Miracle.Heresy("--music is for sounds: miracle scribe sound <name> <file> --music");
         }
-        if (args.size() < 2 || !List.of("item", "block", "entity", "particle").contains(args.get(0))) {
+        if (args.size() < 2 || !List.of("item", "block", "entity", "particle", "nebula").contains(args.get(0))) {
             throw new Miracle.Heresy("scribe what? miracle scribe item <name>, block <name>, entity <name>, particle <name>,"
-                    + " or sound <name> <file>");
+                    + " nebula <name>, or sound <name> <file>");
         }
         if (egg != null && !args.get(0).equals("entity")) {
             throw new Miracle.Heresy("--egg is for entities: their spawn egg can borrow a vanilla one's look");
@@ -86,6 +86,17 @@ final class Scribe {
             kept.forEach(f -> System.out.println("  kept  " + f + " (exists; --force to overwrite)"));
             System.out.println("It is written. " + id + " has its scripture; now make it in code (Event Horizon):"
                     + " Hawking.radiation(\"" + id + "\"). More pictures in the list play one after another with .animated().");
+            return 0;
+        }
+        if (kind.equals("nebula")) {
+            // Bedrock's way, as Snowstorm writes it: a small effect that works, to change or replace.
+            write(assets.resolve("particle_effects/" + name + ".json"), NEBULA.replace("__ID__", id).replace("__NAME__", name),
+                    force, wrote, kept, res);
+            glow(assets.resolve("textures/particle/" + name + ".png"), force, wrote, kept, res);
+            wrote.forEach(f -> System.out.println("  wrote " + f));
+            kept.forEach(f -> System.out.println("  kept  " + f + " (exists; --force to overwrite)"));
+            System.out.println("It is written. " + id + " has its scripture; now make it in code (Event Horizon):"
+                    + " Hawking.nebula(\"" + id + "\"). Snowstorm's export can take the file's place as it is.");
             return 0;
         }
         if (kind.equals("item")) {
@@ -274,6 +285,36 @@ final class Scribe {
         ImageIO.write(img, "png", file.toFile());
         wrote.add(root.relativize(file).toString());
     }
+
+    /** A Bedrock particle effect: motes drifting up from a disc for two seconds, glowing, fading from gold to red. */
+    private static final String NEBULA = """
+            {
+              "format_version": "1.10.0",
+              "particle_effect": {
+                "description": {
+                  "identifier": "__ID__",
+                  "basic_render_parameters": {"material": "particles_blend", "texture": "textures/particle/__NAME__"}
+                },
+                "components": {
+                  "minecraft:emitter_rate_steady": {"spawn_rate": 30, "max_particles": 100},
+                  "minecraft:emitter_lifetime_once": {"active_time": 2},
+                  "minecraft:emitter_shape_disc": {"radius": 0.5, "plane_normal": "y", "direction": [0, 1, 0]},
+                  "minecraft:particle_initial_speed": "math.random(0.5, 1.5)",
+                  "minecraft:particle_lifetime_expression": {"max_lifetime": "math.random(1, 2)"},
+                  "minecraft:particle_motion_dynamic": {"linear_acceleration": [0, 0.5, 0], "linear_drag_coefficient": 1},
+                  "minecraft:particle_appearance_billboard": {
+                    "size": ["0.12 * (1 - v.particle_age / v.particle_lifetime)", "0.12 * (1 - v.particle_age / v.particle_lifetime)"],
+                    "facing_camera_mode": "lookat_xyz",
+                    "uv": {"texture_width": 8, "texture_height": 8, "uv": [0, 0], "uv_size": [8, 8]}
+                  },
+                  "minecraft:particle_appearance_tinting": {
+                    "color": {"interpolant": "v.particle_age / v.particle_lifetime",
+                              "gradient": {"0.0": "#FFFFE080", "1.0": "#00FF4020"}}
+                  }
+                }
+              }
+            }
+            """;
 
     /** A biped in Bedrock's geometry format: body, head, arms and legs, laid out like a player skin. */
     private static final String BIPED = """

@@ -41,7 +41,8 @@ final class LensingGpu {
             case ADDITIVE -> Optional.of(BlendFunction.ADDITIVE);
         };
         return new Mine(base, Identifier.fromNamespaceAndPath(id.getNamespace(), "pipeline/" + id.getPath()),
-                Identifier.parse(p.vertex), Identifier.parse(p.fragment), blend, p.cull == null ? base.isCull() : p.cull,
+                p.vertex == null ? base.getVertexShader() : Identifier.parse(p.vertex),
+                p.fragment == null ? base.getFragmentShader() : Identifier.parse(p.fragment), blend, p.cull == null ? base.isCull() : p.cull,
                 p.blend == Lensing.Blend.ADDITIVE);
     }
 

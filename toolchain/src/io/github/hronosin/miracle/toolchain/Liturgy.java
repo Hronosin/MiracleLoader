@@ -119,6 +119,8 @@ final class Liturgy {
     static final class Lexicon {
         private final Map<String, Integer> vars = new LinkedHashMap<>();
         private final Map<String, Integer> queries = new LinkedHashMap<>();
+        /** Slots some statement assigns to, in the order first seen. */
+        final java.util.Set<Integer> assigned = new java.util.LinkedHashSet<>();
 
         Lexicon() {
         }
@@ -297,7 +299,9 @@ final class Liturgy {
      * {@code ||}, {@code !} and {@code ?:}; parentheses; {@code math.} {@code sin}, {@code cos}
      * (in degrees, as in Bedrock), {@code abs}, {@code min}, {@code max}, {@code clamp},
      * {@code lerp}, {@code sqrt}, {@code pow}, {@code exp}, {@code ln}, {@code floor},
-     * {@code ceil}, {@code round}, {@code trunc}, {@code mod}, {@code random}, {@code pi};
+     * {@code ceil}, {@code round}, {@code trunc}, {@code mod}, {@code random}, {@code pi}, and
+     * (1.8.4) {@code asin}, {@code acos}, {@code atan}, {@code atan2} (degrees), {@code random_integer},
+     * {@code die_roll}, {@code die_roll_integer}, {@code hermite_blend}, {@code lerprotate}, {@code min_angle};
      * {@code query.} (or {@code q.}) {@code anim_time}, {@code life_time}, {@code ground_speed},
      * {@code modified_move_speed}, {@code modified_distance_moved}, {@code head_x_rotation},
      * {@code head_y_rotation}, {@code is_on_ground}, {@code is_in_water}, {@code is_moving},
@@ -406,6 +410,7 @@ final class Liturgy {
             if ((name.startsWith("variable.") || name.startsWith("temp.")) && peek('=') && !s.startsWith("==", i)) {
                 i++;
                 int slot = lex.var(name);
+                lex.assigned.add(slot);
                 Molang value = ternary();
                 return sc -> {
                     double v = value.eval(sc);
@@ -417,7 +422,7 @@ final class Liturgy {
             return ternary();
         }
 
-        private static String canonical(String name) {
+        static String canonical(String name) {
             return name.startsWith("q.") ? "query." + name.substring(2)
                     : name.startsWith("v.") ? "variable." + name.substring(2)
                     : name.startsWith("t.") ? "temp." + name.substring(2)
@@ -642,9 +647,10 @@ final class Liturgy {
 
         private Molang math(String f, List<Molang> a) {
             int need = switch (f) {
-                case "sin", "cos", "abs", "sqrt", "exp", "ln", "floor", "ceil", "round", "trunc" -> 1;
-                case "min", "max", "pow", "mod", "random" -> 2;
-                case "clamp", "lerp" -> 3;
+                case "sin", "cos", "asin", "acos", "atan", "abs", "sqrt", "exp", "ln", "floor", "ceil", "round", "trunc",
+                     "hermite_blend", "min_angle" -> 1;
+                case "min", "max", "pow", "mod", "random", "random_integer", "atan2" -> 2;
+                case "clamp", "lerp", "lerprotate", "die_roll", "die_roll_integer" -> 3;
                 default -> throw new IllegalArgumentException("calls math." + f + ", which isn't supported");
             };
             if (a.size() != need) {
@@ -656,6 +662,35 @@ final class Liturgy {
             return switch (f) {
                 case "sin" -> s -> Math.sin(Math.toRadians(x.eval(s)));
                 case "cos" -> s -> Math.cos(Math.toRadians(x.eval(s)));
+                case "asin" -> s -> Math.toDegrees(Math.asin(x.eval(s)));
+                case "acos" -> s -> Math.toDegrees(Math.acos(x.eval(s)));
+                case "atan" -> s -> Math.toDegrees(Math.atan(x.eval(s)));
+                case "atan2" -> s -> Math.toDegrees(Math.atan2(x.eval(s), y.eval(s)));
+                case "hermite_blend" -> s -> {
+                    double t = x.eval(s);
+                    return 3 * t * t - 2 * t * t * t;
+                };
+                case "min_angle" -> s -> minAngle(x.eval(s));
+                case "lerprotate" -> s -> {
+                    double from = x.eval(s);
+                    return minAngle(from + minAngle(y.eval(s) - from) * z.eval(s));
+                };
+                case "random_integer" -> s -> {
+                    long lo = Math.round(x.eval(s));
+                    long hi = Math.round(y.eval(s));
+                    return hi <= lo ? lo : lo + (long) Math.floor(Math.random() * (hi - lo + 1));
+                };
+                case "die_roll", "die_roll_integer" -> s -> {
+                    int n = (int) Math.max(0, Math.min(1000, Math.round(x.eval(s))));
+                    double lo = y.eval(s);
+                    double hi = z.eval(s);
+                    double sum = 0;
+                    for (int k = 0; k < n; k++) {
+                        sum += f.equals("die_roll") ? lo + Math.random() * (hi - lo)
+                                : Math.round(lo) + Math.floor(Math.random() * (Math.round(hi) - Math.round(lo) + 1));
+                    }
+                    return sum;
+                };
                 case "abs" -> s -> Math.abs(x.eval(s));
                 case "sqrt" -> s -> Math.sqrt(Math.max(0, x.eval(s)));
                 case "exp" -> s -> Math.exp(x.eval(s));
@@ -681,6 +716,12 @@ final class Liturgy {
                     return from + (y.eval(s) - from) * z.eval(s);
                 };
             };
+        }
+
+        /** An angle in degrees, brought to [-180, 180). */
+        private static double minAngle(double a) {
+            double r = (a + 180) % 360;
+            return (r < 0 ? r + 360 : r) - 180;
         }
 
         private void ws() {

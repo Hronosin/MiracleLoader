@@ -216,6 +216,26 @@ final class SelfTest {
                 && Liturgy.Molang.of("v.x == 3 ? 7 : 0", "test", mNotes, lex).eval(ms) == 7);
         check("molang: queries a model asks about", Liturgy.Molang.of("q.is_on_ground && !query.is_in_water", "test", mNotes, lex)
                 .eval(ms) == 0 && mNotes.isEmpty());
+        java.util.function.ToDoubleFunction<String> m = text -> Liturgy.Molang.of(text, "test", mNotes, lex).eval(ms);
+        check("molang: inverse trigonometry in degrees", Math.abs(m.applyAsDouble("math.asin(1)") - 90) < 1e-9
+                && Math.abs(m.applyAsDouble("math.atan2(1, 1)") - 45) < 1e-9 && Math.abs(m.applyAsDouble("math.acos(0)") - 90) < 1e-9);
+        check("molang: hermite_blend, min_angle, lerprotate", m.applyAsDouble("math.hermite_blend(0.5)") == 0.5
+                && m.applyAsDouble("math.min_angle(270)") == -90 && Math.abs(m.applyAsDouble("math.lerprotate(170, -170, 0.5)") + 180) < 1e-9);
+        boolean dice = true;
+        for (int k = 0; k < 200; k++) {
+            double ri = m.applyAsDouble("math.random_integer(1, 3)");
+            double d = m.applyAsDouble("math.die_roll_integer(2, 1, 6)");
+            dice &= ri >= 1 && ri <= 3 && ri == Math.rint(ri) && d >= 2 && d <= 12 && d == Math.rint(d);
+        }
+        check("molang: random_integer and die rolls stay in range", dice && mNotes.isEmpty());
+        Glossolalia.Names names = new Glossolalia.Names();
+        Glossolalia.Expression set = Glossolalia.parse("v.a = 2; v.b = v.a * 3", "t", mNotes, names);
+        Glossolalia.Expression read = Glossolalia.parse("variable.b + v.c", "t", mNotes, names);
+        Glossolalia.Frame frame = new Glossolalia.Frame(names.count());
+        frame.set(names.slot("v.c"), 1);
+        set.eval(frame);
+        check("glossolalia: slots, frames, what's assigned", read.eval(frame) == 7 && names.assigned().size() == 2
+                && names.assigned().contains(names.slot("variable.a")) && !names.assigned().contains(names.slot("v.c")));
 
         // Animation controllers: states, transitions, blending, on_entry, rites from code.
         List<String> cNotes = new ArrayList<>();

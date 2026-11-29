@@ -14,6 +14,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 final class HawkingTypes {
 
     static final List<Radiation> ALL = new CopyOnWriteArrayList<>();
+    static final List<Nebula> NEBULAE = new CopyOnWriteArrayList<>();
     static volatile boolean frozen;
 
     private HawkingTypes() {
@@ -32,21 +33,30 @@ final class HawkingTypes {
     }
 
     static synchronized Radiation add(String id) {
+        check("radiation", id);
+        Radiation r = new Radiation(id);
+        ALL.add(r);
+        return r;
+    }
+
+    static synchronized Nebula addNebula(String id) {
+        check("nebula", id);
+        Nebula n = new Nebula(id);
+        NEBULAE.add(n);
+        return n;
+    }
+
+    private static void check(String what, String id) {
         if (frozen) {
-            throw new IllegalStateException("Hawking.radiation(\"" + id + "\"): too late, the game has built its registries."
+            throw new IllegalStateException("Hawking." + what + "(\"" + id + "\"): too late, the game has built its registries."
                     + " Make particles in onLaunch().");
         }
         if (!id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
             throw new IllegalArgumentException("A particle id looks like \"mymod:spark\", not \"" + id + "\".");
         }
-        for (Radiation r : ALL) {
-            if (r.id.equals(id)) {
-                throw new IllegalArgumentException(id + " was already made. Once is enough.");
-            }
+        if (ALL.stream().anyMatch(r -> r.id.equals(id)) || NEBULAE.stream().anyMatch(n -> n.id.equals(id))) {
+            throw new IllegalArgumentException(id + " was already made. Once is enough.");
         }
-        Radiation r = new Radiation(id);
-        ALL.add(r);
-        return r;
     }
 
     static synchronized void register() {
@@ -54,6 +64,12 @@ final class HawkingTypes {
         for (Radiation r : ALL) {
             if (r.type == null) {
                 r.type = Registry.register(BuiltInRegistries.PARTICLE_TYPE, Identifier.parse(r.id), new SimpleParticleType(false) {
+                });
+            }
+        }
+        for (Nebula n : NEBULAE) {
+            if (n.type == null) {
+                n.type = Registry.register(BuiltInRegistries.PARTICLE_TYPE, Identifier.parse(n.id), new SimpleParticleType(false) {
                 });
             }
         }
