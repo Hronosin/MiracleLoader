@@ -196,6 +196,10 @@ public final class Build {
         // Real-game mod: needs only the loader on the class path, no Minecraft jar.
         buildJar(Paths.get("examples/title-mod"), OUT.resolve("title-mod.jar"), loaderJar.toString(), null);
 
+        say("==> apocrypha (what Java took away, back as library mods)");
+        Path bind = OUT.resolve("apocrypha/apocrypha-bind.jar");
+        buildJar(Paths.get("apocrypha/bind"), bind, null, null);
+
         realGame(loaderJar, cliJar, bakeJar);
 
         say("==> test mods");
@@ -209,7 +213,7 @@ public final class Build {
                 continue;
             }
             buildJar(m, testMods.resolve(name + ".jar"),
-                    api + SEP + cp(testMods.resolve("dep-lib.jar"), testMods.resolve("heir-lib.jar")), loaderJar.toString());
+                    api + SEP + cp(testMods.resolve("dep-lib.jar"), testMods.resolve("heir-lib.jar"), bind), loaderJar.toString());
         }
 
         say("Built. Try: " + (WINDOWS ? "run.cmd" : "./run.sh"));

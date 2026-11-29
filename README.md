@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.8.6, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability); Event Horizon Extension is still experimental). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.8.7, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability); Event Horizon Extension is still experimental). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -406,7 +406,47 @@ The loader goes back to 1.18.2 and stops there (see Known limits). Older version
 3. `rgct.everywhere("<the library's packages>").redirect(<the old call>, <the replacement>)` in the mod's `transform()`.
 4. Try it with the new Java's strictest settings (`miracle pray client --version <v> --jvm --sun-misc-unsafe-memory-access=deny`), then without.
 
-A library that has its own way of doing without (Netty's `io.netty.noUnsafe`) is better asked than rewritten: a system property set in `transform()` is in time for anything the game loads. Whole old engines in libraries of their own (Apocrypha, boring name: Legacy) come next, when a backport needs one.
+A library that has its own way of doing without (Netty's `io.netty.noUnsafe`) is better asked than rewritten: a system property set in `transform()` is in time for anything the game loads.
+
+### Apocrypha: what Java took away, as a library
+
+(Boring name: Legacy.) Macros fix a call. Sometimes Java took away a whole API: Java 11 dropped JAXB (`java.xml.bind`), CORBA (`java.corba`), JAX-WS (`java.xml.ws`), `javax.activation`, `javax.annotation`; Nashorn went in 15. Old code still calls them, and on today's Java the class just isn't there (`NoClassDefFoundError: javax/xml/bind/DatatypeConverter`). There's nothing to redirect: the API comes back whole, as a library mod, in its old package, and old code calls it without knowing anything happened.
+
+This works because a package no module of today's JDK has is free for a mod to define. The loader asks the JDK first for anything under `javax.`, `jdk.`, `sun.` and `com.sun.`, so a book can never shadow what Java still has; only what's gone comes from it. Under `java.` this can't work (the JVM defines those only itself): for those, macros.
+
+`apocrypha/bind` is the example, small on purpose: JAXB's `javax.xml.bind.DatatypeConverter` (old mods and the libraries they bundled called it for base64 and hex), written again with `Base64`, `HexFormat` and `javax.xml.datatype`, which Java kept. One class, one `miracle.mod.toml`:
+
+```toml
+id = "apocrypha-bind"
+name = "Apocrypha: The Book of Binding"
+version = "0.1.0"
+library = true
+```
+
+```java
+package javax.xml.bind;                 // the old package, as it was
+
+public final class DatatypeConverter {
+    public static String printBase64Binary(byte[] data) {
+        return Base64.getEncoder().encodeToString(data);
+    }
+    public static byte[] parseBase64Binary(String text) {
+        return Base64.getMimeDecoder().decode(text);   // lenient, as JAXB was
+    }
+    // ... the rest of the class, the same way
+}
+```
+
+A mod that needs it says so (`depends = ["apocrypha-bind>=0.1"]`), and without it the game stops before it starts, saying which book is missing, instead of crashing half an hour in. `tests/old-bind-mod` is such a mod.
+
+How to write a book of your own:
+
+1. Find what's missing: the `NoClassDefFoundError` names the class, `miracle zandatsu <jar>` lists everything a jar reaches for.
+2. Small: write it yourself, in the old package, with what Java has now, only as much as old code really calls (`DatatypeConverter` is 50 methods, mods called four).
+3. Big (CORBA's ORB, JAX-WS, Nashorn): don't write it, wrap it. Every one of them lives on outside the JDK (GlassFish's ORB, the Jakarta reference implementations, standalone Nashorn): put that jar's classes, under their own license and with their notices, into a library mod and you have a book. MiracleLoader doesn't ship those; whoever needs one makes it.
+4. `library = true`, an id that starts with `apocrypha-` (so a missing one is named as a book), and `depends` on it from the mod that needs it.
+
+Honestly: mods for 1.18.2 and newer were made for Java 17 and need none of this. It's here for old libraries a backport drags along, and for anyone going below the floor.
 
 ## OSHI: Old School Hook Integration
 
@@ -889,7 +929,7 @@ After step 3 the loader writes down what every mod patches, one line per patch, 
 - [x] 1.6: fallbacks with nested classes; hooks that change things as cheap as hooks that look; `interceptHead` on constructors; each mod's resources a pack of its own (tags and atlases merge); `communes_since`; `bonfire` that sees a running game
 - [x] 1.7: redirects of private and `super` calls (`Rgct.call`, `superCall`); animation controllers, Molang variables, a mod's own queries, and `Rites` to play an animation from code
 - [x] 1.8: Machina Temporis: macros over whole packages (`everywhere`), `Unsafe`'s memory access written out with `java.lang.foreign` for LWJGL, the flags it needs added by `Resurrection`; `pray` unpacks natives the old way, and 1.18.2 is the loader's floor
-- [ ] Apocrypha: old engines as libraries, for backports that need them
+- [x] Apocrypha: whatever Java took away whole, back as a library mod in its old package; `apocrypha-bind` (JAXB's `DatatypeConverter`) shows how, and big ones (CORBA) are wrapped, not rewritten
 - [ ] Machina Temporis on 1.18.2, the floor: mapping lists, and example backports for Apocrypha (below 1.18.2 it should work, unchecked; not planned without a real need)
 - [x] Event Horizon 0.5: Lensing's own pipelines, for mods' sculpted beings
 - [x] Event Horizon 0.6: particles of a mod's own, from code, drawn through its pipelines

@@ -874,12 +874,28 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.8.6 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.8.7 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
 expect ghost-dep "needs-ghost needs holy-grail, which is not in the mods folder."
 expect ghost-dep "needs-ghost needs miracle-toolchain, which is not in the mods folder. It's the MiracleToolChain library"
+
+# --- apocrypha: what Java took away, back as a library -----------------------------------------
+run_with apocrypha "$T/old-bind-mod.jar" "build/apocrypha/apocrypha-bind.jar"
+expect_code apocrypha 0
+expect apocrypha "Apocrypha: The Book of Binding (apocrypha-bind 0.1.0), a library"
+expect apocrypha "[old-bind] base64: VGhlIExvcmQgaXMgbXkgc2hlcGhlcmQ="
+expect apocrypha "[old-bind] back: The Lord is my shepherd"
+expect apocrypha "[old-bind] hex: CAFE0BAB0E, back: 5 bytes"
+expect apocrypha "[old-bind] numbers: 42 3.50 INF true 1000"
+expect apocrypha "[old-bind] Java 11 came out on 2018-09-25Z, year 2018"
+expect apocrypha "[old-bind] odd hex: refused"
+expect apocrypha "[old-bind] DatatypeConverter is from: apocrypha-bind"
+
+run_with apocrypha-missing "$T/old-bind-mod.jar"
+expect_code apocrypha-missing 1
+expect apocrypha-missing "old-bind-mod needs apocrypha-bind >= 0.1, which is not in the mods folder. It's a book of Apocrypha: something Java took away, back as a library (apocrypha-bind-*.jar)."
 
 run_with imposter "$T/imposter-mod.jar"
 expect_code imposter 1

@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 1.8.6 |
+| Version | 1.8.7 |
 | Status | Draft. Describes the implementation at the commit it ships with; where they disagree, one of them has a bug. |
 | Covers | the `miracle` command line, `miracle-bake`, the `miracle-toolchain` library, and the parts of MiracleLoader they rely on |
 
@@ -660,6 +660,8 @@ A mod that names notable kinds gets one line: `Reach: <id> starts processes, use
 **The loader's anachronisms**, installed before any mod's `transform()`, under the id `machina-temporis`:
 
 - **Unsafe.** When `-Dmiracle.temporis.unsafe` is `on`, or `auto` (the default) and `sun.misc.unsafe.memory.access` is `deny`: macros over `org.lwjgl.` for `sun.misc.Unsafe`'s `get`/`put` of every primitive (address and object forms), `getBoolean`/`putBoolean`, `getObject`/`putObject`, `getAddress`/`putAddress`, both `copyMemory`, both `setMemory`, `objectFieldOffset` and `arrayBaseOffset`, written with `java.lang.foreign`. A `null` base is an address; a primitive array is the array, offsets counted from Unsafe's `ARRAY_*_BASE_OFFSET`; any other object is its fields, in a layout made per class (superclass fields first, then the class's own instance fields in declaration order, each aligned to its size, from offset 16; references take `ARRAY_OBJECT_INDEX_SCALE`). In that layout a read where no field is reads 0, a read past the last field reads a value of the object's own, and a write to either writes nothing; a reference read as a number reads its identity hash. `io.netty.noUnsafe` is set to `true` unless already set. Needs `--enable-native-access=ALL-UNNAMED` and `--add-opens=java.base/java.nio=ALL-UNNAMED`; without them the loader stops before the game starts, naming them. `off`: never; another value stops the game.
+
+**Apocrypha** (since 1.8.7). A library mod may define classes in a package no module of the running JDK has (`javax.xml.bind`, `javax.jws`, `org.omg.CORBA`...), so an API Java removed comes back in its old package. Classes under `java.`, `javax.`, `jdk.`, `sun.` and `com.sun.` are asked of the JDK first; only when it has none does the mods' class path define them, without RGCT (as everything under those prefixes). Under `java.` nothing can be defined (the JVM's own rule). A missing dependency whose id starts with `apocrypha-` is named as a book of Apocrypha in the startup report. The example, `apocrypha-bind` 0.1.0, is `javax.xml.bind.DatatypeConverter` without `parseQName`, `printQName` and `setDatatypeConverter`: base64 printed without line breaks and parsed leniently (characters outside the alphabet skipped), hex printed upper case and parsed in either case (odd length: `IllegalArgumentException`), numbers trimmed (`+` allowed for integer and decimal), `INF`/`-INF`/`NaN` for floats and doubles, `true` and `1` true for booleans, dates through `javax.xml.datatype`.
 
 ## 9. The library
 

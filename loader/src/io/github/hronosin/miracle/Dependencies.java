@@ -183,9 +183,13 @@ final class Dependencies {
     }
 
     private static String hint(String id) {
-        return id.equals("miracle-toolchain")
-                ? " It's the MiracleToolChain library: miracle-toolchain-*.jar, from the same place you got the loader."
-                : "";
+        if (id.equals("miracle-toolchain")) {
+            return " It's the MiracleToolChain library: miracle-toolchain-*.jar, from the same place you got the loader.";
+        }
+        if (id.startsWith("apocrypha-")) {
+            return " It's a book of Apocrypha: something Java took away, back as a library (" + id + "-*.jar).";
+        }
+        return "";
     }
 
     /** 1.10 > 1.9; missing parts count as 0; anything after - or + is ignored. */

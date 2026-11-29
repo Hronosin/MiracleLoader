@@ -1,0 +1,6 @@
+id = "old-bind-mod"
+name = "Old Bind Mod"
+version = "0.1.0"
+entrypoint = "org.test.oldbind.OldBind"
+# Written as for Java 8, when JAXB came with Java: today it needs Apocrypha's book of it.
+depends = ["apocrypha-bind>=0.1"]

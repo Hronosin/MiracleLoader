@@ -1,0 +1,6 @@
+id = "apocrypha-bind"
+name = "Apocrypha: The Book of Binding"
+version = "0.1.0"
+library = true
+authors = ["Hronosin"]
+description = "javax.xml.bind.DatatypeConverter, which Java 11 took away with JAXB: written again with what Java has now, for old code that still calls it. An example of Apocrypha: whatever Java removed whole, back as a library."
