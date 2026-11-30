@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.10.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.11.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -750,7 +750,17 @@ A vanilla client meeting a server with such mods gets the list of what to instal
 [Miracle] This server has no MiracleToolChain, so these mods play alone here: hallelujah. What they add isn't in this world, and what they'd tell the server stays unsaid.
 ```
 
-Playing alone means: their blocks and items aren't in that world (and not in the creative tabs either, where taking one would get you kicked), and their Telepathy to the server isn't sent: nothing of ours goes up to a server without the library, so it sees a client like any other. The world itself is untouched, because the things mods create are numbered after the game's own. `Communion.serverMods()` tells a mod what the server has (empty there), so it can keep quiet or say something. `faithless_servers = "leave"` in `config/miracle-toolchain.toml` leaves such a server instead, with the list, as before 1.10. Whether a server allows a mod is the server's rules, not the loader's: read them before you bring one to a network that bans them.
+Playing alone means: their blocks and items aren't in that world (and not in the creative tabs either, where taking one would get you kicked), and their Telepathy to the server isn't sent: nothing of ours goes up to a server without the library, so it sees a client like any other. The world itself is untouched, because the things mods create are numbered after the game's own. `Communion.serverMods()` tells a mod what the server has (empty there), so it can keep quiet or say something. `faithless_servers = "leave"` in `config/miracle-toolchain.toml` leaves such a server instead, with the list, as before 1.10.
+
+**Mods that change how you play** (since 1.11). Some mods change the game's own rules, and a client runs those for its own player: super-jump makes you jump higher on any server, whether the server has the mod or not. To a server without it, that's a player jumping higher than they should, and anti-cheats (and the rules of most big servers) call that cheating. Many client mods everywhere are like this, so the loader just says so: at startup in the log, and, with MiracleToolChain, before the server list, once per game:
+
+```
+Mods that change how you play
+These mods change the game itself, not only how it looks: sprint-jump, super-jump.
+On a server that doesn't have them (vanilla, 2b2t, Hypixel...), anti-cheats may see that as cheating and kick or ban you, and many servers' rules forbid such mods. Read them first.
+```
+
+Which mods: those that change (not just look at) something in `net.minecraft.world`, the game's own rules, read from what they patch. `Mods.gameplay()` has the list. `multiplayer_warning = false` stops asking. It's a label, not a lock: whether a server allows a mod is that server's business.
 
 "The same version" is strict by default. When a new version still talks to older ones (same blocks and items, same messages), say so in `miracle.mod.toml`: `communes_since = "1.2.0"` lets 1.3.0 meet any 1.2.x on the other side, server or client (since 1.6). The newer side decides, because only it knows what changed.
 
@@ -975,6 +985,7 @@ After step 3 the loader writes down what every mod patches, one line per patch, 
 - [x] Event Horizon 0.9: billboards that aren't square, and facing modes along a direction
 - [x] 1.9 / Event Horizon 1.0: Event Horizon's API frozen; libraries in two channels, stable and experimental; Quasar (lights) in Event Horizon Experimental 1.1
 - [x] 1.10: modded clients on vanilla servers (2b2t, Hypixel, Paper): mods that need the server play alone there instead of the client leaving
+- [x] 1.11: before Multiplayer, the player is asked when mods change how the game plays (jump higher, run faster): on servers without them, that's cheating to an anti-cheat
 - [x] Windows: `build.cmd`, `miracle.cmd`, and one Java build for every OS; `miracle consecrate` installs into Prism anywhere
 - [x] MiracleToolChain specification ([docs/SPEC.md](docs/SPEC.md))
 

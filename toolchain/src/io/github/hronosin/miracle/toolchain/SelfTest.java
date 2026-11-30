@@ -110,6 +110,10 @@ final class SelfTest {
                 && Communion.refusal(sins).contains("\n  Missing: hallelujah 0.3.0"));
         check("strangers get the list to install", Communion.strangerRefusal(server).contains("hallelujah 0.3.0")
                 && !Communion.strangerRefusal(server).contains("smite-only"));
+        String crossroads = Crossroads.message(new java.util.LinkedHashMap<>(java.util.Map.of("super-jump",
+                List.of("LivingEntity#getJumpPower"))));
+        check("before Multiplayer, the mods that change play are named", crossroads.contains("how it looks: super-jump.")
+                && crossroads.contains("multiplayer_warning = false"));
         String alone = Communion.faithlessNote(server);
         check("on a server without communion, the player is told who plays alone",
                 alone.contains("play alone here: hallelujah, shared.") && !alone.contains("miracle-toolchain"));

@@ -27,6 +27,9 @@ public final class MiracleToolChain implements MiracleMod {
                         + "\nchannels, garbage): \"log\" and carry on, \"drop\" the batch, or \"kick\" the player.");
         Telepathy.batchesPerTick = (int) settings.integer("inquisition_batches_per_tick", 4,
                 "Telepathy batches a client may send in one tick before the Inquisition takes an interest.");
+        Crossroads.enabled = settings.flag("multiplayer_warning", true,
+                "Before the server list, ask once per game when mods change how the game plays (not only how it"
+                        + "\nlooks): on servers without them, anti-cheats may see that as cheating.");
         Communion.enabled = settings.flag("communion", true,
                 "Compare mods with the other side when a player joins, and turn them away with a list of what's"
                         + "\nmissing instead of letting them crash on the first unknown block.");
@@ -100,6 +103,9 @@ public final class MiracleToolChain implements MiracleMod {
         }
         if (Communion.enabled) {
             Communion.install(rgct, client);
+        }
+        if (client && Crossroads.enabled) {
+            Crossroads.install(rgct);
         }
         if (telepathy || rites) {
             Telepathy.install(rgct, client);

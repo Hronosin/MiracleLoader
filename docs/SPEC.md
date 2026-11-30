@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 1.10.0 |
+| Version | 1.11.0 |
 | Status | Draft. Describes the implementation at the commit it ships with; where they disagree, one of them has a bug. |
 | Covers | the `miracle` command line, `miracle-bake`, the `miracle-toolchain` library, and the parts of MiracleLoader they rely on |
 
@@ -581,6 +581,7 @@ Available from phase 2 on.
 | `owner(Class)` | the mod whose jar (baked variants included) a class came from, or empty |
 | `graphicsBackend()` | since 1.3.0: the graphics backend the game is set to use, known before it starts: `"opengl"`, `"vulkan"`, `"default"` (the game picks when it starts) or `"none"` (a server) (8.10) |
 | `Mod.experimental()` | since 1.9.0: whether it's a library's experimental channel (8.2) |
+| `gameplay()` | since 1.11.0: the mods that change how the game plays (8.12), id to `Class#method`; known from `onLaunch()` on |
 | `entangled(id)` | since 1.1.0: the mods `id` is entangled with (8.2), in its `entangles` order; empty for a mod with none, or one that isn't there |
 
 ### 8.6 Patching on behalf of dependents
@@ -665,6 +666,12 @@ A mod that names notable kinds gets one line: `Reach: <id> starts processes, use
 - **Unsafe.** When `-Dmiracle.temporis.unsafe` is `on`, or `auto` (the default) and `sun.misc.unsafe.memory.access` is `deny`: macros over `org.lwjgl.` for `sun.misc.Unsafe`'s `get`/`put` of every primitive (address and object forms), `getBoolean`/`putBoolean`, `getObject`/`putObject`, `getAddress`/`putAddress`, both `copyMemory`, both `setMemory`, `objectFieldOffset` and `arrayBaseOffset`, written with `java.lang.foreign`. A `null` base is an address; a primitive array is the array, offsets counted from Unsafe's `ARRAY_*_BASE_OFFSET`; any other object is its fields, in a layout made per class (superclass fields first, then the class's own instance fields in declaration order, each aligned to its size, from offset 16; references take `ARRAY_OBJECT_INDEX_SCALE`). In that layout a read where no field is reads 0, a read past the last field reads a value of the object's own, and a write to either writes nothing; a reference read as a number reads its identity hash. `io.netty.noUnsafe` is set to `true` unless already set. Needs `--enable-native-access=ALL-UNNAMED` and `--add-opens=java.base/java.nio=ALL-UNNAMED`; without them the loader stops before the game starts, naming them. `off`: never; another value stops the game.
 
 **Apocrypha** (since 1.8.7). A library mod may define classes in a package no module of the running JDK has (`javax.xml.bind`, `javax.jws`, `org.omg.CORBA`...), so an API Java removed comes back in its old package. Classes under `java.`, `javax.`, `jdk.`, `sun.` and `com.sun.` are asked of the JDK first; only when it has none does the mods' class path define them, without RGCT (as everything under those prefixes). Under `java.` nothing can be defined (the JVM's own rule). A missing dependency whose id starts with `apocrypha-` is named as a book of Apocrypha in the startup report. The example, `apocrypha-bind` 0.1.0, is `javax.xml.bind.DatatypeConverter` without `parseQName`, `printQName` and `setDatatypeConverter`: base64 printed without line breaks and parsed leniently (characters outside the alphabet skipped), hex printed upper case and parsed in either case (odd length: `IllegalArgumentException`), numbers trimmed (`+` allowed for integer and decimal), `INF`/`-INF`/`NaN` for floats and doubles, `true` and `1` true for booleans, dates through `javax.xml.datatype`.
+
+### 8.12 Gameplay (since 1.11.0)
+
+After the freeze, the loader works out which mods change how the game plays, not only how it looks, from `miracle.lock`'s lines (8.7): a mod is listed when one of its patches is on a class under `net.minecraft.world.` (the game's own rules, which a client also runs for its own player) and does more than observe or read (`[observes]` and `[reads only]` don't count; changing effects, effects unknown, redirects and whole-class patches do). The first-party libraries' own patches (`miracle-toolchain`, `event-horizon`) are machinery and don't count; what they patch on behalf of a mod is that mod's (8.6). `Mods.gameplay()` returns mod id to `Class#method` (simple class names, in order, without repeats). On a client with any, the log says `Gameplay: <mod> (<Class#method>, ...), ... change(s) how the game plays, not only how it looks. On a server without them, that's cheating in its eyes: anti-cheats may kick or ban, and many servers' rules forbid it.`
+
+It's a label read from the code, not a verdict: a mod that changes a rule only the server runs (spawning) is listed too, and one that hides what it does isn't. The library asks the player before Multiplayer (9.14).
 
 ## 9. The library
 
@@ -1046,6 +1053,8 @@ A refusal reads `Communion refused. Your mods and the server's don't match:`, th
 4. Client (hook: `ClientConfigurationPacketListenerImpl#handleConfigurationFinished(...)V`, head): a connection that finishes configuration without ever being offered communion is *faithless* (a server without the library: vanilla, Paper, the big networks; or one with communion switched off). Since 1.10.0, the client joins it: its bound mods play alone. Nothing goes up on Telepathy while it lasts (`toServer` returns false, queued scrolls are dropped), and creative tabs get none of the things mods create. With bound mods, the log says `Communion: the server never offered it (no MiracleToolChain there); joining anyway. On their own here: ...`, and once the player is in the world (hook: `ClientPacketListener#handleLogin(ClientboundLoginPacket)V`, return) their chat gets `[Miracle] This server has no MiracleToolChain, so these mods play alone here: <ids, the library left out unless alone>. What they add isn't in this world, and what they'd tell the server stays unsaid.` With `faithless_servers = "leave"` (and before 1.10.0), the client leaves instead, with `This server doesn't offer communion (no MiracleToolChain there, or it's switched off), but these mods of yours need the same on both sides:` and the list. A connection that is offered communion is not faithless, and the next one is judged anew.
 
 `Communion.serverMods()` (since 1.10.0, client) returns what the server this game plays on said it has (id to version), empty on a faithless server or with none. `Communion.modsOf(player)` returns what a player's game said it has (id to version), empty for a game that never answered; `Communion.has(player, id)` asks about one mod. `communion` (default `true`) in `config/miracle-toolchain.toml` switches all of it off; nothing is hooked then. `faithless_servers` (since 1.10.0, client): `"join"` (the default) or `"leave"`, as in step 4.
+
+**Before Multiplayer** (since 1.11.0, client). When `Mods.gameplay()` (8.12) isn't empty, the first time the server list ticks in a game (hook: `JoinMultiplayerScreen#tick()V`, return), a `ConfirmScreen` takes its place: `Mods that change how you play`, the mods by id, what anti-cheats and servers' rules may make of them, and how to stop asking; `I understand, go on` shows the server list and isn't asked again that game, `Back` closes the server list (back where the player came from) and asks again next time. `multiplayer_warning = false` in `config/miracle-toolchain.toml` stops it; nothing is hooked then. Without the library, only the loader's log line (8.12) says so.
 
 ### 9.15 Event Horizon Extension
 

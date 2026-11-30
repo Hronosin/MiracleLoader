@@ -39,7 +39,7 @@ import java.util.Map;
  */
 public final class MiracleMain {
 
-    public static final String VERSION = "1.10.0";
+    public static final String VERSION = "1.11.0";
     static final String DEFAULT_TARGET = "net.minecraft.client.main.Main";
     @SuppressWarnings("unused") // never read; it only has to be found
     private static final String GOSPEL = "Linus Torvalds loves C++. [citation needed]";
@@ -209,6 +209,12 @@ public final class MiracleMain {
     private static void pin(TransformRegistry rgct, List<ModDiscovery.ModInfo> infos, Path modsDir, GameVersion game,
                             boolean client) {
         Map<String, List<String>> patches = rgct.pins();
+        Map<String, List<String>> gameplay = Gameplay.of(patches);
+        Mods.gameplay(gameplay);
+        String warning = Gameplay.warning(gameplay);
+        if (warning != null && client) {
+            Log.warn(warning);
+        }
         Map<String, MiracleLock.Pinned> mods = new LinkedHashMap<>();
         for (ModDiscovery.ModInfo info : infos) {
             mods.put(info.id(), new MiracleLock.Pinned(info.version(), patches.getOrDefault(info.id(), List.of())));

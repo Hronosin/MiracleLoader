@@ -70,10 +70,12 @@ expect vanilla "Steve jumps"
 expect vanilla "[FakeMinecraft] done"
 expect vanilla "Cool :D"                                              # the last word of a good ending
 expect_not vanilla "[hello-mod]"
+expect_not vanilla "Gameplay:"
 
 # --- hello-mod: head / return / ctor / static ------------------------------------------------
 run_with hello "$M/hello-mod.jar"
 expect_code hello 0
+expect_not hello "Gameplay:"                                         # only looks
 expect hello "[hello-mod] launched. Miracles are real."
 expect hello "[hello-mod] hop, bytecode patch for Steve"
 expect hello "[hello-mod] constructor head, self=null"
@@ -154,6 +156,8 @@ expect intercept "nobody score=1337"                                # cancel wit
 expect intercept "ticks=101"                                        # static int return
 expect_not intercept "on a constructor"                               # supported since 1.6
 expect intercept "intercept@RETURN"
+expect intercept "Gameplay: intercept-mod (Player#damage, Player#explode, Player#getJumpPower"   # changes the rules: named
+expect intercept "anti-cheats may kick or ban"
 expect intercept "[FakeMinecraft] done"
 
 # --- interceptHead on a constructor: arguments change before super(), no self, no cancel ------
@@ -874,7 +878,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.10.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.11.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1

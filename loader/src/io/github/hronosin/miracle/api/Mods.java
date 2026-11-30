@@ -148,6 +148,25 @@ public final class Mods {
     private static volatile Map<String, List<String>> entangled = Map.of();
     private static volatile java.util.Set<String> EXPERIMENTAL = java.util.Set.of();
 
+    private static volatile Map<String, List<String>> gameplay = Map.of();
+
+    /** Loader use only: which mods change how the game plays (8.12), after the freeze. */
+    @Internal
+    public static void gameplay(Map<String, List<String>> changes) {
+        gameplay = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(changes));
+    }
+
+    /**
+     * Which mods change how the game plays, not only how it looks (something in the game's own
+     * rules, {@code net.minecraft.world}, beyond looking): mod id to what, {@code Class#method}.
+     * Read from what they patch, so it's a label, not a verdict. Known from {@code onLaunch()} on.
+     *
+     * @since 1.11.0
+     */
+    public static Map<String, List<String>> gameplay() {
+        return gameplay;
+    }
+
     /** Loader use only: the ids that came in their experimental channel, right after {@link #revealed}. */
     @Internal
     public static synchronized void experimental(java.util.Set<String> ids) {
