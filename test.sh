@@ -878,12 +878,36 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.11.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.12.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
 expect ghost-dep "needs-ghost needs holy-grail, which is not in the mods folder."
 expect ghost-dep "needs-ghost needs miracle-toolchain, which is not in the mods folder. It's the MiracleToolChain library"
+
+# --- grafts: a mod's interface on a game class, its get/set pairs as fields ------------------------
+run_with graft "$T/graft-mod.jar"
+expect_code graft 0
+expect graft "[graft-mod] jumps=2 tag=hero far=1099511627776 height=1.25 seen=false entity=true via Entity"
+expect graft "<graft>                      graft             <- graft-mod  [+ Jumps: jumps int, tag String, far long, height double, seen boolean]"
+expect graft "[FakeMinecraft] done"
+expect_not graft "Gameplay:"                                         # grafting adds, it changes no rule
+
+JAVA_OPTS="-Dgraft.bad=prefix" run_with graft-prefix "$T/graft-bad.jar"
+expect_code graft-prefix 1
+expect graft-prefix "mod 'graft-bad', graft test.graftbad.GraftBad\$NoPrefix: jumps()I has to be named graft_bad\$<something>"
+JAVA_OPTS="-Dgraft.bad=accessor" run_with graft-accessor "$T/graft-bad.jar"
+expect_code graft-accessor 1
+expect graft-accessor "is neither a getter (T graft_bad\$add()) nor a setter (void graft_bad\$add(T)); only those become fields"
+JAVA_OPTS="-Dgraft.bad=mismatch" run_with graft-mismatch "$T/graft-bad.jar"
+expect_code graft-mismatch 1
+expect graft-mismatch "graft_bad\$size's getter is int and its setter takes long: one field has one type"
+JAVA_OPTS="-Dgraft.bad=extends" run_with graft-extends "$T/graft-bad.jar"
+expect_code graft-extends 1
+expect graft-extends "a graft can't extend other interfaces (java.lang.Runnable)"
+JAVA_OPTS="-Dgraft.bad=twice" run_with graft-twice "$T/graft-bad.jar"
+expect_code graft-twice 1
+expect graft-twice "mod 'graft-bad' grafts GraftBad.Fine onto net.minecraft.world.entity.Entity, and so does 'graft-bad': once is enough"
 
 # --- channels: a library's stable and experimental versions --------------------------------------
 run_with chan-stable "$T/chan-user.jar" "$T/chan-lib.jar"

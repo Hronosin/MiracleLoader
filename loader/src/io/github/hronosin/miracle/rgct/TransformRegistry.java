@@ -136,6 +136,7 @@ public final class TransformRegistry {
         final List<RedirectPatch> redirects = new ArrayList<>();
         final List<RawPatch> raws = new ArrayList<>();
         final List<RawBytesPatch> rawBytes = new ArrayList<>();
+        final List<Graft.Patch> grafts = new ArrayList<>();
     }
 
     /**
@@ -318,6 +319,36 @@ public final class TransformRegistry {
         return out;
     }
 
+    synchronized void addGraft(String className, String modId, Class<?> iface) {
+        checkOpen();
+        Graft.Patch g = Graft.read(modId, iface);
+        ClassPatches patches = patchesFor(className);
+        for (Graft.Patch other : patches.grafts) {
+            if (other.iface().equals(g.iface())) {
+                throw new IllegalArgumentException("mod '" + modId + "' grafts " + g.simpleName() + " onto " + className
+                        + ", and so does '" + other.modId() + "': once is enough");
+            }
+        }
+        // a mod's accessor names are its own business, but one name twice would make two fields
+        // fight over one method in a class that gets both (a subclass of two grafted classes)
+        for (ClassPatches cp : byClass.values()) {
+            for (Graft.Patch other : cp.grafts) {
+                if (!other.modId().equals(modId)) {
+                    continue;
+                }
+                for (Graft.Slot a : g.slots()) {
+                    for (Graft.Slot b : other.slots()) {
+                        if (a.name().equals(b.name())) {
+                            throw new IllegalArgumentException("mod '" + modId + "' names " + a.name() + " in two grafts ("
+                                    + g.simpleName() + " and " + other.simpleName() + "): one name, one field");
+                        }
+                    }
+                }
+            }
+        }
+        patches.grafts.add(g);
+    }
+
     synchronized void addRaw(String className, String modId, ClassTransform transform) {
         checkOpen();
         if (transform == null) {
@@ -411,6 +442,9 @@ public final class TransformRegistry {
                 String label = nice == null ? r.label() : r.label() + " (" + nice + ")";
                 lines.add(String.format("    %-28s %-17s <- %s  [replaces %s]", label, "redirect", r.modId(), r.call().label()));
             }
+            for (Graft.Patch g : e.getValue().grafts) {
+                lines.add(String.format("    %-28s %-17s <- %s  [+ %s]", "<graft>", "graft", g.modId(), g.what()));
+            }
             for (RawPatch r : e.getValue().raws) {
                 lines.add(String.format("    %-28s %-17s <- %s (raw: you're on your own)", "<whole class>", "", r.modId()));
             }
@@ -444,6 +478,10 @@ public final class TransformRegistry {
                 String nice = readable.get(e.getKey() + "#" + r.label());
                 String line = cls + "#" + (nice != null ? nice : r.label()) + " redirect [" + r.call().label() + "]";
                 counted.computeIfAbsent(r.modId(), k -> new TreeMap<>()).merge(line, 1, Integer::sum);
+            }
+            for (Graft.Patch g : e.getValue().grafts) {
+                counted.computeIfAbsent(g.modId(), k -> new TreeMap<>())
+                        .merge(cls + " graft [" + g.iface().replace('/', '.') + ": " + g.slots().size() + " field(s)]", 1, Integer::sum);
             }
             for (RawPatch r : e.getValue().raws) {
                 counted.computeIfAbsent(r.modId(), k -> new TreeMap<>()).merge(cls + " raw [whole class]", 1, Integer::sum);
@@ -558,15 +596,18 @@ public final class TransformRegistry {
         redirects.forEach(r -> calls.put(r, new int[] {-1}));
         ClassTransform transform = hookTransform(className, patches.hooks, redirects, matched, calls,
                 new Supers(resolverLoader));
+        if (!patches.grafts.isEmpty()) {
+            transform = transform.andThen(Graft.apply(className, patches.grafts));
+        }
         for (RawPatch raw : patches.raws) {
             Log.warn("RGCT: mod '" + raw.modId() + "' raw-patches " + className
                     + ". If it breaks, that one is to blame.");
             transform = transform.andThen(raw.transform());
         }
 
-        byte[] out = patches.hooks.isEmpty() && redirects.isEmpty() && patches.raws.isEmpty()
+        byte[] out = patches.hooks.isEmpty() && redirects.isEmpty() && patches.raws.isEmpty() && patches.grafts.isEmpty()
                 ? bytes : cf.transformClass(model, transform);
-        if (patches.hooks.isEmpty() && patches.redirects.isEmpty() && patches.raws.isEmpty()
+        if (patches.hooks.isEmpty() && patches.redirects.isEmpty() && patches.raws.isEmpty() && patches.grafts.isEmpty()
                 && patches.rawBytes.isEmpty() && fromMacros.stream().allMatch(r -> calls.get(r)[0] <= 0)) {
             return bytes;   // the pool named the call, but no code makes it (a method handle, say)
         }

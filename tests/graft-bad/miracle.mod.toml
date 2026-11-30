@@ -1,0 +1,2 @@
+id = "graft-bad"
+entrypoint = "test.graftbad.GraftBad"

@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 1.11.0 |
+| Version | 1.12.0 |
 | Status | Draft. Describes the implementation at the commit it ships with; where they disagree, one of them has a bug. |
 | Covers | the `miracle` command line, `miracle-bake`, the `miracle-toolchain` library, and the parts of MiracleLoader they rely on |
 
@@ -581,7 +581,7 @@ Available from phase 2 on.
 | `owner(Class)` | the mod whose jar (baked variants included) a class came from, or empty |
 | `graphicsBackend()` | since 1.3.0: the graphics backend the game is set to use, known before it starts: `"opengl"`, `"vulkan"`, `"default"` (the game picks when it starts) or `"none"` (a server) (8.10) |
 | `Mod.experimental()` | since 1.9.0: whether it's a library's experimental channel (8.2) |
-| `gameplay()` | since 1.11.0: the mods that change how the game plays (8.12), id to `Class#method`; known from `onLaunch()` on |
+| `gameplay()` | since 1.11.0: the mods that change how the game plays (8.13), id to `Class#method`; known from `onLaunch()` on |
 | `entangled(id)` | since 1.1.0: the mods `id` is entangled with (8.2), in its `entangles` order; empty for a mod with none, or one that isn't there |
 
 ### 8.6 Patching on behalf of dependents
@@ -601,7 +601,7 @@ mod miracle-toolchain 1.3.0
   ...
 ```
 
-- A line is `<class>#<method><descriptor> <where> [<effects>, priority n]`, effects as in the report (`observes`, `reads only`, `modifies return`, `sets args`, `cancels`, `cancels with a value`...); `<class> raw [whole class]` and `<class> rawBytes [whole class]` for raw patches; the same hook twice reads `x2`. On an obfuscated game, names come from the baked variants' `rgct-names.txt` where available. Lines are sorted, mods by id: the file diffs well in version control.
+- A line is `<class>#<method><descriptor> <where> [<effects>, priority n]`, effects as in the report (`observes`, `reads only`, `modifies return`, `sets args`, `cancels`, `cancels with a value`...); `<class> raw [whole class]` and `<class> rawBytes [whole class]` for raw patches; `<class> graft [<interface>: <n> field(s)]` for grafts (since 1.12.0); the same hook twice reads `x2`. On an obfuscated game, names come from the baked variants' `rgct-names.txt` where available. Lines are sorted, mods by id: the file diffs well in version control.
 - Patches made through `onBehalfOf` (8.6) count for the dependent mod: a library's patches are listed under the mod that asked for them.
 - Each start compares. No lock yet: pin it. A lock pinned on another game (version or side): pin afresh, saying so. Same patches: say so; if only versions changed, rewrite quietly. Different patches: print, per mod, `<id> <old> -> <new>` (or `(new)`, `(gone)`, `(same version, different patches: a setting?)`) and the `+`/`-` lines.
 - `-Dmiracle.lock`: `update` (default) prints the difference and pins the new state; `strict` prints it and stops the game without touching the file (delete it, or start once with `update`, to accept); `off` does nothing. Another value stops the game.
@@ -667,7 +667,15 @@ A mod that names notable kinds gets one line: `Reach: <id> starts processes, use
 
 **Apocrypha** (since 1.8.7). A library mod may define classes in a package no module of the running JDK has (`javax.xml.bind`, `javax.jws`, `org.omg.CORBA`...), so an API Java removed comes back in its old package. Classes under `java.`, `javax.`, `jdk.`, `sun.` and `com.sun.` are asked of the JDK first; only when it has none does the mods' class path define them, without RGCT (as everything under those prefixes). Under `java.` nothing can be defined (the JVM's own rule). A missing dependency whose id starts with `apocrypha-` is named as a book of Apocrypha in the startup report. The example, `apocrypha-bind` 0.1.0, is `javax.xml.bind.DatatypeConverter` without `parseQName`, `printQName` and `setDatatypeConverter`: base64 printed without line breaks and parsed leniently (characters outside the alphabet skipped), hex printed upper case and parsed in either case (odd length: `IllegalArgumentException`), numbers trimmed (`+` allowed for integer and decimal), `INF`/`-INF`/`NaN` for floats and doubles, `true` and `1` true for booleans, dates through `javax.xml.datatype`.
 
-### 8.12 Gameplay (since 1.11.0)
+### 8.12 Grafts (since 1.12.0)
+
+`ClassTarget.graft(Class<?> iface)` makes the target class implement `iface`, a public interface of the mod's, read from its class file (no reflection, so the game types it names aren't loaded):
+
+- Every abstract method MUST be named `<prefix><something>`, the prefix being the mod's id with `-` and `.` as `_`, then `$` (`jump-counter`: `jump_counter$`), and MUST be a getter (no parameters, not `void`) or a setter (one parameter, `void`). A getter and a setter of one name MUST have one type. Each name becomes a private synthetic field of the target class, named like the methods, of that type, starting at its default value; the getter returns it, the setter sets it. Default methods are left to Java; static and private ones are the interface's own. `iface` MUST NOT extend other interfaces.
+- Refused at registration with an `IllegalArgumentException` saying why: anything above broken, a class that isn't a public interface, the same interface twice on one class, and one name in two grafts of one mod. Refused when the class loads: a target that is an interface, and a target that already declares one of the accessors. Warned about: a default method the target declares too (the target's wins).
+- The report lists `<graft>  graft  <- <mod>  [+ <Interface>: <name> <type>, ...]`, names without the prefix. Grafts don't count for 8.13.
+
+### 8.13 Gameplay (since 1.11.0)
 
 After the freeze, the loader works out which mods change how the game plays, not only how it looks, from `miracle.lock`'s lines (8.7): a mod is listed when one of its patches is on a class under `net.minecraft.world.` (the game's own rules, which a client also runs for its own player) and does more than observe or read (`[observes]` and `[reads only]` don't count; changing effects, effects unknown, redirects and whole-class patches do). The first-party libraries' own patches (`miracle-toolchain`, `event-horizon`) are machinery and don't count; what they patch on behalf of a mod is that mod's (8.6). `Mods.gameplay()` returns mod id to `Class#method` (simple class names, in order, without repeats). On a client with any, the log says `Gameplay: <mod> (<Class#method>, ...), ... change(s) how the game plays, not only how it looks. On a server without them, that's cheating in its eyes: anti-cheats may kick or ban, and many servers' rules forbid it.`
 
@@ -1054,7 +1062,7 @@ A refusal reads `Communion refused. Your mods and the server's don't match:`, th
 
 `Communion.serverMods()` (since 1.10.0, client) returns what the server this game plays on said it has (id to version), empty on a faithless server or with none. `Communion.modsOf(player)` returns what a player's game said it has (id to version), empty for a game that never answered; `Communion.has(player, id)` asks about one mod. `communion` (default `true`) in `config/miracle-toolchain.toml` switches all of it off; nothing is hooked then. `faithless_servers` (since 1.10.0, client): `"join"` (the default) or `"leave"`, as in step 4.
 
-**Before Multiplayer** (since 1.11.0, client). When `Mods.gameplay()` (8.12) isn't empty, the first time the server list ticks in a game (hook: `JoinMultiplayerScreen#tick()V`, return), a `ConfirmScreen` takes its place: `Mods that change how you play`, the mods by id, what anti-cheats and servers' rules may make of them, and how to stop asking; `I understand, go on` shows the server list and isn't asked again that game, `Back` closes the server list (back where the player came from) and asks again next time. `multiplayer_warning = false` in `config/miracle-toolchain.toml` stops it; nothing is hooked then. Without the library, only the loader's log line (8.12) says so.
+**Before Multiplayer** (since 1.11.0, client). When `Mods.gameplay()` (8.13) isn't empty, the first time the server list ticks in a game (hook: `JoinMultiplayerScreen#tick()V`, return), a `ConfirmScreen` takes its place: `Mods that change how you play`, the mods by id, what anti-cheats and servers' rules may make of them, and how to stop asking; `I understand, go on` shows the server list and isn't asked again that game, `Back` closes the server list (back where the player came from) and asks again next time. `multiplayer_warning = false` in `config/miracle-toolchain.toml` stops it; nothing is hooked then. Without the library, only the loader's log line (8.13) says so.
 
 ### 9.15 Event Horizon Extension
 

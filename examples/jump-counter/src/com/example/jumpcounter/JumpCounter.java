@@ -5,12 +5,9 @@ import io.github.hronosin.miracle.rgct.Rgct;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-
 /**
- * Counts your jumps and shows the count above the hotbar.
+ * Counts your jumps and shows the count above the hotbar. The count is grafted onto the player
+ * ({@link Counted}): a field of the game's own ServerPlayer, since 0.2.
  *
  * <p>Written for 26.2, where the hotbar message is {@code sendOverlayMessage(Component)}.
  * Minecraft 1.21.11 doesn't have that method, so miracle-bake reports a hole there, and
@@ -18,18 +15,17 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class JumpCounter implements MiracleMod {
 
-    private static final Map<UUID, Integer> JUMPS = new ConcurrentHashMap<>();
-
     @Override
     public void transform(Rgct rgct) {
         // Server side: runs once per jump, for singleplayer (integrated server) and multiplayer alike.
         rgct.target("net.minecraft.server.level.ServerPlayer")
+                .graft(Counted.class)
                 .method("jumpFromGround", "()V")
                 .atHead(self -> count((ServerPlayer) self));
     }
 
     static void count(ServerPlayer player) {
-        int n = JUMPS.merge(player.getUUID(), 1, Integer::sum);
+        int n = ((Counted) player).jump_counter$jump();
         show(player, Component.literal("Jumps: " + n));
     }
 

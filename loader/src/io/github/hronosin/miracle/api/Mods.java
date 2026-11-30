@@ -150,7 +150,7 @@ public final class Mods {
 
     private static volatile Map<String, List<String>> gameplay = Map.of();
 
-    /** Loader use only: which mods change how the game plays (8.12), after the freeze. */
+    /** Loader use only: which mods change how the game plays (8.13), after the freeze. */
     @Internal
     public static void gameplay(Map<String, List<String>> changes) {
         gameplay = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(changes));

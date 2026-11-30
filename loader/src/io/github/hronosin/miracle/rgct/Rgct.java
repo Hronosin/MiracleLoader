@@ -366,6 +366,34 @@ public final class Rgct {
         }
 
         /**
+         * Grafts {@code iface} onto this class: the class comes to implement it, and its subclasses
+         * with it. The interface's abstract methods are getters ({@code T name()}) and setters
+         * ({@code void name(T)}): each name becomes a private field of the class, which the pair
+         * reads and writes. Its default methods come along as they are. Every abstract method is
+         * named after the mod, {@code <mod id>$...} with dashes as underscores, so no two mods (nor
+         * a mod and the game) can meet; anything else abstract is refused. Fields start at 0 or null.
+         *
+         * <pre>{@code
+         * public interface Haloed {
+         *     int halo_mod$halo();
+         *     void halo_mod$halo(int value);
+         *     default boolean halo_mod$glowing() { return halo_mod$halo() > 0; }
+         * }
+         * rgct.target("net.minecraft.world.entity.LivingEntity").graft(Haloed.class);
+         * ... .atReturn(self -> ((Haloed) self).halo_mod$halo(10));
+         * }</pre>
+         *
+         * <p>Read from the interface's class file, so naming game types in it loads none of them.
+         * In the report and {@code miracle.lock} like every patch.
+         *
+         * @since 1.12.0
+         */
+        public ClassTarget graft(Class<?> iface) {
+            registry.addGraft(className, modId, iface);
+            return this;
+        }
+
+        /**
          * Escape hatch: a raw ClassFile API transform over the whole class. You are on your own
          * here — RGCT cannot merge or check it, and it says so in the log.
          */

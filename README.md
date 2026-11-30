@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.11.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.12.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -363,6 +363,34 @@ rgct.target("net.minecraft.client.renderer.LevelRenderer")
 - **One mod per call.** Effects merge; replacements can't. Two mods redirecting the same call in the same method stop the game with an error naming both. Redirecting different calls in the same method, or hooking a method whose calls are redirected, is fine.
 - A call the method never makes (a different game version, most likely) is warned about, like a missing method. Baking translates the names: a redirect of `Player::getName` becomes one of `o.a::c` on 1.21.11.
 
+### Grafts: `graft`
+
+Hooks change what a game class does. Sometimes a mod needs the class to *have* something: a count, an owner, a cooldown of its own, kept in the object itself instead of a map on the side. `graft` makes a game class implement an interface of the mod's:
+
+```java
+public interface Counted {                 // examples/jump-counter
+    int jump_counter$jumps();              // a getter and a setter of one name: a field of the class
+    void jump_counter$jumps(int value);
+
+    default int jump_counter$jump() {      // logic: default methods, as they are
+        jump_counter$jumps(jump_counter$jumps() + 1);
+        return jump_counter$jumps();
+    }
+}
+
+rgct.target("net.minecraft.server.level.ServerPlayer")
+    .graft(Counted.class)
+    .method("jumpFromGround", "()V")
+    .atHead(self -> show((ServerPlayer) self, ((Counted) self).jump_counter$jump()));
+```
+
+- **Abstract methods are fields.** `T name()` is a getter, `void name(T)` a setter; each name becomes one private field of the class, of that type, which they read and write. Either may come alone. Fields start at 0, `false` or `null`.
+- **Default methods come along** as they are, and the game class's subclasses get it all: a graft on `LivingEntity` is on every mob and player.
+- **Named after the mod, strictly.** Every abstract method starts with the mod's id and a `$` (dashes become underscores: `jump-counter` is `jump_counter$`). That's checked, not advised: two mods can't meet, and nor can a mod and the game. Anything abstract that isn't a getter or a setter, a getter and setter of one name with two types, or a graft that extends other interfaces is refused at startup, saying why.
+- **Safe in `transform()`**: the interface is read from its class file, so the game types it names aren't loaded.
+- **In the report and `miracle.lock`** like any patch (`<graft> graft <- jump-counter [+ Counted: jumps int]`). The same interface grafted twice onto one class, or one name in two grafts of a mod, stops the game; a default method the class already has is warned about (the class's wins, as Java has it). A graft changes no rule of the game, so it doesn't count toward "mods that change how you play".
+- On obfuscated versions the mod's interface is baked with the mod, so the types in it are translated like everything else.
+
 ### General
 
 - If a hook throws, the exception keeps its type, but gets a note attached saying which mod is to blame.
@@ -537,7 +565,7 @@ final class JumpCounter {
 ```
 
 ```
-[bake] jump-counter.jar (1 classes, fallbacks for [1.21.11])
+[bake] jump-counter.jar (2 classes, fallbacks for [1.21.11])
          26.2      unobfuscated  ok, 8 game references present
          1.21.11   obfuscated    ok, 8 game references translated, 1 fallback method(s), baked
 ```
@@ -986,6 +1014,7 @@ After step 3 the loader writes down what every mod patches, one line per patch, 
 - [x] 1.9 / Event Horizon 1.0: Event Horizon's API frozen; libraries in two channels, stable and experimental; Quasar (lights) in Event Horizon Experimental 1.1
 - [x] 1.10: modded clients on vanilla servers (2b2t, Hypixel, Paper): mods that need the server play alone there instead of the client leaving
 - [x] 1.11: before Multiplayer, the player is asked when mods change how the game plays (jump higher, run faster): on servers without them, that's cheating to an anti-cheat
+- [x] 1.12: grafts: a mod's interface on a game class, its getters and setters as fields (the first step toward OPWGB: Fabric and Forge mods on MiracleLoader, through RGCT)
 - [x] Windows: `build.cmd`, `miracle.cmd`, and one Java build for every OS; `miracle consecrate` installs into Prism anywhere
 - [x] MiracleToolChain specification ([docs/SPEC.md](docs/SPEC.md))
 
