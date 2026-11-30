@@ -30,6 +30,10 @@ public final class MiracleToolChain implements MiracleMod {
         Communion.enabled = settings.flag("communion", true,
                 "Compare mods with the other side when a player joins, and turn them away with a list of what's"
                         + "\nmissing instead of letting them crash on the first unknown block.");
+        Communion.leaveFaithless = settings.text("faithless_servers", "join",
+                "What a client does on a server without MiracleToolChain (vanilla, Paper, the big networks) when"
+                        + "\nmods here need the other side too: \"join\" anyway (they play alone there: nothing of"
+                        + "\ntheirs in that world, their messages to the server unsent, and the player is told), or \"leave\"").equals("leave");
         Communion.timeoutSeconds = (int) Math.max(1, settings.integer("communion_timeout", 10,
                 "Seconds the server waits for a joining game to answer communion before deciding it's vanilla"
                         + "\n(only when the server has mods the client must have too)."));

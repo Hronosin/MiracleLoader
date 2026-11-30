@@ -58,9 +58,11 @@ import java.util.function.Consumer;
  * </pre>
  * A game without this library (vanilla, or a server that never heard of Miracle) is noticed
  * too: a server with bound mods turns it away after {@code communion_timeout} seconds with the
- * list of what to install, and a client with bound mods leaves a server that never offered
- * communion. Settings: {@code communion} and {@code communion_timeout} in
- * {@code config/miracle-toolchain.toml}.
+ * list of what to install. A client joins a server that never offered communion (vanilla, Paper,
+ * the big networks) anyway: its mods that need the other side play alone there, with nothing of
+ * theirs in the world and their messages to the server left unsent, and the player is told
+ * which ({@code faithless_servers = "leave"} leaves instead). Settings: {@code communion},
+ * {@code communion_timeout} and {@code faithless_servers} in {@code config/miracle-toolchain.toml}.
  */
 public class Communion {
 
@@ -75,6 +77,12 @@ public class Communion {
 
     static volatile boolean enabled = true;
     static volatile int timeoutSeconds = 10;
+    /** Client: leave a server that never offered communion when bound mods are here, instead of joining. */
+    static volatile boolean leaveFaithless;
+    /** Client: the server this game plays on never offered communion. Its messages up are left unsent. */
+    static volatile boolean faithless;
+    /** Client: what the server said it has, id to version; null when it said nothing. */
+    private static volatile Map<String, String> serverMods;
 
     protected Communion() {
     }
@@ -112,6 +120,22 @@ public class Communion {
     /** True if the player's game told the server it has this mod. */
     public static boolean has(ServerPlayer player, String modId) {
         return modsOf(player).map(m -> m.containsKey(modId)).orElse(false);
+    }
+
+    /**
+     * Client side: the mods the server this game plays on said it has, id to version. Empty on a
+     * server without this library (vanilla, Paper, the big networks), on one with communion
+     * switched off, and with no server at all. A mod that needs its server half can ask this and
+     * keep quiet, or say so, where it isn't.
+     *
+     * @since 1.10.0
+     */
+    public static Optional<Map<String, String>> serverMods() {
+        Map<String, String> m = serverMods;
+        if (m == null || !Mods.game().client() || !Pew.connected()) {
+            return Optional.empty();
+        }
+        return Optional.of(m);
     }
 
     // --- the startup part --------------------------------------------------------------------------
@@ -170,6 +194,10 @@ public class Communion {
                             ctx.cancel();
                         }
                     });
+            // the player is in the world: tell them what plays alone here, if anything does
+            rgct.target("net.minecraft.client.multiplayer.ClientPacketListener")
+                    .method("handleLogin", "(Lnet/minecraft/network/protocol/game/ClientboundLoginPacket;)V")
+                    .atReturn(self -> Pew.tell());
         }
     }
 
@@ -392,7 +420,15 @@ public class Communion {
                 + "\n\nInstall MiracleLoader and these, then try again.";
     }
 
-    /** For a client whose bound mods meet a server that never offered communion. */
+    /** What a player who joined a server without communion is told, in chat. */
+    static String faithlessNote(Manifest client) {
+        List<String> alone = client.bound().stream().map(Manifest.Entry::id).filter(id -> !id.equals(MiracleToolChain.ID)).toList();
+        return "[Miracle] This server has no MiracleToolChain, so these mods play alone here: "
+                + String.join(", ", alone.isEmpty() ? List.of(MiracleToolChain.ID) : alone)
+                + ". What they add isn't in this world, and what they'd tell the server stays unsaid.";
+    }
+
+    /** For a client whose bound mods meet a server that never offered communion (faithless_servers = "leave"). */
     static String heathenRefusal(Manifest client) {
         return "This server doesn't offer communion (no MiracleToolChain there, or it's switched off),"
                 + " but these mods of yours need the same on both sides:\n  "
@@ -636,6 +672,10 @@ public class Communion {
             if (connection != null) {
                 OFFERED.add(connection);
             }
+            faithless = false;
+            Map<String, String> theirMods = new LinkedHashMap<>();
+            theirs.mods().forEach(e -> theirMods.put(e.id(), e.version()));
+            serverMods = Collections.unmodifiableMap(theirMods);
             Manifest ours = Manifest.ours();
             // Answer first, so the server can log why, even when we leave right after.
             ((net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl) self).send(Altar.toServer(ours));
@@ -649,21 +689,50 @@ public class Communion {
             return true;
         }
 
+        /** Connections already told they play alone (the hook runs twice: on netty's thread, then the game's). */
+        private static final Set<Object> TOLD = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+
+        /** As configuration finishes: was communion offered? If not, join anyway (or leave, if so set). */
         static boolean refuseUnoffered(Object self) {
             if (!enabled) {
+                faithless = false;
                 return false;
             }
             Connection connection = connection(self);
             if (connection == null || OFFERED.contains(connection)) {
                 return false;
             }
+            faithless = true;
+            serverMods = null;
             Manifest ours = Manifest.ours();
             if (ours.bound().isEmpty()) {
                 return false;
             }
-            Log.warn("Communion: the server never offered it, and these mods need it: " + ours.bound());
-            connection.disconnect(Component.literal(heathenRefusal(ours)));
-            return true;
+            if (leaveFaithless) {
+                Log.warn("Communion: the server never offered it, and these mods need it: " + ours.bound());
+                connection.disconnect(Component.literal(heathenRefusal(ours)));
+                return true;
+            }
+            if (TOLD.add(connection)) {
+                Log.info("Communion: the server never offered it (no MiracleToolChain there); joining anyway."
+                        + " On their own here: " + ours.bound());
+                NOTE = faithlessNote(ours);   // in chat once the player is in the world
+            }
+            return false;
+        }
+
+        private static volatile String NOTE;
+
+        /** Once the player is in the world: what they should know about this server, if anything. */
+        static void tell() {
+            String note = NOTE;
+            if (note != null && Ink.chat(Component.literal(note))) {
+                NOTE = null;
+            }
+        }
+
+        static boolean connected() {
+            return net.minecraft.client.Minecraft.getInstance().getConnection() != null;
         }
 
         private static Connection connection(Object listener) {

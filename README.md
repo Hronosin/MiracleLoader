@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.9.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.10.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -742,7 +742,15 @@ Communion refused. Your mods and the server's don't match:
 No miracle today.
 ```
 
-A vanilla client meeting a server with such mods gets the list of what to install; a modded client meeting a server that never heard of Miracle leaves on its own, saying which of its mods need the other side. Server-only mods (commands, omens, blessings) don't count: vanilla clients still join those servers. `Communion.bothSides()` and `eitherSide()` adjust it, and `Communion.modsOf(player)` tells the server what a player has.
+A vanilla client meeting a server with such mods gets the list of what to install. Server-only mods (commands, omens, blessings) don't count: vanilla clients still join those servers. `Communion.bothSides()` and `eitherSide()` adjust it, and `Communion.modsOf(player)` tells the server what a player has.
+
+**Vanilla servers** (since 1.10). A game with MiracleLoader joins servers that never heard of it: vanilla, Paper, 2b2t, Hypixel, whatever speaks its version. Mods of one side's business (keys, sounds, shaders, lights, the screen) just work there; mods that need the other side play alone, and the player is told which, once, in chat:
+
+```
+[Miracle] This server has no MiracleToolChain, so these mods play alone here: hallelujah. What they add isn't in this world, and what they'd tell the server stays unsaid.
+```
+
+Playing alone means: their blocks and items aren't in that world (and not in the creative tabs either, where taking one would get you kicked), and their Telepathy to the server isn't sent: nothing of ours goes up to a server without the library, so it sees a client like any other. The world itself is untouched, because the things mods create are numbered after the game's own. `Communion.serverMods()` tells a mod what the server has (empty there), so it can keep quiet or say something. `faithless_servers = "leave"` in `config/miracle-toolchain.toml` leaves such a server instead, with the list, as before 1.10. Whether a server allows a mod is the server's rules, not the loader's: read them before you bring one to a network that bans them.
 
 "The same version" is strict by default. When a new version still talks to older ones (same blocks and items, same messages), say so in `miracle.mod.toml`: `communes_since = "1.2.0"` lets 1.3.0 meet any 1.2.x on the other side, server or client (since 1.6). The newer side decides, because only it knows what changed.
 
@@ -966,6 +974,7 @@ After step 3 the loader writes down what every mod patches, one line per patch, 
 - [x] Event Horizon 0.8: Bedrock effects that follow an entity, and their events
 - [x] Event Horizon 0.9: billboards that aren't square, and facing modes along a direction
 - [x] 1.9 / Event Horizon 1.0: Event Horizon's API frozen; libraries in two channels, stable and experimental; Quasar (lights) in Event Horizon Experimental 1.1
+- [x] 1.10: modded clients on vanilla servers (2b2t, Hypixel, Paper): mods that need the server play alone there instead of the client leaving
 - [x] Windows: `build.cmd`, `miracle.cmd`, and one Java build for every OS; `miracle consecrate` installs into Prism anywhere
 - [x] MiracleToolChain specification ([docs/SPEC.md](docs/SPEC.md))
 

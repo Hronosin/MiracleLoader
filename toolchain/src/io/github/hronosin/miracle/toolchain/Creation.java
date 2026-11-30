@@ -582,6 +582,10 @@ public class Creation {
 
         /** Adds our items to a creative tab the game just filled. */
         static void fillTab(Object self) {
+            if (Communion.faithless) {
+                // a server without this library has none of our things: taking one would get the player kicked
+                return;
+            }
             CreativeModeTab tab = (CreativeModeTab) self;
             Identifier id = BuiltInRegistries.CREATIVE_MODE_TAB.getKey(tab);
             if (id == null) {

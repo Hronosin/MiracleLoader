@@ -132,7 +132,8 @@ public class Telepathy {
 
         /**
          * Client side: sends a scroll to the server, with this tick's batch. False if there's no
-         * server to send to (the title screen, or a dedicated server calling it).
+         * server to send to (the title screen, or a dedicated server calling it), or the server has
+         * no MiracleToolChain (vanilla, the big networks: nothing is sent there).
          */
         public boolean toServer(Scroll scroll) {
             return Wire.toServer(this, scroll);
@@ -271,6 +272,9 @@ public class Telepathy {
                 throw new IllegalArgumentException("A " + m.length + "-byte scroll on " + c
                         + " is too big for the way up (the server takes 32 KB per packet)");
             }
+            if (Communion.faithless) {
+                return false;   // a server without this library: it would only be noise there
+            }
             synchronized (UP) {
                 UP.messages.add(m);
                 UP.size += m.length;
@@ -300,7 +304,9 @@ public class Telepathy {
                     upConnection = connection;
                     UP.seq = 0; // a new connection counts from the start
                 }
-                if (connection == null) {
+                if (connection == null || Communion.faithless) {
+                    // nobody to send to, or a server without this library (vanilla, the big networks):
+                    // nothing of ours goes up there
                     UP.messages.clear();
                     UP.size = 0;
                     return;

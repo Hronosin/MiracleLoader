@@ -15,4 +15,14 @@ final class Ink {
     static void text(Object graphics, Font font, Component text, int x, int y) {
         ((GuiGraphicsExtractor) graphics).text(font, text, x, y, LABEL_COLOR, false);
     }
+
+    /** A line in this client's chat, from nobody: false when there's no player to show it to. */
+    static boolean chat(Component text) {
+        net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
+        if (player == null) {
+            return false;
+        }
+        player.sendSystemMessage(text);
+        return true;
+    }
 }

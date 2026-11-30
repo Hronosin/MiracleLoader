@@ -110,6 +110,9 @@ final class SelfTest {
                 && Communion.refusal(sins).contains("\n  Missing: hallelujah 0.3.0"));
         check("strangers get the list to install", Communion.strangerRefusal(server).contains("hallelujah 0.3.0")
                 && !Communion.strangerRefusal(server).contains("smite-only"));
+        String alone = Communion.faithlessNote(server);
+        check("on a server without communion, the player is told who plays alone",
+                alone.contains("play alone here: hallelujah, shared.") && !alone.contains("miracle-toolchain"));
         // communes_since: the newer side says which older versions it still plays with.
         Communion.Manifest ranged = manifest(7, 3, "miracle-toolchain 0.3.0 bound", "shared 2.0 bound since=1.5");
         check("a range survives the wire", Communion.Manifest.read(ranged.bytes()).equals(ranged));

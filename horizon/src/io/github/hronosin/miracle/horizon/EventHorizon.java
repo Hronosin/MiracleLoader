@@ -44,5 +44,8 @@ public final class EventHorizon implements MiracleMod {
         // In a class of its own: verifying handlers that take game types loads those types, and
         // this class is loaded (and verified) before transform(), when that's still too early.
         Ignition.wire();
+        // Its Telepathy (nebulae, lights, post effects from the server) copes with silence: a client
+        // with Event Horizon joins servers without it, vanilla included, and the other way round.
+        io.github.hronosin.miracle.toolchain.Communion.eitherSide();
     }
 }
