@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 1.12.0 |
+| Version | 1.13.0 |
 | Status | Draft. Describes the implementation at the commit it ships with; where they disagree, one of them has a bug. |
 | Covers | the `miracle` command line, `miracle-bake`, the `miracle-toolchain` library, and the parts of MiracleLoader they rely on |
 
@@ -601,7 +601,7 @@ mod miracle-toolchain 1.3.0
   ...
 ```
 
-- A line is `<class>#<method><descriptor> <where> [<effects>, priority n]`, effects as in the report (`observes`, `reads only`, `modifies return`, `sets args`, `cancels`, `cancels with a value`...); `<class> raw [whole class]` and `<class> rawBytes [whole class]` for raw patches; `<class> graft [<interface>: <n> field(s)]` for grafts (since 1.12.0); the same hook twice reads `x2`. On an obfuscated game, names come from the baked variants' `rgct-names.txt` where available. Lines are sorted, mods by id: the file diffs well in version control.
+- A line is `<class>#<method><descriptor> <where> [<effects>, priority n]`, effects as in the report (`observes`, `reads only`, `modifies return`, `sets args`, `cancels`, `cancels with a value`...); `<class> raw [whole class]` and `<class> rawBytes [whole class]` for raw patches; `<class> graft [<interface>: <n> field(s)]` for grafts (since 1.12.0); `<where>` is `@HEAD`, `@RETURN`, `intercept@HEAD`, `intercept@RETURN`, or (since 1.13.0, 8.14) `@CALL`, `@AFTER_CALL` or `intercept@CALL` followed by the call (`<owner>.<name><descriptor>`, binary names) and, for one call of several, ` #<n>`; the same hook twice reads `x2`. On an obfuscated game, names come from the baked variants' `rgct-names.txt` where available. Lines are sorted, mods by id: the file diffs well in version control.
 - Patches made through `onBehalfOf` (8.6) count for the dependent mod: a library's patches are listed under the mod that asked for them.
 - Each start compares. No lock yet: pin it. A lock pinned on another game (version or side): pin afresh, saying so. Same patches: say so; if only versions changed, rewrite quietly. Different patches: print, per mod, `<id> <old> -> <new>` (or `(new)`, `(gone)`, `(same version, different patches: a setting?)`) and the `+`/`-` lines.
 - `-Dmiracle.lock`: `update` (default) prints the difference and pins the new state; `strict` prints it and stops the game without touching the file (delete it, or start once with `update`, to accept); `off` does nothing. Another value stops the game.
@@ -680,6 +680,15 @@ A mod that names notable kinds gets one line: `Reach: <id> starts processes, use
 After the freeze, the loader works out which mods change how the game plays, not only how it looks, from `miracle.lock`'s lines (8.7): a mod is listed when one of its patches is on a class under `net.minecraft.world.` (the game's own rules, which a client also runs for its own player) and does more than observe or read (`[observes]` and `[reads only]` don't count; changing effects, effects unknown, redirects and whole-class patches do). The first-party libraries' own patches (`miracle-toolchain`, `event-horizon`) are machinery and don't count; what they patch on behalf of a mod is that mod's (8.6). `Mods.gameplay()` returns mod id to `Class#method` (simple class names, in order, without repeats). On a client with any, the log says `Gameplay: <mod> (<Class#method>, ...), ... change(s) how the game plays, not only how it looks. On a server without them, that's cheating in its eyes: anti-cheats may kick or ban, and many servers' rules forbid it.`
 
 It's a label read from the code, not a verdict: a mod that changes a rule only the server runs (spawning) is listed too, and one that hides what it does isn't. The library asks the player before Multiplayer (9.14).
+
+### 8.14 Hooks at a call (since 1.13.0)
+
+`MethodTarget.atCall(Call, Hook)`, `afterCall(Call, Hook)` and `interceptCall(Call, ContextHook)` hook the target method at each instruction that makes `call`; each has a form with an `int nth` after the call, for the `nth` such instruction only, counted from 0 in the order of the method's code. `call` is made by `Rgct.call`: a method reference of a shape `Redirect.Call0`..`Call9` (returns a value) or `Redirect.Do0`..`Do9` (returns nothing), or `(owner, name, descriptor)` strings, translated like a target's; it matches as a redirect's does (a call naming a subclass, subinterface or implementing class of the owner matches). A `new` is refused at registration (redirect it instead); `super(...)` and `this(...)` in a constructor never match. A `super` call (`Rgct.superCall`) does.
+
+- `atCall`: the hook runs right before the call, after its arguments are evaluated; `afterCall`: right after it returns (not when it throws). Both observe: `self` (null in a constructor and a static method).
+- `interceptCall`: as `interceptHead` (the same `HookContext`, priorities and merging between mods, 8.4's rules), run right before the call. Argument changes are stored into the method's parameters, so they count from there on, not for the call itself. Cancelling returns from the method at that point, with the value asked for if it returns one.
+- At one instruction, `atCall` hooks run first, then the merged intercept; `afterCall` hooks after the call. Mods' hooks run in load order.
+- A method that makes the call fewer than `nth + 1` times (or never) gets a warning at the freeze: `hooks <class>#<method> <where>, but that method never makes that call [that many times]`. The report lists `<where>  <- <mod>  [<effects>]` with `<where>` as in 8.7.
 
 ## 9. The library
 

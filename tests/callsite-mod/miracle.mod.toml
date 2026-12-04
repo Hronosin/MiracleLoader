@@ -1,0 +1,2 @@
+id = "callsite-mod"
+entrypoint = "test.callsite.CallSiteMod"

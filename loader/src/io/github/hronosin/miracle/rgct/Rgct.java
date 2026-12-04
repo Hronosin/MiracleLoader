@@ -93,14 +93,127 @@ public final class Rgct {
         return new Call(owner, name, descriptor, true);
     }
 
-    /** A call named by strings: see {@link #call} and {@link #superCall}. */
+    /**
+     * A call named by a method reference ({@code Rgct.call(Player::jumpFromGround)}), for the
+     * hooks that run at a call ({@link MethodTarget#atCall}, {@link MethodTarget#afterCall},
+     * {@link MethodTarget#interceptCall}). Like a redirect's, it loads nothing in
+     * {@code transform()}. An overloaded method needs its shape said:
+     * {@code Rgct.call((Redirect.Do2<PrintStream, String>) PrintStream::println)}, or name it by
+     * strings ({@link #call(String, String, String)}). A method reference, not a lambda:
+     * {@code p -> p.getName()} could be either shape here, and the compiler can't choose. Since 1.13.
+     */
+    public static <R> Call call(Redirect.Call0<R> call) {
+        return new Call(call);
+    }
+
+    public static <A, R> Call call(Redirect.Call1<A, R> call) {
+        return new Call(call);
+    }
+
+    public static <A, B, R> Call call(Redirect.Call2<A, B, R> call) {
+        return new Call(call);
+    }
+
+    public static <A, B, C, R> Call call(Redirect.Call3<A, B, C, R> call) {
+        return new Call(call);
+    }
+
+    public static <A, B, C, D, R> Call call(Redirect.Call4<A, B, C, D, R> call) {
+        return new Call(call);
+    }
+
+    public static <A, B, C, D, E, R> Call call(Redirect.Call5<A, B, C, D, E, R> call) {
+        return new Call(call);
+    }
+
+    public static <A, B, C, D, E, F, R> Call call(Redirect.Call6<A, B, C, D, E, F, R> call) {
+        return new Call(call);
+    }
+
+    public static <A, B, C, D, E, F, G, R> Call call(Redirect.Call7<A, B, C, D, E, F, G, R> call) {
+        return new Call(call);
+    }
+
+    public static <A, B, C, D, E, F, G, H, R> Call call(Redirect.Call8<A, B, C, D, E, F, G, H, R> call) {
+        return new Call(call);
+    }
+
+    public static <A, B, C, D, E, F, G, H, I, R> Call call(Redirect.Call9<A, B, C, D, E, F, G, H, I, R> call) {
+        return new Call(call);
+    }
+
+    @SuppressWarnings("overloads")   // a method reference picks one; see call(Redirect.Call1)
+    public static Call call(Redirect.Do0 call) {
+        return new Call(call);
+    }
+
+    @SuppressWarnings("overloads")   // a method reference picks one; see call(Redirect.Call1)
+    public static <A> Call call(Redirect.Do1<A> call) {
+        return new Call(call);
+    }
+
+    @SuppressWarnings("overloads")   // a method reference picks one; see call(Redirect.Call1)
+    public static <A, B> Call call(Redirect.Do2<A, B> call) {
+        return new Call(call);
+    }
+
+    @SuppressWarnings("overloads")   // a method reference picks one; see call(Redirect.Call1)
+    public static <A, B, C> Call call(Redirect.Do3<A, B, C> call) {
+        return new Call(call);
+    }
+
+    @SuppressWarnings("overloads")   // a method reference picks one; see call(Redirect.Call1)
+    public static <A, B, C, D> Call call(Redirect.Do4<A, B, C, D> call) {
+        return new Call(call);
+    }
+
+    @SuppressWarnings("overloads")   // a method reference picks one; see call(Redirect.Call1)
+    public static <A, B, C, D, E> Call call(Redirect.Do5<A, B, C, D, E> call) {
+        return new Call(call);
+    }
+
+    @SuppressWarnings("overloads")   // a method reference picks one; see call(Redirect.Call1)
+    public static <A, B, C, D, E, F> Call call(Redirect.Do6<A, B, C, D, E, F> call) {
+        return new Call(call);
+    }
+
+    @SuppressWarnings("overloads")   // a method reference picks one; see call(Redirect.Call1)
+    public static <A, B, C, D, E, F, G> Call call(Redirect.Do7<A, B, C, D, E, F, G> call) {
+        return new Call(call);
+    }
+
+    @SuppressWarnings("overloads")   // a method reference picks one; see call(Redirect.Call1)
+    public static <A, B, C, D, E, F, G, H> Call call(Redirect.Do8<A, B, C, D, E, F, G, H> call) {
+        return new Call(call);
+    }
+
+    @SuppressWarnings("overloads")   // a method reference picks one; see call(Redirect.Call1)
+    public static <A, B, C, D, E, F, G, H, I> Call call(Redirect.Do9<A, B, C, D, E, F, G, H, I> call) {
+        return new Call(call);
+    }
+
+    /** A call named by strings ({@link #call}, {@link #superCall}) or by a method reference ({@link #call(Redirect.Call1)}). */
     public static final class Call {
         final String owner;
         final String name;
         final String descriptor;
         final boolean isSuper;
+        /** The method reference it was named by, or null when named by strings. */
+        final Object shape;
+
+        private Call(Object shape) {
+            if (shape == null) {
+                throw new IllegalArgumentException("the call is null");
+            }
+            this.owner = null;
+            this.name = null;
+            this.descriptor = null;
+            this.isSuper = false;
+            this.shape = shape;
+        }
 
         private Call(String owner, String name, String descriptor, boolean isSuper) {
+            this.shape = null;
             if (owner == null || owner.isBlank() || name == null || name.isBlank()) {
                 throw new IllegalArgumentException("a call needs its class and its name");
             }
@@ -119,6 +232,9 @@ public final class Rgct {
 
         @Override
         public String toString() {
+            if (shape != null) {
+                return "call " + shape;
+            }
             return (isSuper ? "super call " : "call ") + owner + "." + name + descriptor;
         }
     }
@@ -467,6 +583,53 @@ public final class Rgct {
          */
         public MethodTarget interceptReturn(ContextHook hook) {
             registry.addHook(owner.className, modId, name, descriptor, TransformRegistry.Where.INTERCEPT_RETURN, hook, priority);
+            return this;
+        }
+
+        /**
+         * Runs the hook right before every {@code call} this method makes (since 1.13). Observes
+         * only. The call is named like {@link Rgct#call(Redirect.Call1)}: {@code Rgct.call(Foo::bar)},
+         * or by strings for one Java won't let a mod write. In a constructor, {@code self} is null.
+         *
+         * <pre>{@code
+         * .method("tick")
+         * .atCall(Rgct.call(Player::jumpFromGround), self -> ...)
+         * }</pre>
+         */
+        public MethodTarget atCall(Call call, Hook hook) {
+            return atCall(call, -1, hook);
+        }
+
+        /** {@link #atCall(Call, Hook)} at the {@code nth} such call only, counting from 0 in the method's order. */
+        public MethodTarget atCall(Call call, int nth, Hook hook) {
+            registry.addCallHook(owner.className, modId, name, descriptor, TransformRegistry.Where.CALL, call, nth, hook, 0);
+            return this;
+        }
+
+        /** Runs the hook right after every {@code call} this method makes, once it has returned (since 1.13). Observes only. */
+        public MethodTarget afterCall(Call call, Hook hook) {
+            return afterCall(call, -1, hook);
+        }
+
+        /** {@link #afterCall(Call, Hook)} at the {@code nth} such call only, counting from 0. */
+        public MethodTarget afterCall(Call call, int nth, Hook hook) {
+            registry.addCallHook(owner.className, modId, name, descriptor, TransformRegistry.Where.AFTER_CALL, call, nth, hook, 0);
+            return this;
+        }
+
+        /**
+         * {@link #interceptHead}, right before every {@code call} this method makes (since 1.13):
+         * the hook sees the method's arguments as they are by then, may ask to change them (from
+         * there on: the call's own arguments are already made), and may cancel the method there,
+         * with a value for a method that returns one. Merged with other mods' as at the head.
+         */
+        public MethodTarget interceptCall(Call call, ContextHook hook) {
+            return interceptCall(call, -1, hook);
+        }
+
+        /** {@link #interceptCall(Call, ContextHook)} at the {@code nth} such call only, counting from 0. */
+        public MethodTarget interceptCall(Call call, int nth, ContextHook hook) {
+            registry.addCallHook(owner.className, modId, name, descriptor, TransformRegistry.Where.INTERCEPT_CALL, call, nth, hook, priority);
             return this;
         }
 

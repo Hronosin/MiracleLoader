@@ -878,7 +878,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.12.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.13.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -908,6 +908,33 @@ expect graft-extends "a graft can't extend other interfaces (java.lang.Runnable)
 JAVA_OPTS="-Dgraft.bad=twice" run_with graft-twice "$T/graft-bad.jar"
 expect_code graft-twice 1
 expect graft-twice "mod 'graft-bad' grafts GraftBad.Fine onto net.minecraft.world.entity.Entity, and so does 'graft-bad': once is enough"
+
+# --- hooks at calls: before, after, the nth, intercepting --------------------------------------------
+run_with callsite "$T/callsite-mod.jar"
+expect_code callsite 0
+expect callsite "[callsite] between print and println, cancel=false"
+expect callsite " jumps"
+expect callsite "[FakeMinecraft] score=42"
+expect callsite "[callsite] before nobody's score, self=null"
+expect callsite "[FakeMinecraft] ticks=1"
+expect callsite "[callsite] damage is about to be told: 10.0 from zombie"
+expect callsite "[FakeMinecraft] BOOM"
+expect callsite "[callsite] after the BOOM"
+expect callsite "[callsite] title asks a Player for its name"
+expect callsite "[FakeMinecraft] title=vanilla/Steve"
+expect_not callsite "[callsite] never"
+expect callsite "hooks net.minecraft.client.main.Main#main @CALL net.minecraft.world.entity.player.Player.explode()V #5, but that method never makes that call that many times"
+expect callsite "@CALL net.minecraft.world.entity.player.Player.getScore()I #1 <- callsite-mod"
+expect callsite "intercept@CALL java.io.PrintStream.println(Ljava/lang/String;)V <- callsite-mod  [reads only]"
+# in the order the game makes the calls: the intercept between print and println, the hook before the second getScore only
+out="$(grep "between print and println\|\[FakeMinecraft\] score=42\|before nobody's score\|nobody score=0" <<< "$out" | tr '\n' '|')"
+expect callsite-order "[callsite] between print and println, cancel=false|[FakeMinecraft] score=42|[callsite] before nobody's score, self=null|[FakeMinecraft] nobody score=0|"
+
+JAVA_OPTS="-Dcallsite.cancel=true" run_with callsite-cancel "$T/callsite-mod.jar"
+expect_code callsite-cancel 0
+expect callsite-cancel "[callsite] between print and println, cancel=true"
+expect_not callsite-cancel " jumps"
+expect callsite-cancel "[FakeMinecraft] ticks=0"                        # cancelled before ticks++
 
 # --- channels: a library's stable and experimental versions --------------------------------------
 run_with chan-stable "$T/chan-user.jar" "$T/chan-lib.jar"

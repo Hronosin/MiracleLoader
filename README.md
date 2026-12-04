@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.12.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.13.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -362,6 +362,27 @@ rgct.target("net.minecraft.client.renderer.LevelRenderer")
 - **Safe in `transform()`**: naming `Player::getName` doesn't load `Player`. As a mod class loads, RGCT relinks its redirect lambdas so that they are written down by name and only looked up when the game first makes the call.
 - **One mod per call.** Effects merge; replacements can't. Two mods redirecting the same call in the same method stop the game with an error naming both. Redirecting different calls in the same method, or hooking a method whose calls are redirected, is fine.
 - A call the method never makes (a different game version, most likely) is warned about, like a missing method. Baking translates the names: a redirect of `Player::getName` becomes one of `o.a::c` on 1.21.11.
+
+### At a call: `atCall` / `afterCall` / `interceptCall`
+
+`atHead` and `atReturn` are the method's two ends. Often the moment that matters is in the middle: right before the game asks for the jump power, right after it sets the speed. Name the call, like a redirect's, and the hook runs there:
+
+```java
+rgct.target("net.minecraft.world.entity.LivingEntity")
+    .method("jumpFromGround", "()V")
+    .atCall(Rgct.call(LivingEntity::getJumpPower), self -> ...)            // before every such call
+    .afterCall(Rgct.call((Redirect.Do4<Entity, Double, Double, Double>) Entity::setDeltaMovement),
+               self -> ...)                                                // after it has returned
+    .interceptCall(Rgct.call(Entity::isSprinting), ctx -> {                // may cancel the method there
+        if (holdsFeather(ctx.self())) ctx.cancel();
+    });
+```
+
+- **The call is named as for `redirect`**, through `Rgct.call(...)`: a method reference (`Player::getName`), one with a cast to its shape when it's overloaded (`(Redirect.Do2<PrintStream, String>) PrintStream::println`), or strings with a descriptor for what Java won't let you write. Inherited calls match as for redirect. A `new` can't be hooked: redirect it. `Rgct.superCall` works too.
+- **Every such call, or one.** `atCall(call, 1, hook)` is the second such call only, counting from 0 in the method's order. A method that makes the call fewer times (another game version, most likely) is warned about, like a missing method.
+- **`atCall` and `afterCall` observe.** `interceptCall` is `interceptHead` in the middle: the hook sees the method's arguments as they are by then and may change them (from there on: the call's own are already made), and may cancel the method at that spot, with a value if it returns one. Several mods' intercepts at one call merge as at the head.
+- In a constructor `self` is null: the object isn't made until `super(...)` returns, and a hook may come before.
+- **In the report and `miracle.lock`** like any hook, with where: `@CALL net.minecraft.world.entity.player.Player.getScore()I #1 <- my-mod`.
 
 ### Grafts: `graft`
 
@@ -1015,6 +1036,7 @@ After step 3 the loader writes down what every mod patches, one line per patch, 
 - [x] 1.10: modded clients on vanilla servers (2b2t, Hypixel, Paper): mods that need the server play alone there instead of the client leaving
 - [x] 1.11: before Multiplayer, the player is asked when mods change how the game plays (jump higher, run faster): on servers without them, that's cheating to an anti-cheat
 - [x] 1.12: grafts: a mod's interface on a game class, its getters and setters as fields (the first step toward OPWGB: Fabric and Forge mods on MiracleLoader, through RGCT)
+- [x] 1.13: hooks at a call inside a method: before it, after it, or intercepting there, every time or the nth (the second step toward OPWGB)
 - [x] Windows: `build.cmd`, `miracle.cmd`, and one Java build for every OS; `miracle consecrate` installs into Prism anywhere
 - [x] MiracleToolChain specification ([docs/SPEC.md](docs/SPEC.md))
 

@@ -123,6 +123,9 @@ final class CallScan {
 
     /** The call {@code fn} names. Throws, with a message for the mod author, if it can't tell. */
     static Member call(Object fn) {
+        if (fn instanceof Rgct.Call c && c.shape != null) {
+            return call(c.shape);
+        }
         if (fn instanceof Rgct.Call c) {
             return new Member(c.isSuper ? Member.SUPER : Member.NAMED, c.owner.replace('.', '/'), c.name, c.descriptor);
         }

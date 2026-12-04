@@ -43,18 +43,38 @@ import java.util.TreeMap;
 public final class TransformRegistry {
 
     enum Where {
-        HEAD("@HEAD"), RETURN("@RETURN"), INTERCEPT_HEAD("intercept@HEAD"), INTERCEPT_RETURN("intercept@RETURN");
+        HEAD("@HEAD"), RETURN("@RETURN"), INTERCEPT_HEAD("intercept@HEAD"), INTERCEPT_RETURN("intercept@RETURN"),
+        CALL("@CALL"), AFTER_CALL("@AFTER_CALL"), INTERCEPT_CALL("intercept@CALL");
 
         final String label;
 
         Where(String label) {
             this.label = label;
         }
+
+        /** Looks only: no context, nothing to merge. */
+        boolean observes() {
+            return this == HEAD || this == RETURN || this == CALL || this == AFTER_CALL;
+        }
+
+        boolean atCall() {
+            return this == CALL || this == AFTER_CALL || this == INTERCEPT_CALL;
+        }
     }
 
     /** {@code effects} is null for observe hooks and for intercept hooks RGCT couldn't read. */
     record HookPatch(String modId, String method, String descriptor, Where where, int hookId,
-                     int priority, Set<EffectScan.Kind> effects) {
+                     int priority, Set<EffectScan.Kind> effects, CallScan.Member call, int nth) {
+        HookPatch(String modId, String method, String descriptor, Where where, int hookId,
+                  int priority, Set<EffectScan.Kind> effects) {
+            this(modId, method, descriptor, where, hookId, priority, effects, null, -1);
+        }
+
+        /** Where in the method: {@code @HEAD}, or {@code @CALL Foo.bar()V #1} for a hook at a call. */
+        String at() {
+            return call == null ? where.label : where.label + " " + call.label() + (nth >= 0 ? " #" + nth : "");
+        }
+
         boolean matches(MethodModel mm) {
             return mm.methodName().equalsString(method)
                     && (descriptor == null || mm.methodType().equalsString(descriptor));
@@ -209,6 +229,39 @@ public final class TransformRegistry {
         boolean intercept = where == Where.INTERCEPT_HEAD || where == Where.INTERCEPT_RETURN;
         Set<EffectScan.Kind> effects = intercept ? EffectScan.scan(hook) : null;
         patchesFor(className).hooks.add(new HookPatch(modId, method, descriptor, where, id, priority, effects));
+    }
+
+    synchronized void addCallHook(String className, String modId, String method, String descriptor,
+                                  Where where, Object call, int nth, Object hook, int priority) {
+        checkOpen();
+        if (hook == null || call == null) {
+            throw new IllegalArgumentException("a hook at a call needs both the call and the hook");
+        }
+        if (method == null || method.isBlank()) {
+            throw new IllegalArgumentException("method name is empty");
+        }
+        if (descriptor != null) {
+            MethodTypeDesc.ofDescriptor(descriptor);
+        }
+        if (nth < -1) {
+            throw new IllegalArgumentException("mod '" + modId + "', " + className + "#" + method + ": the nth call counts from 0");
+        }
+        CallScan.Member member;
+        try {
+            member = CallScan.call(call);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("mod '" + modId + "', hook at a call in " + className + "#" + method + ": "
+                    + e.getMessage().replace("the call to redirect", "the call"), e);
+        }
+        if (member.isNew()) {
+            throw new IllegalArgumentException("mod '" + modId + "', hook at a call in " + className + "#" + method + ": "
+                    + member.label() + " is a new, which hooks at a call don't take: redirect it (Foo::new) instead");
+        }
+        String at = className + "#" + method + (descriptor == null ? "" : descriptor) + " " + where.label + " " + member.label()
+                + (nth >= 0 ? " #" + nth : "");
+        int id = HookDispatch.register(modId, at, hook, priority);
+        Set<EffectScan.Kind> effects = where == Where.INTERCEPT_CALL ? EffectScan.scan(hook) : null;
+        patchesFor(className).hooks.add(new HookPatch(modId, method, descriptor, where, id, priority, effects, member, nth));
     }
 
     synchronized void addRedirect(String className, String modId, String method, String descriptor,
@@ -435,7 +488,7 @@ public final class TransformRegistry {
             for (HookPatch h : sorted) {
                 String nice = readable.get(e.getKey() + "#" + h.label());
                 String label = nice == null ? h.label() : h.label() + " (" + nice + ")";
-                lines.add(String.format("    %-28s %-17s <- %s%s", label, h.where().label, h.modId(), details(h)));
+                lines.add(String.format("    %-28s %-17s <- %s%s", label, h.at(), h.modId(), details(h)));
             }
             for (RedirectPatch r : e.getValue().redirects) {
                 String nice = readable.get(e.getKey() + "#" + r.label());
@@ -467,10 +520,10 @@ public final class TransformRegistry {
             for (HookPatch h : e.getValue().hooks) {
                 String nice = readable.get(e.getKey() + "#" + h.label());
                 String what = h.effects() == null
-                        ? (h.where() == Where.HEAD || h.where() == Where.RETURN ? "observes" : "effects unknown")
+                        ? (h.where().observes() ? "observes" : "effects unknown")
                         : h.effects().isEmpty() ? "reads only"
                         : h.effects().stream().map(k -> k.label).collect(java.util.stream.Collectors.joining(", "));
-                String line = cls + "#" + (nice != null ? nice : h.label()) + " " + h.where().label + " [" + what
+                String line = cls + "#" + (nice != null ? nice : h.label()) + " " + h.at() + " [" + what
                         + (h.priority() != 0 ? ", priority " + h.priority() : "") + "]";
                 counted.computeIfAbsent(h.modId(), k -> new TreeMap<>()).merge(line, 1, Integer::sum);
             }
@@ -501,7 +554,7 @@ public final class TransformRegistry {
     }
 
     private static String details(HookPatch h) {
-        if (h.where() == Where.HEAD || h.where() == Where.RETURN) {
+        if (h.where().observes()) {
             return "";
         }
         String what;
@@ -594,7 +647,9 @@ public final class TransformRegistry {
         Set<HookPatch> matched = Collections.newSetFromMap(new IdentityHashMap<>());
         Map<RedirectPatch, int[]> calls = new IdentityHashMap<>();
         redirects.forEach(r -> calls.put(r, new int[] {-1}));
-        ClassTransform transform = hookTransform(className, patches.hooks, redirects, matched, calls,
+        Map<HookPatch, int[]> callHits = new IdentityHashMap<>();
+        patches.hooks.stream().filter(h -> h.call() != null).forEach(h -> callHits.put(h, new int[1]));
+        ClassTransform transform = hookTransform(className, patches.hooks, redirects, matched, calls, callHits,
                 new Supers(resolverLoader));
         if (!patches.grafts.isEmpty()) {
             transform = transform.andThen(Graft.apply(className, patches.grafts));
@@ -649,6 +704,10 @@ public final class TransformRegistry {
             if (!matched.contains(h)) {
                 Log.warn("RGCT: mod '" + h.modId() + "' targets " + className + "#" + h.label()
                         + ", but no such method with a body exists. Wrong game version?");
+            } else if (h.call() != null && callHits.get(h)[0] == 0) {
+                Log.warn("RGCT: mod '" + h.modId() + "' hooks " + className + "#" + h.label() + " " + h.at()
+                        + ", but that method never makes that call" + (h.nth() > 0 ? " that many times" : "")
+                        + ". Wrong game version?");
             }
         }
         return out;
@@ -697,8 +756,13 @@ public final class TransformRegistry {
         return out;
     }
 
+    /** The hooks at one call (with one nth) in one method: observers before and after, and an intercept site. */
+    record AtCall(CallScan.Member call, int nth, List<HookPatch> patches, int[] before, int[] after, int site) {
+    }
+
     private static ClassTransform hookTransform(String className, List<HookPatch> hooks, List<RedirectPatch> redirects,
-                                                Set<HookPatch> matched, Map<RedirectPatch, int[]> calls, Supers supers) {
+                                                Set<HookPatch> matched, Map<RedirectPatch, int[]> calls,
+                                                Map<HookPatch, int[]> callHits, Supers supers) {
         if (hooks.isEmpty() && redirects.isEmpty()) {
             return ClassTransform.ACCEPT_ALL;
         }
@@ -729,10 +793,11 @@ public final class TransformRegistry {
                     MethodShape shape = MethodShape.of(className, mm);
                     int headSite = site(shape, interceptHead, true);
                     int returnSite = site(shape, found.getOrDefault(Where.INTERCEPT_RETURN, List.of()), false);
+                    List<AtCall> atCalls = atCalls(shape, found);
 
                     Injector injector = new Injector(shape,
                             ids(found.get(Where.HEAD)), ids(found.get(Where.RETURN)), headSite, returnSite, here, calls,
-                            NewPlan.of(className, mm, here), supers);
+                            NewPlan.of(className, mm, here), supers, atCalls, callHits);
                     if (injector.isEmpty()) {
                         clb.with(cle);
                     } else {
@@ -743,6 +808,25 @@ public final class TransformRegistry {
             }
             clb.with(cle);
         };
+    }
+
+    /** This method's hooks at calls, grouped by call and nth; intercepts at one call share a site, as at the head. */
+    private static List<AtCall> atCalls(MethodShape shape, Map<Where, List<HookPatch>> found) {
+        Map<String, List<HookPatch>> groups = new LinkedHashMap<>();
+        for (Where w : List.of(Where.CALL, Where.AFTER_CALL, Where.INTERCEPT_CALL)) {
+            for (HookPatch h : found.getOrDefault(w, List.of())) {
+                groups.computeIfAbsent(h.call().kind() + " " + h.call().label() + " #" + h.nth(), k -> new ArrayList<>()).add(h);
+            }
+        }
+        List<AtCall> out = new ArrayList<>();
+        for (List<HookPatch> g : groups.values()) {
+            List<HookPatch> intercepts = g.stream().filter(h -> h.where() == Where.INTERCEPT_CALL).toList();
+            out.add(new AtCall(g.get(0).call(), g.get(0).nth(), g,
+                    ids(g.stream().filter(h -> h.where() == Where.CALL).toList()),
+                    ids(g.stream().filter(h -> h.where() == Where.AFTER_CALL).toList()),
+                    site(shape, intercepts, true)));
+        }
+        return out;
     }
 
     private static int site(MethodShape shape, List<HookPatch> hooks, boolean head) {
@@ -858,13 +942,20 @@ public final class TransformRegistry {
         private final Map<RedirectPatch, int[]> calls;
         private final NewPlan news;
         private final Supers supers;
+        private final List<AtCall> atCalls;
+        private final Map<HookPatch, int[]> callHits;
+        private final Map<AtCall, int[]> seen = new IdentityHashMap<>();   // how many of its call so far, in this method
         private int returnTemp = -1;
         private int at = -1;                    // which element of the original code is being looked at
 
         Injector(MethodShape shape, int[] headIds, int[] returnIds, int headSite, int returnSite,
-                 List<RedirectPatch> redirects, Map<RedirectPatch, int[]> calls, NewPlan news, Supers supers) {
+                 List<RedirectPatch> redirects, Map<RedirectPatch, int[]> calls, NewPlan news, Supers supers,
+                 List<AtCall> atCalls, Map<HookPatch, int[]> callHits) {
             this.news = news;
             this.supers = supers;
+            this.atCalls = atCalls;
+            this.callHits = callHits;
+            atCalls.forEach(a -> seen.put(a, new int[1]));
             this.shape = shape;
             this.headIds = headIds;
             this.returnIds = returnIds;
@@ -875,7 +966,8 @@ public final class TransformRegistry {
         }
 
         boolean isEmpty() {
-            return headIds.length == 0 && returnIds.length == 0 && headSite < 0 && returnSite < 0 && redirects.isEmpty();
+            return headIds.length == 0 && returnIds.length == 0 && headSite < 0 && returnSite < 0 && redirects.isEmpty()
+                    && atCalls.isEmpty();
         }
 
         private boolean selfAvailableAtHead() {
@@ -906,15 +998,30 @@ public final class TransformRegistry {
                     return;
                 }
             }
-            if (e instanceof InvokeInstruction ii && !redirects.isEmpty()) {
+            if (e instanceof InvokeInstruction ii && (!redirects.isEmpty() || !atCalls.isEmpty())) {
+                List<AtCall> here = callsHere(ii);
+                for (AtCall a : here) {
+                    before(b, a);
+                }
+                boolean replaced = false;
                 for (RedirectPatch r : redirects) {
                     if (!r.call().isNew() && r.call().matches(ii, r.macro() != null ? null : supers)) {
                         calls.get(r)[0]++;
                         // The arguments (and receiver) are already on the stack, exactly as the call wanted them.
                         b.invokedynamic(DynamicCallSiteDesc.of(BOOTSTRAP, "redirect", r.siteType(ii), r.id()));
-                        return;
+                        replaced = true;
+                        break;
                     }
                 }
+                if (!replaced) {
+                    b.with(e);
+                }
+                for (AtCall a : here) {
+                    for (int id : a.after()) {
+                        emitFire(b, id, selfAvailableAtHead());
+                    }
+                }
+                return;
             }
             if (e instanceof ReturnInstruction) {
                 if (returnSite >= 0) {
@@ -925,6 +1032,37 @@ public final class TransformRegistry {
                 }
             }
             b.with(e);
+        }
+
+        /** The hooks at calls that this call is for (counting it), in registration order. */
+        private List<AtCall> callsHere(InvokeInstruction ii) {
+            if (atCalls.isEmpty() || ii.name().equalsString("<init>")) {
+                return List.of();
+            }
+            List<AtCall> out = new ArrayList<>();
+            for (AtCall a : atCalls) {
+                if (!a.call().matches(ii, supers)) {
+                    continue;
+                }
+                // each group counts its call's sites in the method's order: k is this one's
+                int k = seen.get(a)[0];
+                seen.get(a)[0]++;
+                if (a.nth() < 0 || a.nth() == k) {
+                    out.add(a);
+                    a.patches().forEach(h -> callHits.get(h)[0]++);
+                }
+            }
+            return out;
+        }
+
+        /** Observers, then the intercept site, right before the call: its arguments stay on the stack, untouched. */
+        private void before(CodeBuilder b, AtCall a) {
+            for (int id : a.before()) {
+                emitFire(b, id, selfAvailableAtHead());
+            }
+            if (a.site() >= 0) {
+                emitIntercept(b, a.site(), selfAvailableAtHead());
+            }
         }
 
         private void emitFire(CodeBuilder b, int id, boolean passSelf) {
@@ -983,15 +1121,24 @@ public final class TransformRegistry {
         }
 
         private void emitInterceptHead(CodeBuilder b) {
+            emitIntercept(b, headSite, selfAvailableAtHead());
+        }
+
+        /**
+         * An intercept site with head rules (arguments, cancel): at the head, or right before a
+         * call. A cancel returns from there; whatever is on the stack then stays behind, which the
+         * JVM allows.
+         */
+        private void emitIntercept(CodeBuilder b, int site, boolean passSelf) {
             List<ClassDesc> params = shape.params();
             int argsSlot = b.allocateLocal(TypeKind.REFERENCE);
             packArgs(b);
             b.astore(argsSlot);
 
-            siteId(b, headSite);
-            loadSelf(b, selfAvailableAtHead());
+            siteId(b, site);
+            loadSelf(b, passSelf);
             b.aload(argsSlot);
-            callSite(b, "interceptHead", headSite);
+            callSite(b, "interceptHead", site);
             // stack: result (PROCEED, or the value to return because the method was cancelled)
             if (shape.isCtor()) {
                 b.pop();                        // a constructor can't be cancelled: cancel() threw already
