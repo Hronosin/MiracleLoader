@@ -878,7 +878,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.15.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.16.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -993,6 +993,20 @@ expect limb-twice "a limb reaches for a field or a method: say which, once"
 JAVA_OPTS="-Dlimb.bad=format" run_with limb-format "$T/limb-mod.jar"
 expect_code limb-format 1
 expect limb-format "a limb is \"<class>#<member>\", like \"net.minecraft.world.entity.LivingEntity#noJumpDelay\", not \"ticks\""
+
+# --- locals: read by name or by type and number, in scope at a call or a return -------------------------
+run_with locals "$T/locals-mod.jar"
+expect_code locals 0
+expect locals "[locals] in scope: [amount: int, before: int, after: int, note: String]"
+expect locals "[locals] amount=5 before=15 after=20 note=Steve heals 5"
+expect locals "has 2 local(s) of type int here: say which with local(type, n), n counted from 0 in the order they're declared"
+expect locals "has no local 'ratio' here. In scope: amount: int, before: int, after: int, note: String"
+expect locals "[locals] ratio=1.0"                                     # only inside its block
+expect locals "[locals] at return: [amount: int, before: int, after: int, note: String], returns 20"
+expect locals "Player#move(JDZC)D: no locals here (asked for result). Either the method has no local variable table, or RGCT didn't see this hook read locals"
+expect locals "[FakeMinecraft] healed=20"
+out="$(grep "\[locals\] amount=\|Steve heals 5:\|\[locals\] ratio\|full, ratio" <<< "$out" | tr '\n' '|')"
+expect locals-order "[locals] amount=5 before=15 after=20 note=Steve heals 5|[FakeMinecraft] Steve heals 5: 15 -> 20|[locals] ratio=1.0|[FakeMinecraft] full, ratio 1.0|"
 
 # --- channels: a library's stable and experimental versions --------------------------------------
 run_with chan-stable "$T/chan-user.jar" "$T/chan-lib.jar"

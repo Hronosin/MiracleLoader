@@ -27,7 +27,9 @@ final class EffectScan {
         SETS_ARGS("sets args"),
         MODIFIES_ARGS("modifies args"),
         CANCELS("cancels"),
-        CANCELS_WITH_VALUE("cancels with a value");
+        CANCELS_WITH_VALUE("cancels with a value"),
+        /** Not an effect: the hook reads the method's locals, so its sites capture them. Never in {@link #scan}'s result. */
+        READS_LOCALS("reads locals");
 
         final String label;
 
@@ -54,9 +56,30 @@ final class EffectScan {
             ClassLoader loader = hook.getClass().getClassLoader();
             boolean ok = walk(loader, lambda.getImplClass(), lambda.getImplMethodName(),
                     lambda.getImplMethodSignature(), found, new HashSet<>(), 0);
+            found.remove(Kind.READS_LOCALS);
             return ok ? found : null;
         } catch (ReflectiveOperationException | RuntimeException | IOException e) {
             return null;
+        }
+    }
+
+    /**
+     * Whether the hook reads the method's locals ({@code ctx.local(...)}), so its sites capture them.
+     * True when it can't tell: capturing costs a little; not capturing would break the hook.
+     */
+    static boolean readsLocals(Object hook) {
+        try {
+            Method writeReplace = hook.getClass().getDeclaredMethod("writeReplace");
+            writeReplace.setAccessible(true);
+            if (!(writeReplace.invoke(hook) instanceof SerializedLambda lambda)) {
+                return true;
+            }
+            Set<Kind> found = EnumSet.noneOf(Kind.class);
+            boolean ok = walk(hook.getClass().getClassLoader(), lambda.getImplClass(), lambda.getImplMethodName(),
+                    lambda.getImplMethodSignature(), found, new HashSet<>(), 0);
+            return !ok || found.contains(Kind.READS_LOCALS);
+        } catch (ReflectiveOperationException | RuntimeException | IOException e) {
+            return true;
         }
     }
 
@@ -104,6 +127,7 @@ final class EffectScan {
             case "setArg" -> found.add(Kind.SETS_ARGS);
             case "addToArg", "multiplyArg", "clampArg" -> found.add(Kind.MODIFIES_ARGS);
             case "cancel" -> found.add(desc.equals("()V") ? Kind.CANCELS : Kind.CANCELS_WITH_VALUE);
+            case "local", "localNames" -> found.add(Kind.READS_LOCALS);
             default -> {
             }
         }

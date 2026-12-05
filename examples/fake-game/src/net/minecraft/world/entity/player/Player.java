@@ -51,6 +51,19 @@ public class Player extends net.minecraft.world.entity.Entity {
         return result;
     }
 
+    /** Locals of one type and of another, in two scopes: something for RGCT's locals to read. */
+    public int heal(int amount) {
+        int before = 20 - amount;
+        int after = Math.min(20, before + amount * 2);
+        String note = name + " heals " + amount;
+        System.out.println("[FakeMinecraft] " + note + ": " + before + " -> " + after);
+        if (after == 20) {
+            double ratio = after / 20.0;
+            System.out.println("[FakeMinecraft] full, ratio " + ratio);
+        }
+        return after;
+    }
+
     public static String motd() {
         return "vanilla";
     }

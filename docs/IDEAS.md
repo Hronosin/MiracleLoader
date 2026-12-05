@@ -14,10 +14,11 @@ Scouting covered the 30 most popular Fabric mods for 26.3 and both builds of Cre
 - [x] 1.13: hooks at a call (`@Inject(at = @At("INVOKE"))`)
 - [x] 1.14: `wrap`, `modifyArg`, `modifyResult` (`@WrapOperation`, `@ModifyArg`, `@ModifyExpressionValue`, `@WrapWithCondition`: about 500 uses)
 - [x] 1.15: limbs, `@Limb` (`@Shadow`, `@Accessor`, `@Invoker`: about 1,300 uses). Hronosin's name: a limb stretched into private fields, and no limbo, unlike Shadow's Russian roulette
+- [x] 1.16: locals, `ctx.local(...)` (`@Local`, read only: about 490 uses)
 
 Next, by priority:
 
-1. Reading a method's locals in a hook, read only (`@Local`: about 490 uses, mostly alongside other injections).
+1. Locals in wraps and `modifyArg` (`@WrapOperation`/`@ModifyArg` + `@Local`: about 110 uses), and writing them (`LocalRef`).
 2. Hooks on field reads and writes (`@Redirect`/`@WrapOperation`/`@ModifyExpressionValue` at `FIELD`, `@Inject` at `FIELD`: about 70 uses).
 3. An nth for `redirect` and `wrap` (Mixin's `ordinal`).
 4. Starting values for graft fields.

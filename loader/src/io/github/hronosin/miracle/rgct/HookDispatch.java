@@ -36,7 +36,15 @@ public final class HookDispatch {
     }
 
     /** One intercepted method position: every context hook that runs there. */
-    record Site(int[] hookIds, String argKinds, char returnKind, boolean head, String methodLabel) {
+    record Site(int[] hookIds, String argKinds, char returnKind, boolean head, String methodLabel,
+                boolean wantsLocals, HookContext.Locals locals) {
+        Site(int[] hookIds, String argKinds, char returnKind, boolean head, String methodLabel, boolean wantsLocals) {
+            this(hookIds, argKinds, returnKind, head, methodLabel, wantsLocals, null);
+        }
+    }
+
+    static Site site(int id) {
+        return sites[id];
     }
 
     /** A redirected call: what replaces it, and whose. */
@@ -207,7 +215,7 @@ public final class HookDispatch {
     }
 
     private static HookContext headContext(Site site, Object self, Object[] args) {
-        return new HookContext(self, args, site.argKinds(), site.returnKind(), true, null, site.methodLabel());
+        return new HookContext(self, args, site.argKinds(), site.returnKind(), true, null, site.methodLabel(), site.locals());
     }
 
     private static Object headMerge(HookContext ctx, Object self, Object[] args) {
@@ -215,7 +223,7 @@ public final class HookDispatch {
     }
 
     private static HookContext returnContext(Site site, Object self, Object[] args, Object returnValue) {
-        return new HookContext(self, args, site.argKinds(), site.returnKind(), false, returnValue, site.methodLabel());
+        return new HookContext(self, args, site.argKinds(), site.returnKind(), false, returnValue, site.methodLabel(), site.locals());
     }
 
     private static Object returnMerge(HookContext ctx, Object self, Object[] args, Object returnValue) {
@@ -281,7 +289,7 @@ public final class HookDispatch {
     }
 
     private static Object headOne(ContextHook hook, Entry e, int id, Site site, Object self, Object[] args) {
-        HookContext ctx = new HookContext(self, args, site.argKinds(), site.returnKind(), true, null, site.methodLabel());
+        HookContext ctx = new HookContext(self, args, site.argKinds(), site.returnKind(), true, null, site.methodLabel(), site.locals());
         ctx.enter(id, e.modId(), e.priority());
         try {
             hook.run(ctx);
@@ -292,7 +300,7 @@ public final class HookDispatch {
     }
 
     private static Object headMany(Site site, Object self, Object[] args) {
-        HookContext ctx = new HookContext(self, args, site.argKinds(), site.returnKind(), true, null, site.methodLabel());
+        HookContext ctx = new HookContext(self, args, site.argKinds(), site.returnKind(), true, null, site.methodLabel(), site.locals());
         for (int id : site.hookIds()) {
             run(id, ctx);
         }
@@ -302,7 +310,7 @@ public final class HookDispatch {
     private static Object returnOne(ContextHook hook, Entry e, int id, Site site, Object self, Object[] args,
                                     Object returnValue) {
         HookContext ctx = new HookContext(self, args, site.argKinds(), site.returnKind(), false, returnValue,
-                site.methodLabel());
+                site.methodLabel(), site.locals());
         ctx.enter(id, e.modId(), e.priority());
         try {
             hook.run(ctx);
@@ -314,7 +322,7 @@ public final class HookDispatch {
 
     private static Object returnMany(Site site, Object self, Object[] args, Object returnValue) {
         HookContext ctx = new HookContext(self, args, site.argKinds(), site.returnKind(), false, returnValue,
-                site.methodLabel());
+                site.methodLabel(), site.locals());
         for (int id : site.hookIds()) {
             run(id, ctx);
         }

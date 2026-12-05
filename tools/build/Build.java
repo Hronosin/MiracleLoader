@@ -179,7 +179,9 @@ public final class Build {
 
         say("==> fake game");
         Path fakeGame = OUT.resolve("fake-minecraft.jar");
+        debugInfo = true;       // local variable tables, as the real game has them: RGCT's locals read them
         buildJar(Paths.get("examples/fake-game"), fakeGame, null, null);
+        debugInfo = false;
 
         say("==> fake obfuscated game (for OSHI tests)");
         Path fakeObf = OUT.resolve("fake-minecraft-obf.jar");
@@ -438,12 +440,18 @@ public final class Build {
         return null;
     }
 
+    /** {@code -g} for the next javac: names of locals and all. */
+    static boolean debugInfo;
+
     static void javac(String cp, Path out, List<String> files) {
         List<String> args = new ArrayList<>(List.of("--release", String.valueOf(NEEDED), "-encoding", "UTF-8",
                 // Lint our code, not the environment's quirks: -path is a stale jar manifest
                 // somewhere on the class path, -classfile annotations inside Minecraft's jar whose
                 // classes aren't shipped (JetBrains @Contract).
                 "-Xlint:all,-serial,-path,-classfile", "-Werror"));
+        if (debugInfo) {
+            args.add("-g");
+        }
         if (cp != null && !cp.isEmpty()) {
             args.add("-cp");
             args.add(cp);

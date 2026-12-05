@@ -1,0 +1,2 @@
+id = "locals-mod"
+entrypoint = "test.locals.LocalsMod"

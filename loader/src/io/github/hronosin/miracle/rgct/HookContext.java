@@ -39,6 +39,14 @@ public final class HookContext {
 
     static final int RETURN = -1;
 
+    /**
+     * The method's local variables at one spot (since 1.16), from its local variable table: names,
+     * descriptors, and how many of them come first as the method's parameters. Their values ride
+     * in the arguments array, after the arguments.
+     */
+    record Locals(String[] names, String[] descriptors, int params) {
+    }
+
     private final Object self;
     private final Object[] args;
     private final String argKinds;
@@ -46,6 +54,7 @@ public final class HookContext {
     private final boolean atHead;
     private final Object returnValue;
     private final String methodLabel;
+    private final Locals locals;
 
     /** Null until a hook asks for something the lane below can't hold: most hooks only look. */
     private List<Effect> effects;
@@ -81,6 +90,12 @@ public final class HookContext {
 
     HookContext(Object self, Object[] args, String argKinds, char returnKind, boolean atHead,
                 Object returnValue, String methodLabel) {
+        this(self, args, argKinds, returnKind, atHead, returnValue, methodLabel, null);
+    }
+
+    HookContext(Object self, Object[] args, String argKinds, char returnKind, boolean atHead,
+                Object returnValue, String methodLabel, Locals locals) {
+        this.locals = locals;
         this.self = self;
         this.args = args;
         this.argKinds = argKinds;
@@ -147,13 +162,101 @@ public final class HookContext {
     }
 
     public int argCount() {
-        return args.length;
+        return argKinds.length();
     }
 
     /** Argument {@code i} (0-based, {@code this} not counted), as the method received it. */
     public Object arg(int i) {
         checkIndex(i);
         return args[i];
+    }
+
+    // --- locals (since 1.16) -----------------------------------------------------------------------
+
+    /**
+     * The local variable {@code name} (a parameter's name works too) as it is at this spot, boxed
+     * like an argument. Names come from the method's local variable table: real ones on 26.x,
+     * {@code $$0}, {@code $$1}... on obfuscated versions, where {@link #local(Class, int)} is the way.
+     * Read only: a hook can't change a local.
+     *
+     * <pre>{@code
+     * .interceptCall(Rgct.call(...), ctx -> log((float) ctx.local("absorbedDamage")))
+     * }</pre>
+     */
+    public Object local(String name) {
+        Locals l = requireLocals(name);
+        for (int i = l.names().length - 1; i >= 0; i--) {     // the innermost first, should a name repeat
+            if (l.names()[i].equals(name)) {
+                return args[argKinds.length() + i];
+            }
+        }
+        throw new IllegalArgumentException(methodLabel + " has no local '" + name + "' here. In scope: "
+                + String.join(", ", localNames()));
+    }
+
+    /**
+     * The only local variable of {@code type} declared in the method body (parameters aside) that is
+     * in scope here; {@code type} matches exactly, {@code float.class} for a {@code float}. More
+     * than one: say which with {@link #local(Class, int)}.
+     */
+    public <T> T local(Class<T> type) {
+        Locals l = requireLocals(type.getName());
+        int count = count(l, type);
+        if (count != 1) {
+            throw new IllegalArgumentException(methodLabel + " has " + count + " local(s) of type " + type.getName()
+                    + " here" + (count > 1 ? ": say which with local(type, n), n counted from 0 in the order they're declared" : "")
+                    + ". In scope: " + String.join(", ", localNames()));
+        }
+        return local(type, 0);
+    }
+
+    /**
+     * Local variable {@code n} (from 0, in the order the method declares them) of exactly
+     * {@code type}, among those declared in the method body and in scope here. Works with
+     * obfuscated names, since types are translated when the mod is baked. Mixin's
+     * {@code @Local(ordinal = n)}.
+     */
+    @SuppressWarnings("unchecked")
+    public <T> T local(Class<T> type, int n) {
+        Locals l = requireLocals(type.getName());
+        String desc = type.descriptorString();
+        int seen = 0;
+        for (int i = l.params(); i < l.names().length; i++) {
+            if (l.descriptors()[i].equals(desc) && seen++ == n) {
+                return (T) args[argKinds.length() + i];
+            }
+        }
+        throw new IllegalArgumentException(methodLabel + " has " + count(l, type) + " local(s) of type " + type.getName()
+                + " here, asked for number " + n + ". In scope: " + String.join(", ", localNames()));
+    }
+
+    /** The local variables in scope here, {@code name: type}, parameters first: for finding the one you want. */
+    public List<String> localNames() {
+        Locals l = requireLocals(null);
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < l.names().length; i++) {
+            out.add(l.names()[i] + ": " + java.lang.constant.ClassDesc.ofDescriptor(l.descriptors()[i]).displayName());
+        }
+        return out;
+    }
+
+    private static int count(Locals l, Class<?> type) {
+        int c = 0;
+        for (int i = l.params(); i < l.names().length; i++) {
+            if (l.descriptors()[i].equals(type.descriptorString())) {
+                c++;
+            }
+        }
+        return c;
+    }
+
+    private Locals requireLocals(String what) {
+        if (locals == null) {
+            throw new IllegalStateException(methodLabel + ": no locals here" + (what == null ? "" : " (asked for " + what + ")")
+                    + ". Either the method has no local variable table, or RGCT didn't see this hook read locals: call"
+                    + " ctx.local(...) in the hook itself, or in a method of its own class.");
+        }
+        return locals;
     }
 
     /** True at the method head, false at a return. */
@@ -342,8 +445,8 @@ public final class HookContext {
     }
 
     private void checkIndex(int i) {
-        if (i < 0 || i >= args.length) {
-            throw new IndexOutOfBoundsException(methodLabel + " has " + args.length + " argument(s), asked for " + i);
+        if (i < 0 || i >= argKinds.length()) {
+            throw new IndexOutOfBoundsException(methodLabel + " has " + argKinds.length() + " argument(s), asked for " + i);
         }
     }
 

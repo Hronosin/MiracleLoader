@@ -1,0 +1,51 @@
+package test.locals;
+
+import io.github.hronosin.miracle.api.MiracleMod;
+import io.github.hronosin.miracle.rgct.HookContext;
+import io.github.hronosin.miracle.rgct.Redirect;
+import io.github.hronosin.miracle.rgct.Rgct;
+
+import java.io.PrintStream;
+
+/** Locals: by name, by type and number, in scope or not, at calls and returns; and a hook RGCT can't see read them. */
+public final class LocalsMod implements MiracleMod {
+
+    @Override
+    public void transform(Rgct rgct) {
+        Rgct.Call println = Rgct.call((Redirect.Do2<PrintStream, String>) PrintStream::println);
+        rgct.target("net.minecraft.world.entity.player.Player")
+                .method("heal")
+                .interceptCall(println, 0, ctx -> {
+                    System.out.println("[locals] in scope: " + ctx.localNames());
+                    System.out.println("[locals] amount=" + ctx.local("amount") + " before=" + ctx.local("before")
+                            + " after=" + ctx.local(int.class, 1) + " note=" + ctx.local(String.class));
+                    try {
+                        ctx.local(int.class);
+                    } catch (IllegalArgumentException e) {
+                        System.out.println("[locals] " + e.getMessage());
+                    }
+                    try {
+                        ctx.local("ratio");
+                    } catch (IllegalArgumentException e) {
+                        System.out.println("[locals] " + e.getMessage());
+                    }
+                })
+                .interceptCall(println, 1, ctx -> System.out.println("[locals] ratio=" + ctx.local(double.class)))
+                .interceptReturn(ctx -> System.out.println("[locals] at return: " + ctx.localNames()
+                        + ", returns " + ctx.returnValue()))
+                .and()
+                .method("move")
+                .interceptReturn(ctx -> Elsewhere.read(ctx));       // a lambda calling into another class: not followed
+    }
+
+    /** Reads locals from a class of its own: RGCT can't follow it there. */
+    static final class Elsewhere {
+        static void read(HookContext ctx) {
+            try {
+                ctx.local("result");
+            } catch (IllegalStateException e) {
+                System.out.println("[locals] " + e.getMessage());
+            }
+        }
+    }
+}

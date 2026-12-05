@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.15.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.16.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -261,6 +261,25 @@ The hook gets a `HookContext`. It can read the call, and ask for **effects**:
 .method("explode").interceptHead(ctx -> ctx.cancel())                           // no explosions
 .method("getMaxHealth").interceptReturn(ctx -> ctx.addToReturnValue(20))        // +10 hearts
 ```
+
+### Locals: `ctx.local(...)`
+
+An intercept hook (`interceptHead`, `interceptReturn`, `interceptCall`) can read the method's local variables as they are at its spot, read only:
+
+```java
+rgct.target("net.minecraft.world.entity.player.Player")
+    .method("actuallyHurt", "(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/damagesource/DamageSource;F)V")
+    .interceptReturn(ctx -> {
+        float original = (float) ctx.local("originalDamage");   // by name: 26.x keeps them
+        float absorbed = ctx.local(float.class, 1);             // by type and number: everywhere
+        log(ctx.localNames());   // [level: ServerLevel, source: DamageSource, dmg: float, originalDamage: float, absorbedDamage: float]
+    });
+```
+
+- **By name** (`local("originalDamage")`, a parameter's name too): from the method's local variable table, which 26.x ships with real names. Obfuscated versions name them `$$0`, `$$1`...
+- **By type and number** (`local(float.class, 1)`, Mixin's `@Local(ordinal = 1)`): among the locals the method body declares (parameters aside) that are in scope, in the order it declares them, of exactly that type. `local(type)` when there's one. Types are translated when the mod is baked, so this works on 1.21.11 too.
+- **Only what's in scope**: a variable of an `if` block exists inside it. Asking for one that isn't there says what is (`localNames()`, also handy to find the right one).
+- **Free when unused**: RGCT reads the hook's code at startup, and only a site whose hooks call `ctx.local` captures anything. A hook that reads locals through a method of another class isn't seen: it gets an error saying so; call `ctx.local` in the hook, or in its own class.
 
 ### Layers: many mods, one method
 
@@ -1088,6 +1107,7 @@ Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md]
 - [x] 1.13: hooks at a call inside a method: before it, after it, or intercepting there, every time or the nth (the second step toward OPWGB)
 - [x] 1.14: `wrap`, `modifyArg`, `modifyResult`: calls wrapped by any number of mods at once, unlike `redirect` (the third step toward OPWGB)
 - [x] 1.15: limbs: a graft's reach into the class's own private fields and methods, checked when baked and when loaded, unlike Mixin's `@Shadow` (the fourth step toward OPWGB)
+- [x] 1.16: locals: intercept hooks read the method's local variables, by name or by type and number (the fifth step toward OPWGB)
 - [x] Windows: `build.cmd`, `miracle.cmd`, and one Java build for every OS; `miracle consecrate` installs into Prism anywhere
 - [x] MiracleToolChain specification ([docs/SPEC.md](docs/SPEC.md))
 

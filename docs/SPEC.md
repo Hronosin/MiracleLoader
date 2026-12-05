@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 1.15.0 |
+| Version | 1.16.0 |
 | Status | Draft. Describes the implementation at the commit it ships with; where they disagree, one of them has a bug. |
 | Covers | the `miracle` command line, `miracle-bake`, the `miracle-toolchain` library, and the parts of MiracleLoader they rely on |
 
@@ -707,6 +707,15 @@ It's a label read from the code, not a verdict: a mod that changes a rule only t
 - Layers: all of one instruction's wraps, of every mod, in load order (registration order within a mod), the first outermost: it gets the arguments first and the result last; `modifyArg` filters arguments on the way in, `modifyResult` the result on the way out. The innermost layer calls the instruction's own method (as a constant method handle of the same kind: static, virtual, interface or special), or a redirect's replacement (8.4) when one replaces the call there. `atCall`/`afterCall`/`interceptCall` hooks at the same instruction run outside all layers.
 - The call site is an `invokedynamic` bound once; `original` is an object whose handle is a constant to the JIT. Primitive values are boxed on their way to and from a wrapper.
 - A wrap in a method that makes the call nowhere gets a warning at class load: `mod '<id>' has a <wrap|modifyArg n|modifyResult> of <call> in <class>#<method>, but that method never makes that call`. The report lists `<method>  <wrap|modifyArg n|modifyResult>  <- <mod>  [<call>]`.
+
+### 8.16 Locals (since 1.16.0)
+
+`HookContext.local(String name)`, `local(Class<T> type)`, `local(Class<T> type, int n)` and `localNames()` read the target method's local variables at the hook's spot: the head, a return, or a call (8.14), in intercept hooks.
+
+- The locals are the method's `LocalVariableTable` entries whose scope covers the spot, `this` excluded, ordered by slot; "parameters" are those in the parameters' slots. Their values at the spot are boxed and passed after the arguments; nothing writes them back.
+- `local(name)`: the entry named `name` (the innermost when two share it). `local(type, n)`: entry `n` (from 0, by slot) among the non-parameter entries whose descriptor is exactly `type.descriptorString()`; `local(type)`: the only such entry. `localNames()`: `name: type` for every entry, parameters first.
+- Asking for one that isn't there throws `IllegalArgumentException` naming what is. A site captures locals only when one of its hooks may read them: a lambda whose body (or a method of its own class it calls, as for effects, 4 levels deep) calls `local` or `localNames`, or a hook RGCT can't read. Elsewhere, and in methods without a local variable table, those calls throw `IllegalStateException` saying so.
+- Locals don't count as an effect: a hook that only reads them is `[reads only]`.
 
 ## 9. The library
 

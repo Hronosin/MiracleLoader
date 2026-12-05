@@ -64,10 +64,10 @@ public final class TransformRegistry {
 
     /** {@code effects} is null for observe hooks and for intercept hooks RGCT couldn't read. */
     record HookPatch(String modId, String method, String descriptor, Where where, int hookId,
-                     int priority, Set<EffectScan.Kind> effects, CallScan.Member call, int nth) {
+                     int priority, Set<EffectScan.Kind> effects, CallScan.Member call, int nth, boolean locals) {
         HookPatch(String modId, String method, String descriptor, Where where, int hookId,
-                  int priority, Set<EffectScan.Kind> effects) {
-            this(modId, method, descriptor, where, hookId, priority, effects, null, -1);
+                  int priority, Set<EffectScan.Kind> effects, boolean locals) {
+            this(modId, method, descriptor, where, hookId, priority, effects, null, -1, locals);
         }
 
         /** Where in the method: {@code @HEAD}, or {@code @CALL Foo.bar()V #1} for a hook at a call. */
@@ -249,7 +249,8 @@ public final class TransformRegistry {
         int id = HookDispatch.register(modId, at, hook, priority);
         boolean intercept = where == Where.INTERCEPT_HEAD || where == Where.INTERCEPT_RETURN;
         Set<EffectScan.Kind> effects = intercept ? EffectScan.scan(hook) : null;
-        patchesFor(className).hooks.add(new HookPatch(modId, method, descriptor, where, id, priority, effects));
+        patchesFor(className).hooks.add(new HookPatch(modId, method, descriptor, where, id, priority, effects,
+                intercept && EffectScan.readsLocals(hook)));
     }
 
     synchronized void addCallHook(String className, String modId, String method, String descriptor,
@@ -282,7 +283,8 @@ public final class TransformRegistry {
                 + (nth >= 0 ? " #" + nth : "");
         int id = HookDispatch.register(modId, at, hook, priority);
         Set<EffectScan.Kind> effects = where == Where.INTERCEPT_CALL ? EffectScan.scan(hook) : null;
-        patchesFor(className).hooks.add(new HookPatch(modId, method, descriptor, where, id, priority, effects, member, nth));
+        patchesFor(className).hooks.add(new HookPatch(modId, method, descriptor, where, id, priority, effects, member, nth,
+                where == Where.INTERCEPT_CALL && EffectScan.readsLocals(hook)));
     }
 
     synchronized void addRedirect(String className, String modId, String method, String descriptor,
@@ -902,7 +904,7 @@ public final class TransformRegistry {
 
                     Injector injector = new Injector(shape,
                             ids(found.get(Where.HEAD)), ids(found.get(Where.RETURN)), headSite, returnSite, here, calls,
-                            NewPlan.of(className, mm, here), supers, atCalls, callHits, wrapped, wrapHits);
+                            NewPlan.of(className, mm, here), supers, atCalls, callHits, wrapped, wrapHits, Lv.of(mm, shape));
                     if (injector.isEmpty()) {
                         clb.with(cle);
                     } else {
@@ -940,7 +942,7 @@ public final class TransformRegistry {
         }
         return HookDispatch.registerSite(new HookDispatch.Site(
                 hooks.stream().mapToInt(HookPatch::hookId).toArray(),
-                shape.argKinds(), shape.returnKind(), head, shape.label()));
+                shape.argKinds(), shape.returnKind(), head, shape.label(), hooks.stream().anyMatch(HookPatch::locals)));
     }
 
     private static int[] ids(List<HookPatch> hooks) {
@@ -978,6 +980,45 @@ public final class TransformRegistry {
 
         boolean returnsVoid() {
             return returnKind() == 'V';
+        }
+
+        /** The first slot after {@code this} and the parameters: where the method body's own locals start. */
+        int firstLocalSlot() {
+            int slot = isStatic ? 0 : 1;
+            for (ClassDesc p : params) {
+                slot += TypeKind.from(p).slotSize();
+            }
+            return slot;
+        }
+    }
+
+    /**
+     * One entry of a method's local variable table, its scope as indexes into the method's code
+     * elements (the same counting as the injector's): in scope from {@code from} up to, not
+     * including, {@code to}.
+     */
+    record Lv(int from, int to, int slot, String name, String desc) {
+        static List<Lv> of(MethodModel mm, MethodShape shape) {
+            List<CodeElement> code = mm.code().orElseThrow().elementList();
+            Map<Label, Integer> where = new IdentityHashMap<>();
+            List<java.lang.classfile.instruction.LocalVariable> vars = new ArrayList<>();
+            for (int i = 0; i < code.size(); i++) {
+                if (code.get(i) instanceof java.lang.classfile.instruction.LabelTarget t) {
+                    where.putIfAbsent(t.label(), i);
+                } else if (code.get(i) instanceof java.lang.classfile.instruction.LocalVariable v) {
+                    vars.add(v);
+                }
+            }
+            List<Lv> out = new ArrayList<>();
+            for (var v : vars) {
+                Integer from = where.get(v.startScope());
+                Integer to = where.get(v.endScope());
+                if (from != null) {
+                    out.add(new Lv(from, to == null ? Integer.MAX_VALUE : to, v.slot(), v.name().stringValue(),
+                            v.type().stringValue()));
+                }
+            }
+            return out;
         }
     }
 
@@ -1051,13 +1092,16 @@ public final class TransformRegistry {
         private final Map<HookPatch, int[]> callHits;
         private final List<WrapPatch> wraps;
         private final Map<WrapPatch, int[]> wrapHits;
+        private final List<Lv> lvt;
         private final Map<AtCall, int[]> seen = new IdentityHashMap<>();   // how many of its call so far, in this method
         private int returnTemp = -1;
         private int at = -1;                    // which element of the original code is being looked at
 
         Injector(MethodShape shape, int[] headIds, int[] returnIds, int headSite, int returnSite,
                  List<RedirectPatch> redirects, Map<RedirectPatch, int[]> calls, NewPlan news, Supers supers,
-                 List<AtCall> atCalls, Map<HookPatch, int[]> callHits, List<WrapPatch> wraps, Map<WrapPatch, int[]> wrapHits) {
+                 List<AtCall> atCalls, Map<HookPatch, int[]> callHits, List<WrapPatch> wraps, Map<WrapPatch, int[]> wrapHits,
+                 List<Lv> lvt) {
+            this.lvt = lvt;
             this.news = news;
             this.wraps = wraps;
             this.wrapHits = wrapHits;
@@ -1248,13 +1292,26 @@ public final class TransformRegistry {
 
         /** Leaves a fresh Object[] holding the (boxed) current argument values on the stack. */
         private void packArgs(CodeBuilder b) {
+            packArgs(b, List.of());
+        }
+
+        /** The arguments, then {@code locals}' values (read only: nothing writes them back). */
+        private void packArgs(CodeBuilder b, List<Lv> locals) {
             List<ClassDesc> params = shape.params();
-            if (params.isEmpty()) {
+            if (params.isEmpty() && locals.isEmpty()) {
                 b.getstatic(DISPATCH, "NO_ARGS", ConstantDescs.CD_Object.arrayType());
                 return;
             }
-            b.loadConstant(params.size());
+            b.loadConstant(params.size() + locals.size());
             b.anewarray(ConstantDescs.CD_Object);
+            for (int i = 0; i < locals.size(); i++) {
+                TypeKind kind = TypeKind.from(ClassDesc.ofDescriptor(locals.get(i).desc()));
+                b.dup();
+                b.loadConstant(params.size() + i);
+                b.loadLocal(kind, locals.get(i).slot());
+                box(b, kind);
+                b.aastore();
+            }
             for (int i = 0; i < params.size(); i++) {
                 TypeKind kind = TypeKind.from(params.get(i));
                 b.dup();
@@ -1263,6 +1320,34 @@ public final class TransformRegistry {
                 box(b, kind);
                 b.aastore();
             }
+        }
+
+        /** The locals in scope here, if {@code site}'s hooks read them: parameters first, then by slot. */
+        private List<Lv> inScope(int site) {
+            if (!HookDispatch.site(site).wantsLocals()) {
+                return List.of();
+            }
+            int here = Math.max(at, 0);
+            List<Lv> out = new ArrayList<>();
+            for (Lv v : lvt) {
+                if (v.from() <= here && here < v.to() && !(v.slot() == 0 && !shape.isStatic())) {
+                    out.add(v);
+                }
+            }
+            out.sort(java.util.Comparator.comparingInt(Lv::slot));
+            return out;
+        }
+
+        /** {@code site} again, knowing which locals ride along here: each spot has its own. */
+        private int siteHere(int site, List<Lv> locals) {
+            if (locals.isEmpty() && !HookDispatch.site(site).wantsLocals()) {
+                return site;
+            }
+            HookDispatch.Site s = HookDispatch.site(site);
+            int params = (int) locals.stream().filter(v -> v.slot() < shape.firstLocalSlot()).count();
+            return HookDispatch.registerSite(new HookDispatch.Site(s.hookIds(), s.argKinds(), s.returnKind(), s.head(),
+                    s.methodLabel(), true, new HookContext.Locals(locals.stream().map(Lv::name).toArray(String[]::new),
+                    locals.stream().map(Lv::desc).toArray(String[]::new), params)));
         }
 
         private void emitInterceptHead(CodeBuilder b) {
@@ -1276,8 +1361,10 @@ public final class TransformRegistry {
          */
         private void emitIntercept(CodeBuilder b, int site, boolean passSelf) {
             List<ClassDesc> params = shape.params();
+            List<Lv> locals = inScope(site);
+            site = siteHere(site, locals);
             int argsSlot = b.allocateLocal(TypeKind.REFERENCE);
-            packArgs(b);
+            packArgs(b, locals);
             b.astore(argsSlot);
 
             siteId(b, site);
@@ -1319,10 +1406,12 @@ public final class TransformRegistry {
         }
 
         private void emitInterceptReturn(CodeBuilder b) {
+            List<Lv> locals = inScope(returnSite);
+            int returnSite = siteHere(this.returnSite, locals);
             if (shape.returnsVoid()) {
                 siteId(b, returnSite);
                 loadSelf(b, !shape.isStatic());
-                packArgs(b);
+                packArgs(b, locals);
                 b.aconst_null();
                 callSite(b, "interceptReturn", returnSite);
                 b.pop();
@@ -1335,7 +1424,7 @@ public final class TransformRegistry {
             b.storeLocal(kind, returnTemp);
             siteId(b, returnSite);
             loadSelf(b, !shape.isStatic());
-            packArgs(b);
+            packArgs(b, locals);
             b.loadLocal(kind, returnTemp);
             box(b, kind);
             callSite(b, "interceptReturn", returnSite);

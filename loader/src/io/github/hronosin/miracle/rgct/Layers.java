@@ -73,12 +73,13 @@ final class Layers {
             return pick(lastPerHook(cancels), ctx.methodLabel(), "cancel value", "cancels with");
         }
         Object[] merged = args.clone();
-        for (int i = 0; i < args.length; i++) {
+        int count = ctx.argKinds().length();     // the locals after them are read only
+        for (int i = 0; i < count; i++) {
             if (many || (i < 64 && (touched & (1L << i)) != 0)) {
                 merged[i] = slot(ctx, i, ctx.argKinds().charAt(i), args[i], "argument " + i);
             }
         }
-        System.arraycopy(merged, 0, args, 0, args.length);
+        System.arraycopy(merged, 0, args, 0, count);
         return HookDispatch.PROCEED;
     }
 
