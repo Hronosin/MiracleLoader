@@ -122,6 +122,22 @@ public final class TransformRegistry {
         }
     }
 
+    /** A call {@code call} inside {@code method} that a mod wraps, or changes an argument or the result of (since 1.14). */
+    record WrapPatch(String modId, String method, String descriptor, CallScan.Member call, Wraps.Layer layer) {
+        boolean matches(MethodModel mm) {
+            return mm.methodName().equalsString(method) && (descriptor == null || mm.methodType().equalsString(descriptor));
+        }
+
+        String label() {
+            return method + (descriptor == null ? "" : descriptor);
+        }
+
+        /** {@code wrap}, {@code modifyArg 1}, {@code modifyResult}: what the report and the lock say it is. */
+        String what() {
+            return layer.kind().label + (layer.kind() == Wraps.Kind.MODIFY_ARG ? " " + layer.arg() : "");
+        }
+    }
+
     /**
      * Machina Temporis' macro: {@code call} replaced in every class whose name starts with one of
      * {@code packages}, except the nest of {@code home}, where the replacement is written.
@@ -154,6 +170,7 @@ public final class TransformRegistry {
     private static final class ClassPatches {
         final List<HookPatch> hooks = new ArrayList<>();
         final List<RedirectPatch> redirects = new ArrayList<>();
+        final List<WrapPatch> wraps = new ArrayList<>();
         final List<RawPatch> raws = new ArrayList<>();
         final List<RawBytesPatch> rawBytes = new ArrayList<>();
         final List<Graft.Patch> grafts = new ArrayList<>();
@@ -174,6 +191,10 @@ public final class TransformRegistry {
             DirectMethodHandleDesc.Kind.STATIC, DISPATCH, "bootstrap", MethodTypeDesc.of(ConstantDescs.CD_CallSite,
                     ConstantDescs.CD_MethodHandles_Lookup, ConstantDescs.CD_String, ConstantDescs.CD_MethodType,
                     ConstantDescs.CD_int));
+    private static final DirectMethodHandleDesc BOOTSTRAP_WRAP = MethodHandleDesc.ofMethod(
+            DirectMethodHandleDesc.Kind.STATIC, DISPATCH, "bootstrapWrap", MethodTypeDesc.of(ConstantDescs.CD_CallSite,
+                    ConstantDescs.CD_MethodHandles_Lookup, ConstantDescs.CD_String, ConstantDescs.CD_MethodType,
+                    ConstantDescs.CD_int, ConstantDescs.CD_MethodHandle));
     private static final MethodTypeDesc FIRE_DIRECT = MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_Object);
     private static final MethodTypeDesc HEAD_DIRECT = MethodTypeDesc.of(ConstantDescs.CD_Object,
             ConstantDescs.CD_Object, ConstantDescs.CD_Object.arrayType());
@@ -296,6 +317,47 @@ public final class TransformRegistry {
         String at = className + "#" + method + (descriptor == null ? "" : descriptor) + " redirect " + member.label();
         int id = HookDispatch.registerRedirect(new HookDispatch.Redirection(modId, at, replacement));
         patches.redirects.add(new RedirectPatch(modId, method, descriptor, member, id));
+    }
+
+    synchronized void addWrap(String className, String modId, String method, String descriptor,
+                              Object call, Wraps.Kind kind, int arg, Object fn) {
+        checkOpen();
+        if (call == null || fn == null) {
+            throw new IllegalArgumentException(kind.label + " needs both the call and what to do with it");
+        }
+        if (method == null || method.isBlank()) {
+            throw new IllegalArgumentException("method name is empty");
+        }
+        if (descriptor != null) {
+            MethodTypeDesc.ofDescriptor(descriptor);
+        }
+        String who = "mod '" + modId + "', " + kind.label + " in " + className + "#" + method + ": ";
+        CallScan.Member member;
+        try {
+            member = CallScan.call(call);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(who + e.getMessage().replace("the call to redirect", "the call"), e);
+        }
+        if (member.isNew()) {
+            throw new IllegalArgumentException(who + member.label() + " is a new: redirect it (Foo::new) instead");
+        }
+        MethodTypeDesc type = MethodTypeDesc.ofDescriptor(member.desc());
+        boolean returnsVoid = type.returnType().equals(ConstantDescs.CD_void);
+        if (returnsVoid && (kind == Wraps.Kind.WRAP || kind == Wraps.Kind.MODIFY_RESULT)) {
+            throw new IllegalArgumentException(who + member.label() + " returns nothing"
+                    + (kind == Wraps.Kind.WRAP ? ": wrap it with wrapVoid" : " to change"));
+        }
+        if (!returnsVoid && kind == Wraps.Kind.WRAP_VOID) {
+            throw new IllegalArgumentException(who + member.label() + " returns a value: wrap it with wrap, not wrapVoid");
+        }
+        if (kind == Wraps.Kind.MODIFY_ARG && (arg < 0 || arg >= type.parameterCount())) {
+            throw new IllegalArgumentException(who + member.label() + " takes " + type.parameterCount()
+                    + " argument(s), counted from 0 without the receiver: there's no argument " + arg);
+        }
+        String at = className + "#" + method + (descriptor == null ? "" : descriptor) + " " + kind.label
+                + (kind == Wraps.Kind.MODIFY_ARG ? " " + arg : "") + " " + member.label();
+        patchesFor(className).wraps.add(new WrapPatch(modId, method, descriptor, member,
+                new Wraps.Layer(modId, at, fn, kind, arg)));
     }
 
     /** A macro's packages: named, and outside what never passes through RGCT. */
@@ -444,6 +506,7 @@ public final class TransformRegistry {
         }
         p.hooks.forEach(h -> { if (!mods.contains(h.modId())) mods.add(h.modId()); });
         p.redirects.forEach(r -> { if (!mods.contains(r.modId())) mods.add(r.modId()); });
+        p.wraps.forEach(w -> { if (!mods.contains(w.modId())) mods.add(w.modId()); });
         p.raws.forEach(r -> { if (!mods.contains(r.modId())) mods.add(r.modId()); });
         p.rawBytes.forEach(r -> { if (!mods.contains(r.modId())) mods.add(r.modId()); });
         return mods;
@@ -495,6 +558,11 @@ public final class TransformRegistry {
                 String label = nice == null ? r.label() : r.label() + " (" + nice + ")";
                 lines.add(String.format("    %-28s %-17s <- %s  [replaces %s]", label, "redirect", r.modId(), r.call().label()));
             }
+            for (WrapPatch w : e.getValue().wraps) {
+                String nice = readable.get(e.getKey() + "#" + w.label());
+                String label = nice == null ? w.label() : w.label() + " (" + nice + ")";
+                lines.add(String.format("    %-28s %-17s <- %s  [%s]", label, w.what(), w.modId(), w.call().label()));
+            }
             for (Graft.Patch g : e.getValue().grafts) {
                 lines.add(String.format("    %-28s %-17s <- %s  [+ %s]", "<graft>", "graft", g.modId(), g.what()));
             }
@@ -531,6 +599,11 @@ public final class TransformRegistry {
                 String nice = readable.get(e.getKey() + "#" + r.label());
                 String line = cls + "#" + (nice != null ? nice : r.label()) + " redirect [" + r.call().label() + "]";
                 counted.computeIfAbsent(r.modId(), k -> new TreeMap<>()).merge(line, 1, Integer::sum);
+            }
+            for (WrapPatch w : e.getValue().wraps) {
+                String nice = readable.get(e.getKey() + "#" + w.label());
+                String line = cls + "#" + (nice != null ? nice : w.label()) + " " + w.what() + " [" + w.call().label() + "]";
+                counted.computeIfAbsent(w.modId(), k -> new TreeMap<>()).merge(line, 1, Integer::sum);
             }
             for (Graft.Patch g : e.getValue().grafts) {
                 counted.computeIfAbsent(g.modId(), k -> new TreeMap<>())
@@ -649,8 +722,10 @@ public final class TransformRegistry {
         redirects.forEach(r -> calls.put(r, new int[] {-1}));
         Map<HookPatch, int[]> callHits = new IdentityHashMap<>();
         patches.hooks.stream().filter(h -> h.call() != null).forEach(h -> callHits.put(h, new int[1]));
-        ClassTransform transform = hookTransform(className, patches.hooks, redirects, matched, calls, callHits,
-                new Supers(resolverLoader));
+        Map<WrapPatch, int[]> wrapHits = new IdentityHashMap<>();
+        patches.wraps.forEach(w -> wrapHits.put(w, new int[] {-1}));
+        ClassTransform transform = hookTransform(className, patches.hooks, redirects, patches.wraps, matched, calls,
+                callHits, wrapHits, new Supers(resolverLoader));
         if (!patches.grafts.isEmpty()) {
             transform = transform.andThen(Graft.apply(className, patches.grafts));
         }
@@ -660,9 +735,10 @@ public final class TransformRegistry {
             transform = transform.andThen(raw.transform());
         }
 
-        byte[] out = patches.hooks.isEmpty() && redirects.isEmpty() && patches.raws.isEmpty() && patches.grafts.isEmpty()
-                ? bytes : cf.transformClass(model, transform);
-        if (patches.hooks.isEmpty() && patches.redirects.isEmpty() && patches.raws.isEmpty() && patches.grafts.isEmpty()
+        byte[] out = patches.hooks.isEmpty() && redirects.isEmpty() && patches.wraps.isEmpty() && patches.raws.isEmpty()
+                && patches.grafts.isEmpty() ? bytes : cf.transformClass(model, transform);
+        if (patches.hooks.isEmpty() && patches.redirects.isEmpty() && patches.wraps.isEmpty() && patches.raws.isEmpty()
+                && patches.grafts.isEmpty()
                 && patches.rawBytes.isEmpty() && fromMacros.stream().allMatch(r -> calls.get(r)[0] <= 0)) {
             return bytes;   // the pool named the call, but no code makes it (a method handle, say)
         }
@@ -698,6 +774,16 @@ public final class TransformRegistry {
                         : " Wrong game version?";
                 Log.warn("RGCT: mod '" + r.modId() + "' redirects " + r.call().label() + " in " + className + "#"
                         + r.label() + ", but that method never makes that call." + hint);
+            }
+        }
+        for (WrapPatch w : patches.wraps) {
+            int found = wrapHits.get(w)[0];
+            if (found < 0) {
+                Log.warn("RGCT: mod '" + w.modId() + "' has a " + w.what() + " in " + className + "#" + w.label()
+                        + ", but no such method with a body exists. Wrong game version?");
+            } else if (found == 0) {
+                Log.warn("RGCT: mod '" + w.modId() + "' has a " + w.what() + " of " + w.call().label() + " in " + className
+                        + "#" + w.label() + ", but that method never makes that call. Wrong game version?");
             }
         }
         for (HookPatch h : patches.hooks) {
@@ -761,9 +847,10 @@ public final class TransformRegistry {
     }
 
     private static ClassTransform hookTransform(String className, List<HookPatch> hooks, List<RedirectPatch> redirects,
-                                                Set<HookPatch> matched, Map<RedirectPatch, int[]> calls,
-                                                Map<HookPatch, int[]> callHits, Supers supers) {
-        if (hooks.isEmpty() && redirects.isEmpty()) {
+                                                List<WrapPatch> wraps, Set<HookPatch> matched,
+                                                Map<RedirectPatch, int[]> calls, Map<HookPatch, int[]> callHits,
+                                                Map<WrapPatch, int[]> wrapHits, Supers supers) {
+        if (hooks.isEmpty() && redirects.isEmpty() && wraps.isEmpty()) {
             return ClassTransform.ACCEPT_ALL;
         }
         return (clb, cle) -> {
@@ -784,7 +871,17 @@ public final class TransformRegistry {
                         }
                     }
                 }
-                if (!found.isEmpty() || !here.isEmpty()) {
+                List<WrapPatch> wrapped = new ArrayList<>();
+                for (WrapPatch w : wraps) {
+                    if (w.matches(mm)) {
+                        wrapped.add(w);
+                        int[] n = wrapHits.get(w);
+                        if (n[0] < 0) {
+                            n[0] = 0;
+                        }
+                    }
+                }
+                if (!found.isEmpty() || !here.isEmpty() || !wrapped.isEmpty()) {
                     // On a constructor, interceptHead runs before super(): self is null, the
                     // arguments can change, cancel() throws (HookContext).
                     List<HookPatch> interceptHead = found.getOrDefault(Where.INTERCEPT_HEAD, List.of());
@@ -797,7 +894,7 @@ public final class TransformRegistry {
 
                     Injector injector = new Injector(shape,
                             ids(found.get(Where.HEAD)), ids(found.get(Where.RETURN)), headSite, returnSite, here, calls,
-                            NewPlan.of(className, mm, here), supers, atCalls, callHits);
+                            NewPlan.of(className, mm, here), supers, atCalls, callHits, wrapped, wrapHits);
                     if (injector.isEmpty()) {
                         clb.with(cle);
                     } else {
@@ -944,14 +1041,18 @@ public final class TransformRegistry {
         private final Supers supers;
         private final List<AtCall> atCalls;
         private final Map<HookPatch, int[]> callHits;
+        private final List<WrapPatch> wraps;
+        private final Map<WrapPatch, int[]> wrapHits;
         private final Map<AtCall, int[]> seen = new IdentityHashMap<>();   // how many of its call so far, in this method
         private int returnTemp = -1;
         private int at = -1;                    // which element of the original code is being looked at
 
         Injector(MethodShape shape, int[] headIds, int[] returnIds, int headSite, int returnSite,
                  List<RedirectPatch> redirects, Map<RedirectPatch, int[]> calls, NewPlan news, Supers supers,
-                 List<AtCall> atCalls, Map<HookPatch, int[]> callHits) {
+                 List<AtCall> atCalls, Map<HookPatch, int[]> callHits, List<WrapPatch> wraps, Map<WrapPatch, int[]> wrapHits) {
             this.news = news;
+            this.wraps = wraps;
+            this.wrapHits = wrapHits;
             this.supers = supers;
             this.atCalls = atCalls;
             this.callHits = callHits;
@@ -967,7 +1068,7 @@ public final class TransformRegistry {
 
         boolean isEmpty() {
             return headIds.length == 0 && returnIds.length == 0 && headSite < 0 && returnSite < 0 && redirects.isEmpty()
-                    && atCalls.isEmpty();
+                    && atCalls.isEmpty() && wraps.isEmpty();
         }
 
         private boolean selfAvailableAtHead() {
@@ -998,22 +1099,32 @@ public final class TransformRegistry {
                     return;
                 }
             }
-            if (e instanceof InvokeInstruction ii && (!redirects.isEmpty() || !atCalls.isEmpty())) {
+            if (e instanceof InvokeInstruction ii && (!redirects.isEmpty() || !atCalls.isEmpty() || !wraps.isEmpty())) {
                 List<AtCall> here = callsHere(ii);
                 for (AtCall a : here) {
                     before(b, a);
                 }
-                boolean replaced = false;
+                RedirectPatch replaced = null;
                 for (RedirectPatch r : redirects) {
                     if (!r.call().isNew() && r.call().matches(ii, r.macro() != null ? null : supers)) {
                         calls.get(r)[0]++;
-                        // The arguments (and receiver) are already on the stack, exactly as the call wanted them.
-                        b.invokedynamic(DynamicCallSiteDesc.of(BOOTSTRAP, "redirect", r.siteType(ii), r.id()));
-                        replaced = true;
+                        replaced = r;
                         break;
                     }
                 }
-                if (!replaced) {
+                List<WrapPatch> layers = wrapsHere(ii);
+                // The arguments (and receiver) are already on the stack, exactly as the call wanted them.
+                if (!layers.isEmpty()) {
+                    boolean receiver = ii.opcode() != java.lang.classfile.Opcode.INVOKESTATIC;
+                    int site = HookDispatch.registerWrapSite(new Wraps.Site(
+                            layers.stream().map(WrapPatch::layer).toArray(Wraps.Layer[]::new),
+                            replaced == null ? -1 : replaced.id(), receiver ? 1 : 0));
+                    MethodTypeDesc type = receiver ? ii.typeSymbol().insertParameterTypes(0, ii.owner().asSymbol())
+                            : ii.typeSymbol();
+                    b.invokedynamic(DynamicCallSiteDesc.of(BOOTSTRAP_WRAP, "wrap", type, site, original(ii)));
+                } else if (replaced != null) {
+                    b.invokedynamic(DynamicCallSiteDesc.of(BOOTSTRAP, "redirect", replaced.siteType(ii), replaced.id()));
+                } else {
                     b.with(e);
                 }
                 for (AtCall a : here) {
@@ -1032,6 +1143,32 @@ public final class TransformRegistry {
                 }
             }
             b.with(e);
+        }
+
+        /** The wraps of this call, in load order: the first is the outermost. */
+        private List<WrapPatch> wrapsHere(InvokeInstruction ii) {
+            if (wraps.isEmpty() || ii.name().equalsString("<init>")) {
+                return List.of();
+            }
+            List<WrapPatch> out = new ArrayList<>();
+            for (WrapPatch w : wraps) {
+                if (w.call().matches(ii, supers)) {
+                    out.add(w);
+                    wrapHits.get(w)[0]++;
+                }
+            }
+            return out;
+        }
+
+        /** The call itself, as a constant method handle: what the innermost layer calls. */
+        private static DirectMethodHandleDesc original(InvokeInstruction ii) {
+            DirectMethodHandleDesc.Kind kind = switch (ii.opcode()) {
+                case INVOKESTATIC -> ii.isInterface() ? DirectMethodHandleDesc.Kind.INTERFACE_STATIC : DirectMethodHandleDesc.Kind.STATIC;
+                case INVOKEINTERFACE -> DirectMethodHandleDesc.Kind.INTERFACE_VIRTUAL;
+                case INVOKESPECIAL -> ii.isInterface() ? DirectMethodHandleDesc.Kind.INTERFACE_SPECIAL : DirectMethodHandleDesc.Kind.SPECIAL;
+                default -> DirectMethodHandleDesc.Kind.VIRTUAL;
+            };
+            return MethodHandleDesc.ofMethod(kind, ii.owner().asSymbol(), ii.name().stringValue(), ii.typeSymbol());
         }
 
         /** The hooks at calls that this call is for (counting it), in registration order. */

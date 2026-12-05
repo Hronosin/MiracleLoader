@@ -105,7 +105,8 @@ public final class Shapes {
      */
     public static CallSite bootstrap(MethodHandles.Lookup caller, String name, MethodType type,
                                      int kind, String owner, String method, String desc) {
-        boolean isDo = type.returnType().getSimpleName().startsWith("Do");
+        String shape = type.returnType().getSimpleName();
+        boolean isDo = shape.startsWith("Do") || shape.startsWith("WrapDo");
         ClassLoader loader = caller.lookupClass().getClassLoader();
         MethodHandle make = MethodHandles.insertArguments(MAKE, 0, isDo, kind, owner, method, desc, loader)
                 .asCollector(Object[].class, type.parameterCount());
@@ -205,7 +206,10 @@ public final class Shapes {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     static final class NamedCall extends Named implements Redirect.Call0, Redirect.Call1, Redirect.Call2,
-            Redirect.Call3, Redirect.Call4, Redirect.Call5, Redirect.Call6, Redirect.Call7, Redirect.Call8, Redirect.Call9 {
+            Redirect.Call3, Redirect.Call4, Redirect.Call5, Redirect.Call6, Redirect.Call7, Redirect.Call8, Redirect.Call9,
+            Redirect.WrapCall0, Redirect.WrapCall1, Redirect.WrapCall2, Redirect.WrapCall3, Redirect.WrapCall4,
+            Redirect.WrapCall5, Redirect.WrapCall6, Redirect.WrapCall7, Redirect.WrapCall8, Redirect.WrapCall9,
+            Redirect.Modify {
 
         NamedCall(int kind, String owner, String method, String desc, ClassLoader loader, Object[] captured) {
             super(kind, owner, method, desc, loader, captured);
@@ -250,11 +254,47 @@ public final class Shapes {
         public Object call(Object a, Object b, Object c, Object d, Object e, Object f, Object g, Object h, Object i) {
             return invoke(a, b, c, d, e, f, g, h, i);
         }
+
+        public Object call(Redirect.Call0 original) {
+            return invoke(original);
+        }
+        public Object call(Object a, Redirect.Call1 original) {
+            return invoke(a, original);
+        }
+        public Object call(Object a, Object b, Redirect.Call2 original) {
+            return invoke(a, b, original);
+        }
+        public Object call(Object a, Object b, Object c, Redirect.Call3 original) {
+            return invoke(a, b, c, original);
+        }
+        public Object call(Object a, Object b, Object c, Object d, Redirect.Call4 original) {
+            return invoke(a, b, c, d, original);
+        }
+        public Object call(Object a, Object b, Object c, Object d, Object e, Redirect.Call5 original) {
+            return invoke(a, b, c, d, e, original);
+        }
+        public Object call(Object a, Object b, Object c, Object d, Object e, Object f, Redirect.Call6 original) {
+            return invoke(a, b, c, d, e, f, original);
+        }
+        public Object call(Object a, Object b, Object c, Object d, Object e, Object f, Object g, Redirect.Call7 original) {
+            return invoke(a, b, c, d, e, f, g, original);
+        }
+        public Object call(Object a, Object b, Object c, Object d, Object e, Object f, Object g, Object h, Redirect.Call8 original) {
+            return invoke(a, b, c, d, e, f, g, h, original);
+        }
+        public Object call(Object a, Object b, Object c, Object d, Object e, Object f, Object g, Object h, Object i, Redirect.Call9 original) {
+            return invoke(a, b, c, d, e, f, g, h, i, original);
+        }
+        public Object modify(Object value) {
+            return invoke(value);
+        }
     }
 
     @SuppressWarnings("rawtypes")
     static final class NamedDo extends Named implements Redirect.Do0, Redirect.Do1, Redirect.Do2,
-            Redirect.Do3, Redirect.Do4, Redirect.Do5, Redirect.Do6, Redirect.Do7, Redirect.Do8, Redirect.Do9 {
+            Redirect.Do3, Redirect.Do4, Redirect.Do5, Redirect.Do6, Redirect.Do7, Redirect.Do8, Redirect.Do9,
+            Redirect.WrapDo0, Redirect.WrapDo1, Redirect.WrapDo2, Redirect.WrapDo3, Redirect.WrapDo4,
+            Redirect.WrapDo5, Redirect.WrapDo6, Redirect.WrapDo7, Redirect.WrapDo8, Redirect.WrapDo9 {
 
         NamedDo(int kind, String owner, String method, String desc, ClassLoader loader, Object[] captured) {
             super(kind, owner, method, desc, loader, captured);
@@ -298,6 +338,37 @@ public final class Shapes {
 
         public void call(Object a, Object b, Object c, Object d, Object e, Object f, Object g, Object h, Object i) {
             invoke(a, b, c, d, e, f, g, h, i);
+        }
+
+        public void call(Redirect.Do0 original) {
+            invoke(original);
+        }
+        public void call(Object a, Redirect.Do1 original) {
+            invoke(a, original);
+        }
+        public void call(Object a, Object b, Redirect.Do2 original) {
+            invoke(a, b, original);
+        }
+        public void call(Object a, Object b, Object c, Redirect.Do3 original) {
+            invoke(a, b, c, original);
+        }
+        public void call(Object a, Object b, Object c, Object d, Redirect.Do4 original) {
+            invoke(a, b, c, d, original);
+        }
+        public void call(Object a, Object b, Object c, Object d, Object e, Redirect.Do5 original) {
+            invoke(a, b, c, d, e, original);
+        }
+        public void call(Object a, Object b, Object c, Object d, Object e, Object f, Redirect.Do6 original) {
+            invoke(a, b, c, d, e, f, original);
+        }
+        public void call(Object a, Object b, Object c, Object d, Object e, Object f, Object g, Redirect.Do7 original) {
+            invoke(a, b, c, d, e, f, g, original);
+        }
+        public void call(Object a, Object b, Object c, Object d, Object e, Object f, Object g, Object h, Redirect.Do8 original) {
+            invoke(a, b, c, d, e, f, g, h, original);
+        }
+        public void call(Object a, Object b, Object c, Object d, Object e, Object f, Object g, Object h, Object i, Redirect.Do9 original) {
+            invoke(a, b, c, d, e, f, g, h, i, original);
         }
     }
 }

@@ -1,0 +1,2 @@
+id = "wrap-mod"
+entrypoint = "test.wrap.WrapMod"

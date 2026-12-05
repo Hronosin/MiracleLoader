@@ -830,6 +830,218 @@ public final class Rgct {
             return redirectAny(call, replacement);
         }
 
+        /**
+         * Wraps a call this method makes (since 1.14): every {@code call} inside it goes through
+         * {@code wrapper}, which gets the call's values (the receiver first, for an instance method)
+         * and the call itself as {@code original}, to make once, never, or with other values.
+         * Unlike {@link #redirect}, wraps stack: every mod's wrapper of one call runs, each around
+         * the next, the first in load order outermost. Around a redirect, if a mod has one there.
+         *
+         * <pre>{@code
+         * .method("travel")
+         * .wrap(Entity::isSprinting, (self, original) -> original.call(self) && !tired(self))
+         * }</pre>
+         *
+         * <p>The shapes match the call's, so the compiler checks the wrapper, and an implicit lambda
+         * gets its types from the call. The values reach {@code original} boxed, which escape
+         * analysis usually takes back out; for no cost at all, a single mod can {@link #redirect}.
+         * A {@code new} can't be wrapped (redirect it). For calls that return nothing, use
+         * {@link #wrapVoid}; for a call named by strings, the {@code wrap(Call, ...)} forms.
+         */
+        public <R> MethodTarget wrap(Redirect.Call0<R> call, Redirect.WrapCall0<R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, R> MethodTarget wrap(Redirect.Call1<A, R> call, Redirect.WrapCall1<A, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, B, R> MethodTarget wrap(Redirect.Call2<A, B, R> call, Redirect.WrapCall2<A, B, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, B, C, R> MethodTarget wrap(Redirect.Call3<A, B, C, R> call, Redirect.WrapCall3<A, B, C, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, B, C, D, R> MethodTarget wrap(Redirect.Call4<A, B, C, D, R> call, Redirect.WrapCall4<A, B, C, D, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, B, C, D, E, R> MethodTarget wrap(Redirect.Call5<A, B, C, D, E, R> call, Redirect.WrapCall5<A, B, C, D, E, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, B, C, D, E, F, R> MethodTarget wrap(Redirect.Call6<A, B, C, D, E, F, R> call, Redirect.WrapCall6<A, B, C, D, E, F, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, B, C, D, E, F, G, R> MethodTarget wrap(Redirect.Call7<A, B, C, D, E, F, G, R> call, Redirect.WrapCall7<A, B, C, D, E, F, G, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, B, C, D, E, F, G, H, R> MethodTarget wrap(Redirect.Call8<A, B, C, D, E, F, G, H, R> call, Redirect.WrapCall8<A, B, C, D, E, F, G, H, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, B, C, D, E, F, G, H, I, R> MethodTarget wrap(Redirect.Call9<A, B, C, D, E, F, G, H, I, R> call, Redirect.WrapCall9<A, B, C, D, E, F, G, H, I, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        /** {@link #wrap} for a call that returns nothing: the wrapper may skip it, which Mixin calls a condition. */
+        public MethodTarget wrapVoid(Redirect.Do0 call, Redirect.WrapDo0 wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A> MethodTarget wrapVoid(Redirect.Do1<A> call, Redirect.WrapDo1<A> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A, B> MethodTarget wrapVoid(Redirect.Do2<A, B> call, Redirect.WrapDo2<A, B> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A, B, C> MethodTarget wrapVoid(Redirect.Do3<A, B, C> call, Redirect.WrapDo3<A, B, C> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A, B, C, D> MethodTarget wrapVoid(Redirect.Do4<A, B, C, D> call, Redirect.WrapDo4<A, B, C, D> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A, B, C, D, E> MethodTarget wrapVoid(Redirect.Do5<A, B, C, D, E> call, Redirect.WrapDo5<A, B, C, D, E> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A, B, C, D, E, F> MethodTarget wrapVoid(Redirect.Do6<A, B, C, D, E, F> call, Redirect.WrapDo6<A, B, C, D, E, F> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A, B, C, D, E, F, G> MethodTarget wrapVoid(Redirect.Do7<A, B, C, D, E, F, G> call, Redirect.WrapDo7<A, B, C, D, E, F, G> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A, B, C, D, E, F, G, H> MethodTarget wrapVoid(Redirect.Do8<A, B, C, D, E, F, G, H> call, Redirect.WrapDo8<A, B, C, D, E, F, G, H> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A, B, C, D, E, F, G, H, I> MethodTarget wrapVoid(Redirect.Do9<A, B, C, D, E, F, G, H, I> call, Redirect.WrapDo9<A, B, C, D, E, F, G, H, I> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        /**
+         * {@link #wrap} for a call named by strings or by {@link Rgct#call(Redirect.Call1)}. The
+         * compiler can't check the wrapper against the call: give the lambda's types. One that
+         * doesn't fit stops the game, naming both, the first time the call is made.
+         */
+        public <R> MethodTarget wrap(Call call, Redirect.WrapCall0<R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, R> MethodTarget wrap(Call call, Redirect.WrapCall1<A, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, B, R> MethodTarget wrap(Call call, Redirect.WrapCall2<A, B, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, B, C, R> MethodTarget wrap(Call call, Redirect.WrapCall3<A, B, C, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, B, C, D, R> MethodTarget wrap(Call call, Redirect.WrapCall4<A, B, C, D, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, B, C, D, E, R> MethodTarget wrap(Call call, Redirect.WrapCall5<A, B, C, D, E, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, B, C, D, E, F, R> MethodTarget wrap(Call call, Redirect.WrapCall6<A, B, C, D, E, F, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, B, C, D, E, F, G, R> MethodTarget wrap(Call call, Redirect.WrapCall7<A, B, C, D, E, F, G, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, B, C, D, E, F, G, H, R> MethodTarget wrap(Call call, Redirect.WrapCall8<A, B, C, D, E, F, G, H, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        public <A, B, C, D, E, F, G, H, I, R> MethodTarget wrap(Call call, Redirect.WrapCall9<A, B, C, D, E, F, G, H, I, R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        /** {@link #wrapVoid} for a call named by strings or by {@link Rgct#call(Redirect.Call1)}. */
+        public MethodTarget wrapVoid(Call call, Redirect.WrapDo0 wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A> MethodTarget wrapVoid(Call call, Redirect.WrapDo1<A> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A, B> MethodTarget wrapVoid(Call call, Redirect.WrapDo2<A, B> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A, B, C> MethodTarget wrapVoid(Call call, Redirect.WrapDo3<A, B, C> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A, B, C, D> MethodTarget wrapVoid(Call call, Redirect.WrapDo4<A, B, C, D> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A, B, C, D, E> MethodTarget wrapVoid(Call call, Redirect.WrapDo5<A, B, C, D, E> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A, B, C, D, E, F> MethodTarget wrapVoid(Call call, Redirect.WrapDo6<A, B, C, D, E, F> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A, B, C, D, E, F, G> MethodTarget wrapVoid(Call call, Redirect.WrapDo7<A, B, C, D, E, F, G> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A, B, C, D, E, F, G, H> MethodTarget wrapVoid(Call call, Redirect.WrapDo8<A, B, C, D, E, F, G, H> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        public <A, B, C, D, E, F, G, H, I> MethodTarget wrapVoid(Call call, Redirect.WrapDo9<A, B, C, D, E, F, G, H, I> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
+        /**
+         * Changes argument {@code n} of every {@code call} this method makes, counted from 0 without
+         * the receiver, on its way into the call (since 1.14). Layers like {@link #wrap}, the first in
+         * load order outermost: it changes an argument first, and a result last. A plain filter:
+         * nothing is made for it but the boxing of a primitive.
+         *
+         * <pre>{@code
+         * .method("travel")
+         * .modifyArg(Rgct.call(Entity::setDeltaMovement), 0, (Vec3 v) -> v.scale(1.1))
+         * }</pre>
+         */
+        public <T> MethodTarget modifyArg(Call call, int n, Redirect.Modify<T> change) {
+            registry.addWrap(owner.className, modId, name, descriptor, call, Wraps.Kind.MODIFY_ARG, n, change);
+            return this;
+        }
+
+        /** Changes what every {@code call} this method makes returns, before the method sees it (since 1.14). Stacks like {@link #modifyArg}. */
+        public <T> MethodTarget modifyResult(Call call, Redirect.Modify<T> change) {
+            registry.addWrap(owner.className, modId, name, descriptor, call, Wraps.Kind.MODIFY_RESULT, -1, change);
+            return this;
+        }
+
+        private MethodTarget wrapAny(Object call, Wraps.Kind kind, Object wrapper) {
+            registry.addWrap(owner.className, modId, name, descriptor, call, kind, -1, wrapper);
+            return this;
+        }
+
         private MethodTarget redirectAny(Object call, Object replacement) {
             registry.addRedirect(owner.className, modId, name, descriptor, call, replacement);
             return this;

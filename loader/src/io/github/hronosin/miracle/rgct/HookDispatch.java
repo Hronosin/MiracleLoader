@@ -47,6 +47,7 @@ public final class HookDispatch {
     private static volatile Entry[] entries = new Entry[0];
     private static volatile Site[] sites = new Site[0];
     private static volatile Redirection[] redirections = new Redirection[0];
+    private static volatile Wraps.Site[] wrapSites = new Wraps.Site[0];
 
     /** Arguments of a method without any: one array for every call, never written to. */
     public static final Object[] NO_ARGS = new Object[0];
@@ -80,6 +81,16 @@ public final class HookDispatch {
             Redirection[] grown = Arrays.copyOf(old, old.length + 1);
             grown[old.length] = r;
             redirections = grown;
+            return old.length;
+        }
+    }
+
+    static int registerWrapSite(Wraps.Site site) {
+        synchronized (LOCK) {
+            Wraps.Site[] old = wrapSites;
+            Wraps.Site[] grown = Arrays.copyOf(old, old.length + 1);
+            grown[old.length] = site;
+            wrapSites = grown;
             return old.length;
         }
     }
@@ -148,21 +159,34 @@ public final class HookDispatch {
                 }
                 yield chain(site, RETURN_CONTEXT, RETURN_MERGE);
             }
-            case "redirect" -> {
-                Redirection r = redirections[id];
-                MethodHandle h = replacement(r);
-                try {
-                    yield h.asType(type);
-                } catch (java.lang.invoke.WrongMethodTypeException e) {
-                    throw new IllegalStateException("RGCT: mod '" + r.modId() + "' replaces " + r.where() + " with something"
-                            + " that takes " + h.type() + ", but the call passes and expects " + type
-                            + (type.parameterCount() > 0 && h.type().parameterCount() == type.parameterCount() - 1
-                            ? " (an instance method's receiver comes first)" : ""), e);
-                }
-            }
+            case "redirect" -> replaced(redirections[id], type);
             default -> throw new IllegalArgumentException("RGCT: no such call site kind: " + name);
         };
         return new ConstantCallSite(target.asType(type));
+    }
+
+    /** A redirect's replacement, fitted to the call site it replaces. */
+    private static MethodHandle replaced(Redirection r, MethodType type) {
+        MethodHandle h = handle(r.replacement(), r.modId(), r.where());
+        try {
+            return h.asType(type);
+        } catch (java.lang.invoke.WrongMethodTypeException e) {
+            throw new IllegalStateException("RGCT: mod '" + r.modId() + "' replaces " + r.where() + " with something"
+                    + " that takes " + h.type() + ", but the call passes and expects " + type
+                    + (type.parameterCount() > 0 && h.type().parameterCount() == type.parameterCount() - 1
+                    ? " (an instance method's receiver comes first)" : ""), e);
+        }
+    }
+
+    /**
+     * Bootstrap for a wrapped call (since 1.14): {@code original} is the call itself, as the
+     * game's code makes it; the mods' layers go around it, or around a redirect's replacement.
+     */
+    public static CallSite bootstrapWrap(MethodHandles.Lookup caller, String name, MethodType type, int id,
+                                         MethodHandle original) {
+        Wraps.Site site = wrapSites[id];
+        MethodHandle bottom = site.redirect() >= 0 ? replaced(redirections[site.redirect()], type) : original.asType(type);
+        return new ConstantCallSite(Wraps.chain(site, bottom, type).asType(type));
     }
 
     /**
@@ -208,12 +232,11 @@ public final class HookDispatch {
     }
 
     /**
-     * The replacement of a redirected call, as a handle. A method reference to a static method (or
-     * a lambda that captures nothing) is called directly, with its own types; anything else is
-     * called through its interface method, bound to the object.
+     * A mod's function of a {@link Redirect} shape (a replacement, a wrapper...), as a handle. A
+     * method reference to a static method (or a lambda that captures nothing) is called directly,
+     * with its own types; anything else is called through its interface method, bound to the object.
      */
-    private static MethodHandle replacement(Redirection r) {
-        Object fn = r.replacement();
+    static MethodHandle handle(Object fn, String modId, String where) {
         if (fn instanceof MethodHandle mh) {
             return mh;
         }
@@ -235,18 +258,18 @@ public final class HookDispatch {
         for (Class<?> iface : fn.getClass().getInterfaces()) {
             if (iface.getEnclosingClass() == Redirect.class) {
                 for (java.lang.reflect.Method m : iface.getMethods()) {
-                    if (m.getName().equals("call") && java.lang.reflect.Modifier.isAbstract(m.getModifiers())) {
+                    if ((m.getName().equals("call") || m.getName().equals("modify"))
+                            && java.lang.reflect.Modifier.isAbstract(m.getModifiers())) {
                         try {
                             return MethodHandles.publicLookup().unreflect(m).bindTo(fn);
                         } catch (IllegalAccessException e) {
-                            throw new IllegalStateException("RGCT: can't call the replacement of " + r.where(), e);
+                            throw new IllegalStateException("RGCT: can't call what mod '" + modId + "' put at " + where, e);
                         }
                     }
                 }
             }
         }
-        throw new IllegalStateException("RGCT: the replacement of " + r.where() + " (mod '" + r.modId()
-                + "') isn't a Redirect shape");
+        throw new IllegalStateException("RGCT: what mod '" + modId + "' put at " + where + " isn't a Redirect shape");
     }
 
     private static void fireOne(Hook hook, Entry e, Object self) {

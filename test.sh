@@ -878,7 +878,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.13.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.14.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -935,6 +935,41 @@ expect_code callsite-cancel 0
 expect callsite-cancel "[callsite] between print and println, cancel=true"
 expect_not callsite-cancel " jumps"
 expect callsite-cancel "[FakeMinecraft] ticks=0"                        # cancelled before ticks++
+
+# --- wraps: stacked, void, by strings, private and super calls, around a redirect; modifyArg/Result -------
+run_with wrap "$T/wrap-mod.jar"
+expect_code wrap 0
+expect wrap "Steve jumps!"
+expect wrap "[wrap] outer, around Steve"
+expect wrap "[FakeMinecraft] jumpPower=2.84"                           # (0.42 + 1) * 2: the first wrap is outermost
+expect wrap "[FakeMinecraft] score=421"                                # 42 * 10 + 1: outermost changes the result last
+expect wrap "[FakeMinecraft] nobody score=1"
+expect wrap "[FakeMinecraft] Steve takes 30.0 damage from creeper"
+expect wrap "[FakeMinecraft] title=[modded]/STEVE"                     # around a redirect, and by strings
+expect wrap "[FakeMinecraft] secret=psst!..."                          # a private call
+expect wrap "[FakeMinecraft] describe=player, (entity)"                # a super call
+expect wrap "main                         wrap              <- wrap-mod  [net.minecraft.world.entity.player.Player.getJumpPower()F]"
+expect wrap "main                         modifyArg 1       <- wrap-mod  [net.minecraft.world.entity.player.Player.damage(FLjava/lang/String;)V]"
+expect wrap "has a wrap of net.minecraft.world.entity.player.Player.getScore()I in net.minecraft.world.entity.player.Player#title, but that method never makes that call"
+expect wrap "Gameplay: wrap-mod (Player#describe, Player#jumpFromGround, Player#secret, Player#title)"
+out="$(cat "$ROOT/build/test-runs/wrap/miracle.lock")"
+expect wrap-lock "net.minecraft.client.main.Main#main modifyResult [net.minecraft.world.entity.player.Player.getScore()I] x2"
+expect wrap-lock "net.minecraft.world.entity.player.Player#describe wrap [super net.minecraft.world.entity.Entity.describe()Ljava/lang/String;]"
+
+JAVA_OPTS="-Dwrap.skip=true" run_with wrap-skip "$T/wrap-mod.jar"
+expect_code wrap-skip 0
+expect_not wrap-skip " jumps"
+expect wrap-skip "[FakeMinecraft] ticks=1"                            # skipped the println, not the method
+
+JAVA_OPTS="-Dwrap.bad=void" run_with wrap-void "$T/wrap-mod.jar"
+expect_code wrap-void 1
+expect wrap-void "net.minecraft.world.entity.player.Player.explode()V returns nothing: wrap it with wrapVoid"
+JAVA_OPTS="-Dwrap.bad=arg" run_with wrap-arg "$T/wrap-mod.jar"
+expect_code wrap-arg 1
+expect wrap-arg "takes 2 argument(s), counted from 0 without the receiver: there's no argument 2"
+JAVA_OPTS="-Dwrap.bad=shape" run_with wrap-shape "$T/wrap-mod.jar"
+expect_code wrap-shape 1
+expect wrap-shape "the wrapper's original is a Call0, but the call takes 1 value(s), its receiver first: it's a Redirect.Call1"
 
 # --- channels: a library's stable and experimental versions --------------------------------------
 run_with chan-stable "$T/chan-user.jar" "$T/chan-lib.jar"

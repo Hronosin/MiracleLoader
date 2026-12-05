@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 1.13.0 |
+| Version | 1.14.0 |
 | Status | Draft. Describes the implementation at the commit it ships with; where they disagree, one of them has a bug. |
 | Covers | the `miracle` command line, `miracle-bake`, the `miracle-toolchain` library, and the parts of MiracleLoader they rely on |
 
@@ -601,7 +601,7 @@ mod miracle-toolchain 1.3.0
   ...
 ```
 
-- A line is `<class>#<method><descriptor> <where> [<effects>, priority n]`, effects as in the report (`observes`, `reads only`, `modifies return`, `sets args`, `cancels`, `cancels with a value`...); `<class> raw [whole class]` and `<class> rawBytes [whole class]` for raw patches; `<class> graft [<interface>: <n> field(s)]` for grafts (since 1.12.0); `<where>` is `@HEAD`, `@RETURN`, `intercept@HEAD`, `intercept@RETURN`, or (since 1.13.0, 8.14) `@CALL`, `@AFTER_CALL` or `intercept@CALL` followed by the call (`<owner>.<name><descriptor>`, binary names) and, for one call of several, ` #<n>`; the same hook twice reads `x2`. On an obfuscated game, names come from the baked variants' `rgct-names.txt` where available. Lines are sorted, mods by id: the file diffs well in version control.
+- A line is `<class>#<method><descriptor> <where> [<effects>, priority n]`, effects as in the report (`observes`, `reads only`, `modifies return`, `sets args`, `cancels`, `cancels with a value`...); `<class> raw [whole class]` and `<class> rawBytes [whole class]` for raw patches; `<class> graft [<interface>: <n> field(s)]` for grafts (since 1.12.0); `<class>#<method><descriptor> wrap [<call>]`, `modifyArg <n> [<call>]` and `modifyResult [<call>]` for wraps (since 1.14.0, 8.15); `<where>` is `@HEAD`, `@RETURN`, `intercept@HEAD`, `intercept@RETURN`, or (since 1.13.0, 8.14) `@CALL`, `@AFTER_CALL` or `intercept@CALL` followed by the call (`<owner>.<name><descriptor>`, binary names) and, for one call of several, ` #<n>`; the same hook twice reads `x2`. On an obfuscated game, names come from the baked variants' `rgct-names.txt` where available. Lines are sorted, mods by id: the file diffs well in version control.
 - Patches made through `onBehalfOf` (8.6) count for the dependent mod: a library's patches are listed under the mod that asked for them.
 - Each start compares. No lock yet: pin it. A lock pinned on another game (version or side): pin afresh, saying so. Same patches: say so; if only versions changed, rewrite quietly. Different patches: print, per mod, `<id> <old> -> <new>` (or `(new)`, `(gone)`, `(same version, different patches: a setting?)`) and the `+`/`-` lines.
 - `-Dmiracle.lock`: `update` (default) prints the difference and pins the new state; `strict` prints it and stops the game without touching the file (delete it, or start once with `update`, to accept); `off` does nothing. Another value stops the game.
@@ -677,7 +677,7 @@ A mod that names notable kinds gets one line: `Reach: <id> starts processes, use
 
 ### 8.13 Gameplay (since 1.11.0)
 
-After the freeze, the loader works out which mods change how the game plays, not only how it looks, from `miracle.lock`'s lines (8.7): a mod is listed when one of its patches is on a class under `net.minecraft.world.` (the game's own rules, which a client also runs for its own player) and does more than observe or read (`[observes]` and `[reads only]` don't count; changing effects, effects unknown, redirects and whole-class patches do). The first-party libraries' own patches (`miracle-toolchain`, `event-horizon`) are machinery and don't count; what they patch on behalf of a mod is that mod's (8.6). `Mods.gameplay()` returns mod id to `Class#method` (simple class names, in order, without repeats). On a client with any, the log says `Gameplay: <mod> (<Class#method>, ...), ... change(s) how the game plays, not only how it looks. On a server without them, that's cheating in its eyes: anti-cheats may kick or ban, and many servers' rules forbid it.`
+After the freeze, the loader works out which mods change how the game plays, not only how it looks, from `miracle.lock`'s lines (8.7): a mod is listed when one of its patches is on a class under `net.minecraft.world.` (the game's own rules, which a client also runs for its own player) and does more than observe or read (`[observes]` and `[reads only]` don't count; changing effects, effects unknown, redirects, wraps (since 1.14.0) and whole-class patches do). The first-party libraries' own patches (`miracle-toolchain`, `event-horizon`) are machinery and don't count; what they patch on behalf of a mod is that mod's (8.6). `Mods.gameplay()` returns mod id to `Class#method` (simple class names, in order, without repeats). On a client with any, the log says `Gameplay: <mod> (<Class#method>, ...), ... change(s) how the game plays, not only how it looks. On a server without them, that's cheating in its eyes: anti-cheats may kick or ban, and many servers' rules forbid it.`
 
 It's a label read from the code, not a verdict: a mod that changes a rule only the server runs (spawning) is listed too, and one that hides what it does isn't. The library asks the player before Multiplayer (9.14).
 
@@ -689,6 +689,16 @@ It's a label read from the code, not a verdict: a mod that changes a rule only t
 - `interceptCall`: as `interceptHead` (the same `HookContext`, priorities and merging between mods, 8.4's rules), run right before the call. Argument changes are stored into the method's parameters, so they count from there on, not for the call itself. Cancelling returns from the method at that point, with the value asked for if it returns one.
 - At one instruction, `atCall` hooks run first, then the merged intercept; `afterCall` hooks after the call. Mods' hooks run in load order.
 - A method that makes the call fewer than `nth + 1` times (or never) gets a warning at the freeze: `hooks <class>#<method> <where>, but that method never makes that call [that many times]`. The report lists `<where>  <- <mod>  [<effects>]` with `<where>` as in 8.7.
+
+### 8.15 Wraps (since 1.14.0)
+
+`MethodTarget.wrap(call, wrapper)`, `wrapVoid(call, wrapper)`, `modifyArg(Call call, int n, Redirect.Modify<T> change)` and `modifyResult(Call call, Redirect.Modify<T> change)` put a layer around every instruction of the target method that makes `call` (matched as a redirect's, 8.14; a `new` and `super(...)`/`this(...)` are never wrapped, and a `new` is refused at registration).
+
+- `wrap` takes a call of shape `Redirect.CallN` (a method reference, or `Rgct.call`/`Rgct.superCall` with any `Redirect.WrapCallN`) and a `Redirect.WrapCallN` wrapper: the call's `N` values (receiver first for an instance call), then `original`, a `Redirect.CallN` that runs the rest of the layers and the call. `wrapVoid` is the same with `DoN` and `WrapDoN`. The wrapper returns what the call site gets; it MAY call `original` any number of times, with any values. Refused at registration: `wrap` of a call that returns `void`, `wrapVoid` of one that doesn't. When the call is first made, a wrapper whose last parameter isn't `Redirect.CallN`/`DoN` of the call's `N`, or whose types don't fit the call site, stops the game naming both.
+- `modifyArg`: `change` gets argument `n` (from 0, receiver excluded) and returns its replacement; `modifyResult`: gets what the call returned and returns the replacement. Refused at registration: an `n` the call's descriptor doesn't have, `modifyResult` of a `void` call. A `change` that doesn't take and return the value's type stops the game the first time the call is made.
+- Layers: all of one instruction's wraps, of every mod, in load order (registration order within a mod), the first outermost: it gets the arguments first and the result last; `modifyArg` filters arguments on the way in, `modifyResult` the result on the way out. The innermost layer calls the instruction's own method (as a constant method handle of the same kind: static, virtual, interface or special), or a redirect's replacement (8.4) when one replaces the call there. `atCall`/`afterCall`/`interceptCall` hooks at the same instruction run outside all layers.
+- The call site is an `invokedynamic` bound once; `original` is an object whose handle is a constant to the JIT. Primitive values are boxed on their way to and from a wrapper.
+- A wrap in a method that makes the call nowhere gets a warning at class load: `mod '<id>' has a <wrap|modifyArg n|modifyResult> of <call> in <class>#<method>, but that method never makes that call`. The report lists `<method>  <wrap|modifyArg n|modifyResult>  <- <mod>  [<call>]`.
 
 ## 9. The library
 
