@@ -437,6 +437,13 @@ public final class TransformRegistry {
     synchronized void addGraft(String className, String modId, Class<?> iface) {
         checkOpen();
         Graft.Patch g = Graft.read(modId, iface);
+        for (Graft.Slot s : g.slots()) {
+            if (s.isLimb() && !s.owner().equals(className)) {
+                throw new IllegalArgumentException("mod '" + modId + "', graft " + g.simpleName() + ": the limb " + s.name()
+                        + " reaches into " + s.owner() + ", but the graft goes on " + className + ". A limb reaches into"
+                        + " the class it's grafted on, which declares the member itself.");
+            }
+        }
         ClassPatches patches = patchesFor(className);
         for (Graft.Patch other : patches.grafts) {
             if (other.iface().equals(g.iface())) {
@@ -607,7 +614,8 @@ public final class TransformRegistry {
             }
             for (Graft.Patch g : e.getValue().grafts) {
                 counted.computeIfAbsent(g.modId(), k -> new TreeMap<>())
-                        .merge(cls + " graft [" + g.iface().replace('/', '.') + ": " + g.slots().size() + " field(s)]", 1, Integer::sum);
+                        .merge(cls + " graft [" + g.iface().replace('/', '.') + ": " + g.fields() + " field(s)"
+                                + (g.limbs() > 0 ? ", " + g.limbs() + " limb(s)" : "") + "]", 1, Integer::sum);
             }
             for (RawPatch r : e.getValue().raws) {
                 counted.computeIfAbsent(r.modId(), k -> new TreeMap<>()).merge(cls + " raw [whole class]", 1, Integer::sum);

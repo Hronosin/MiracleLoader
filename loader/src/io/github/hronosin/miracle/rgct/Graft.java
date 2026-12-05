@@ -5,6 +5,12 @@ import io.github.hronosin.miracle.Log;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.classfile.AccessFlags;
+import java.lang.classfile.Annotation;
+import java.lang.classfile.AnnotationElement;
+import java.lang.classfile.AnnotationValue;
+import java.lang.classfile.Attributes;
+import java.lang.classfile.CodeBuilder;
+import java.lang.classfile.FieldModel;
 import java.lang.classfile.ClassBuilder;
 import java.lang.classfile.ClassElement;
 import java.lang.classfile.ClassFile;
@@ -31,19 +37,37 @@ import java.util.Set;
  * they are, as Java has it. Every abstract method's name starts with the mod's id and a
  * {@code $} ({@code halo-mod}: {@code halo_mod$}), so two mods can't meet, nor a mod the game.
  *
+ * <p>A method marked {@link Limb} (since 1.15) makes no field: it reaches for a field or a method
+ * the class already has, private ones included. One the class doesn't have is a dead limb: warned
+ * about when the class loads, and it throws if called.
+ *
  * <p>Read from the interface's bytes, not by reflection: reflection would load the game classes
  * its methods name, and in {@code transform()} that's too early.
  */
 final class Graft {
 
-    /** One field: its name (the accessors' name), its type, and which of the two accessors there are. */
-    record Slot(String name, String descriptor, boolean getter, boolean setter) {
+    /**
+     * One field: its name (the accessors' name), its type, and which of the two accessors there are.
+     * A limb's field is the class's own {@code member} of {@code owner} (dotted); a limb's method
+     * has {@code method} set and its whole descriptor as {@code descriptor}.
+     */
+    record Slot(String name, String descriptor, boolean getter, boolean setter, String owner, String member,
+                boolean method) {
+        Slot(String name, String descriptor, boolean getter, boolean setter) {
+            this(name, descriptor, getter, setter, null, null, false);
+        }
+
+        boolean isLimb() {
+            return member != null;
+        }
+
         @Override
         public String toString() {
-            String type = descriptor;
-            ClassDesc d = ClassDesc.ofDescriptor(descriptor);
-            type = d.displayName();
-            return name.substring(name.indexOf('$') + 1) + " " + type;
+            if (method) {
+                return "limb " + member + descriptor;
+            }
+            String type = ClassDesc.ofDescriptor(descriptor).displayName();
+            return isLimb() ? "limb " + member + " " + type : name.substring(name.indexOf('$') + 1) + " " + type;
         }
     }
 
@@ -55,6 +79,14 @@ final class Graft {
 
         String what() {
             return simpleName() + (slots.isEmpty() ? "" : ": " + String.join(", ", slots.stream().map(Slot::toString).toList()));
+        }
+
+        long fields() {
+            return slots.stream().filter(x -> !x.isLimb()).count();
+        }
+
+        long limbs() {
+            return slots.stream().filter(Slot::isLimb).count();
         }
     }
 
@@ -98,6 +130,8 @@ final class Graft {
         String prefix = prefix(modId);
         Map<String, String> getters = new LinkedHashMap<>();
         Map<String, String> setters = new LinkedHashMap<>();
+        Map<String, String> limbFields = new LinkedHashMap<>();     // accessor name -> "Owner#field"
+        List<Slot> limbMethods = new ArrayList<>();
         Set<String> defaults = new LinkedHashSet<>();
         for (MethodModel mm : m.methods()) {
             String name = mm.methodName().stringValue();
@@ -114,6 +148,19 @@ final class Graft {
             if (!name.startsWith(prefix) || name.length() == prefix.length()) {
                 throw new IllegalArgumentException(who + ": " + name + desc + " has to be named " + prefix
                         + "<something>, so it can't meet another mod's or the game's");
+            }
+            String[] limb = limb(mm, who + ": " + name + desc);
+            if (limb != null && limb[0].equals("method")) {
+                int hash = limb[1].indexOf('#');
+                limbMethods.add(new Slot(name, desc, false, false, limb[1].substring(0, hash), limb[1].substring(hash + 1), true));
+                continue;
+            }
+            if (limb != null) {
+                String before = limbFields.put(name, limb[1]);
+                if (before != null && !before.equals(limb[1])) {
+                    throw new IllegalArgumentException(who + ": " + name + "'s getter and setter reach for two fields ("
+                            + before + ", " + limb[1] + "): one name, one field");
+                }
             }
             if (type.parameterCount() == 0 && !type.returnType().equals(ConstantDescs.CD_void)) {
                 getters.put(name, type.returnType().descriptorString());
@@ -134,10 +181,64 @@ final class Graft {
                 throw new IllegalArgumentException(who + ": " + n + "'s getter is " + ClassDesc.ofDescriptor(g).displayName()
                         + " and its setter takes " + ClassDesc.ofDescriptor(s).displayName() + ": one field has one type");
             }
-            slots.add(new Slot(n, g != null ? g : s, g != null, s != null));
+            String limb = limbFields.get(n);
+            if (limb != null && !allLimbs(m, n)) {
+                throw new IllegalArgumentException(who + ": " + n + " is a limb in one accessor and a field in the other");
+            }
+            int hash = limb == null ? -1 : limb.indexOf('#');
+            slots.add(limb == null ? new Slot(n, g != null ? g : s, g != null, s != null)
+                    : new Slot(n, g != null ? g : s, g != null, s != null, limb.substring(0, hash), limb.substring(hash + 1), false));
         }
+        slots.addAll(limbMethods);
         return new Patch(modId, m.thisClass().asInternalName(), List.copyOf(slots), Set.copyOf(defaults));
     }
+
+    /** {@code {"field"|"method", "Owner#member"}} for a method marked {@link Limb}, else null. */
+    private static String[] limb(MethodModel mm, String who) {
+        var attr = mm.findAttribute(Attributes.runtimeVisibleAnnotations());
+        if (attr.isEmpty()) {
+            return null;
+        }
+        for (Annotation a : attr.get().annotations()) {
+            if (!a.className().equalsString(LIMB)) {
+                continue;
+            }
+            String field = "";
+            String method = "";
+            for (AnnotationElement e : a.elements()) {
+                if (e.value() instanceof AnnotationValue.OfString v) {
+                    if (e.name().equalsString("field")) {
+                        field = v.stringValue();
+                    } else if (e.name().equalsString("method")) {
+                        method = v.stringValue();
+                    }
+                }
+            }
+            if (field.isEmpty() == method.isEmpty()) {
+                throw new IllegalArgumentException(who + ": a limb reaches for a field or a method: say which, once");
+            }
+            String what = field.isEmpty() ? method : field;
+            int hash = what.indexOf('#');
+            if (hash <= 0 || hash == what.length() - 1 || what.indexOf('#', hash + 1) >= 0 || what.contains("(")) {
+                throw new IllegalArgumentException(who + ": a limb is \"<class>#<member>\", like"
+                        + " \"net.minecraft.world.entity.LivingEntity#noJumpDelay\", not \"" + what + "\"");
+            }
+            return new String[] {field.isEmpty() ? "method" : "field", what};
+        }
+        return null;
+    }
+
+    /** Every accessor named {@code name} is marked a limb (a getter could be, and its setter not). */
+    private static boolean allLimbs(ClassModel m, String name) {
+        for (MethodModel mm : m.methods()) {
+            if (mm.methodName().equalsString(name) && limb(mm, name) == null) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static final String LIMB = "L" + Limb.class.getName().replace('.', '/') + ";";
 
     /** The class transform that grafts {@code grafts} onto {@code className}. */
     static ClassTransform apply(String className, List<Patch> grafts) {
@@ -145,6 +246,8 @@ final class Graft {
         return ClassTransform.ofStateful(() -> new ClassTransform() {
             boolean interfacesSeen;
             boolean checked;
+            final Map<String, AccessFlags> fields = new LinkedHashMap<>();    // "name:desc" -> flags, for limbs
+            final Map<String, AccessFlags> methods = new LinkedHashMap<>();   // "name(desc)" -> flags
 
             @Override
             public void accept(ClassBuilder builder, ClassElement element) {
@@ -165,11 +268,16 @@ final class Graft {
                                 + ", an interface: grafts go onto classes");
                     }
                 }
+                if (element instanceof FieldModel fm) {
+                    fields.put(fm.fieldName().stringValue() + ":" + fm.fieldType().stringValue(), fm.flags());
+                }
                 if (element instanceof MethodModel mm) {
                     String sig = mm.methodName().stringValue() + mm.methodType().stringValue();
+                    methods.put(sig, mm.flags());
                     for (Patch g : grafts) {
                         for (Slot s : g.slots()) {
-                            if (sig.equals(s.name() + "()" + s.descriptor()) || sig.equals(s.name() + "(" + s.descriptor() + ")V")) {
+                            if (s.method() ? sig.equals(s.name() + s.descriptor())
+                                    : sig.equals(s.name() + "()" + s.descriptor()) || sig.equals(s.name() + "(" + s.descriptor() + ")V")) {
                                 throw new IllegalStateException("RGCT: " + g.modId() + "'s graft " + g.simpleName() + " on "
                                         + className + " needs " + s.name() + ", which the class already has");
                             }
@@ -194,6 +302,14 @@ final class Graft {
                 }
                 for (Patch g : grafts) {
                     for (Slot s : g.slots()) {
+                        if (s.method()) {
+                            limbMethod(builder, g, s);
+                            continue;
+                        }
+                        if (s.isLimb()) {
+                            limbField(builder, g, s);
+                            continue;
+                        }
                         ClassDesc type = ClassDesc.ofDescriptor(s.descriptor());
                         TypeKind kind = TypeKind.from(type);
                         builder.withField(s.name(), type, ClassFile.ACC_PRIVATE | ClassFile.ACC_SYNTHETIC);
@@ -208,6 +324,104 @@ final class Graft {
                     }
                 }
             }
+
+            /** A limb's getter and setter: the class's own field, read and written. */
+            private void limbField(ClassBuilder builder, Patch g, Slot s) {
+                ClassDesc type = ClassDesc.ofDescriptor(s.descriptor());
+                TypeKind kind = TypeKind.from(type);
+                AccessFlags f = fields.get(s.member() + ":" + s.descriptor());
+                String dead = null;
+                if (f == null) {
+                    String other = fields.keySet().stream().filter(k -> k.startsWith(s.member() + ":")).findFirst().orElse(null);
+                    dead = other == null ? "the class has no such field"
+                            : "the field is " + ClassDesc.ofDescriptor(other.substring(other.indexOf(':') + 1)).displayName()
+                            + ", not " + type.displayName();
+                }
+                boolean isStatic = f != null && f.has(AccessFlag.STATIC);
+                String why = dead;
+                if (s.getter()) {
+                    builder.withMethodBody(s.name(), MethodTypeDesc.of(type), ClassFile.ACC_PUBLIC, cb -> {
+                        if (why != null) {
+                            die(cb, NO_FIELD, g, s, why);
+                        } else if (isStatic) {
+                            cb.getstatic(self, s.member(), type).return_(kind);
+                        } else {
+                            cb.aload(0).getfield(self, s.member(), type).return_(kind);
+                        }
+                    });
+                }
+                if (s.setter()) {
+                    String setWhy = why != null ? why : f.has(AccessFlag.FINAL) ? "the field is final: a limb reads it, not sets it" : null;
+                    if (setWhy != null && why == null) {
+                        warn(g, s, setWhy, false);
+                    }
+                    builder.withMethodBody(s.name(), MethodTypeDesc.of(ConstantDescs.CD_void, type), ClassFile.ACC_PUBLIC, cb -> {
+                        if (setWhy != null) {
+                            die(cb, NO_FIELD, g, s, setWhy);
+                        } else if (isStatic) {
+                            cb.loadLocal(kind, 1).putstatic(self, s.member(), type).return_();
+                        } else {
+                            cb.aload(0).loadLocal(kind, 1).putfield(self, s.member(), type).return_();
+                        }
+                    });
+                }
+                if (why != null) {
+                    warn(g, s, why, true);
+                }
+            }
+
+            /** A limb's call: the class's own method, as the class would call it. */
+            private void limbMethod(ClassBuilder builder, Patch g, Slot s) {
+                MethodTypeDesc type = MethodTypeDesc.ofDescriptor(s.descriptor());
+                AccessFlags f = methods.get(s.member() + s.descriptor());
+                String why = f == null ? (methods.keySet().stream().anyMatch(k -> k.startsWith(s.member() + "("))
+                        ? "its " + s.member() + " takes or returns something else"
+                        : "the class has no such method") : null;
+                if (why != null) {
+                    warn(g, s, why, true);
+                }
+                builder.withMethodBody(s.name(), type, ClassFile.ACC_PUBLIC, cb -> {
+                    if (why != null) {
+                        die(cb, NO_METHOD, g, s, why);
+                        return;
+                    }
+                    boolean isStatic = f.has(AccessFlag.STATIC);
+                    if (!isStatic) {
+                        cb.aload(0);
+                    }
+                    int slot = 1;
+                    for (ClassDesc p : type.parameterList()) {
+                        TypeKind k = TypeKind.from(p);
+                        cb.loadLocal(k, slot);
+                        slot += k.slotSize();
+                    }
+                    if (isStatic) {
+                        cb.invokestatic(self, s.member(), type);
+                    } else if (f.has(AccessFlag.PRIVATE)) {
+                        cb.invokespecial(self, s.member(), type);
+                    } else {
+                        cb.invokevirtual(self, s.member(), type);
+                    }
+                    cb.return_(TypeKind.from(type.returnType()));
+                });
+            }
+
+            private void warn(Patch g, Slot s, String why, boolean version) {
+                Log.warn("RGCT: " + g.modId() + "'s limb " + g.simpleName() + "." + s.name() + " reaches for "
+                        + className + "#" + s.member() + (s.method() ? s.descriptor() : "") + ", but " + why
+                        + ". A dead limb: it throws if pulled." + (version ? " Wrong game version?" : ""));
+            }
+
+            private void die(CodeBuilder cb, ClassDesc error, Patch g, Slot s, String why) {
+                cb.new_(error).dup()
+                        .loadConstant(g.modId() + "'s limb " + g.simpleName() + "." + s.name() + " is dead: " + className + "#"
+                                + s.member() + (s.method() ? s.descriptor() : "") + ": " + why)
+                        .invokespecial(error, "<init>", MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_String))
+                        .athrow();
+            }
         });
     }
+
+    private static final ClassDesc NO_FIELD = ClassDesc.of("java.lang.NoSuchFieldError");
+    private static final ClassDesc NO_METHOD = ClassDesc.of("java.lang.NoSuchMethodError");
 }

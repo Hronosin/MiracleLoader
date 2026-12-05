@@ -1,0 +1,2 @@
+id = "limb-mod"
+entrypoint = "test.limb.LimbMod"

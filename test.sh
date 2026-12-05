@@ -878,7 +878,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.14.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.15.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -970,6 +970,29 @@ expect wrap-arg "takes 2 argument(s), counted from 0 without the receiver: there
 JAVA_OPTS="-Dwrap.bad=shape" run_with wrap-shape "$T/wrap-mod.jar"
 expect_code wrap-shape 1
 expect wrap-shape "the wrapper's original is a Call0, but the call takes 1 value(s), its receiver first: it's a Redirect.Call1"
+
+# --- limbs: a graft reaching into the class's own fields and methods, private and static ones too ------
+run_with limb "$T/limb-mod.jar"
+expect_code limb 0
+expect limb "[limb] ticks=1 name=Steve whisper=hi... both=Steve/1"
+expect limb "[limb] ticks now 100"
+expect limb "[FakeMinecraft] ticks=100"                               # a static field, set through a limb
+expect limb "the field is final: a limb reads it, not sets it. A dead limb: it throws if pulled."
+expect limb "limb-mod's limb LimbMod.Reach.limb_mod\$mana reaches for net.minecraft.world.entity.player.Player#mana, but the class has no such field. A dead limb: it throws if pulled. Wrong game version?"
+expect limb "[limb] limb-mod's limb LimbMod.Reach.limb_mod\$mana is dead: net.minecraft.world.entity.player.Player#mana: the class has no such field"
+expect limb "[limb] limb-mod's limb LimbMod.Reach.limb_mod\$shout is dead: net.minecraft.world.entity.player.Player#whisper(Ljava/lang/String;I)Ljava/lang/String;: its whisper takes or returns something else"
+expect limb "<- limb-mod  [+ LimbMod.Reach: limb ticks int, limb name String, limb mana int, limb whisper(Ljava/lang/String;)Ljava/lang/String;"
+out="$(cat "$ROOT/build/test-runs/limb/miracle.lock")"
+expect limb-lock "net.minecraft.world.entity.player.Player graft [test.limb.LimbMod\$Reach: 0 field(s), 5 limb(s)]"
+JAVA_OPTS="-Dlimb.bad=elsewhere" run_with limb-elsewhere "$T/limb-mod.jar"
+expect_code limb-elsewhere 1
+expect limb-elsewhere "the limb limb_mod\$ticks2 reaches into net.minecraft.world.entity.player.Player, but the graft goes on net.minecraft.world.entity.Entity"
+JAVA_OPTS="-Dlimb.bad=twice" run_with limb-twice "$T/limb-mod.jar"
+expect_code limb-twice 1
+expect limb-twice "a limb reaches for a field or a method: say which, once"
+JAVA_OPTS="-Dlimb.bad=format" run_with limb-format "$T/limb-mod.jar"
+expect_code limb-format 1
+expect limb-format "a limb is \"<class>#<member>\", like \"net.minecraft.world.entity.LivingEntity#noJumpDelay\", not \"ticks\""
 
 # --- channels: a library's stable and experimental versions --------------------------------------
 run_with chan-stable "$T/chan-user.jar" "$T/chan-lib.jar"

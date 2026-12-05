@@ -22,6 +22,7 @@ import java.lang.classfile.attribute.ExceptionsAttribute;
 import java.lang.classfile.attribute.InnerClassInfo;
 import java.lang.classfile.attribute.InnerClassesAttribute;
 import java.lang.classfile.attribute.RecordAttribute;
+import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
 import java.lang.classfile.attribute.RecordComponentInfo;
 import java.lang.classfile.attribute.SignatureAttribute;
 import java.lang.classfile.constantpool.ClassEntry;
@@ -346,12 +347,54 @@ final class Remapper {
                             .map(c -> mapCd(c.asSymbol())).toList()));
                     case SignatureAttribute ignored -> {
                     }
+                    case RuntimeVisibleAnnotationsAttribute a -> mb.with(mapLimbs(a, desc));
                     case Attribute<?> a -> mb.with((MethodElement) a);
                     default -> {
                     }
                 }
             }
         });
+    }
+
+    private static final String LIMB = "Lio/github/hronosin/miracle/rgct/Limb;";
+
+    /**
+     * A graft's {@code @Limb(field = "a.b.Owner#name")} or {@code (method = ...)}: the class and
+     * member, translated like any reference (and so checked against every version). A field's type
+     * is the accessor's (a getter's return, a setter's parameter); a method's descriptor is the
+     * accessor's own.
+     */
+    private RuntimeVisibleAnnotationsAttribute mapLimbs(RuntimeVisibleAnnotationsAttribute a, String desc) {
+        if (a.annotations().stream().noneMatch(x -> x.className().equalsString(LIMB))) {
+            return a;
+        }
+        List<java.lang.classfile.Annotation> out = new ArrayList<>();
+        for (java.lang.classfile.Annotation an : a.annotations()) {
+            if (!an.className().equalsString(LIMB)) {
+                out.add(an);
+                continue;
+            }
+            List<java.lang.classfile.AnnotationElement> els = new ArrayList<>();
+            for (java.lang.classfile.AnnotationElement e : an.elements()) {
+                String v = e.value() instanceof java.lang.classfile.AnnotationValue.OfString str ? str.stringValue() : null;
+                int hash = v == null ? -1 : v.indexOf('#');
+                if (hash <= 0) {
+                    els.add(e);
+                    continue;
+                }
+                boolean method = e.name().equalsString("method");
+                String owner = v.substring(0, hash).replace('.', '/');
+                String member = v.substring(hash + 1);
+                MethodTypeDesc t = MethodTypeDesc.ofDescriptor(desc);
+                String memberDesc = method ? desc
+                        : (t.parameterCount() == 0 ? t.returnType() : t.parameterType(0)).descriptorString();
+                String jarName = mapMember(owner, member, memberDesc, method);
+                els.add(java.lang.classfile.AnnotationElement.ofString(e.name().stringValue(),
+                        mapClass(owner).replace('/', '.') + "#" + jarName));
+            }
+            out.add(java.lang.classfile.Annotation.of(an.classSymbol(), els));
+        }
+        return RuntimeVisibleAnnotationsAttribute.of(out);
     }
 
     // --- code -----------------------------------------------------------------------------------

@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 1.14.0 |
+| Version | 1.15.0 |
 | Status | Draft. Describes the implementation at the commit it ships with; where they disagree, one of them has a bug. |
 | Covers | the `miracle` command line, `miracle-bake`, the `miracle-toolchain` library, and the parts of MiracleLoader they rely on |
 
@@ -404,7 +404,7 @@ For every target version `miracle-bake` builds a dictionary (the version's class
 - **native** (unobfuscated) versions: each reference MUST exist in that version, directly or through a superclass or interface.
 - **obfuscated** versions: each reference is translated through the mappings, then MUST exist.
 
-RGCT targets are references too: on every version, the target class and method MUST exist. References into the JDK, the loader and third-party libraries (Brigadier, DataFixerUpper...) are not checked.
+RGCT targets are references too: on every version, the target class and method MUST exist. So are limbs (since 1.15.0, 8.12): a field or method named in a `@Limb` MUST exist in the class it names. References into the JDK, the loader and third-party libraries (Brigadier, DataFixerUpper...) are not checked.
 
 **Library mods.** Classes of a library mod given with `--lib` (the toolchain passes the library for projects that use it) are looked *through*: a mod class extending a library class that extends a game class (a `Reliquary` subclass, say) inherits game members through it, and its overrides of game methods are game overrides. Without `--lib`, such references end at the library class and are counted as `into libraries unchecked`, and on obfuscated versions the overrides would keep their readable names and never be called.
 
@@ -674,6 +674,14 @@ A mod that names notable kinds gets one line: `Reach: <id> starts processes, use
 - Every abstract method MUST be named `<prefix><something>`, the prefix being the mod's id with `-` and `.` as `_`, then `$` (`jump-counter`: `jump_counter$`), and MUST be a getter (no parameters, not `void`) or a setter (one parameter, `void`). A getter and a setter of one name MUST have one type. Each name becomes a private synthetic field of the target class, named like the methods, of that type, starting at its default value; the getter returns it, the setter sets it. Default methods are left to Java; static and private ones are the interface's own. `iface` MUST NOT extend other interfaces.
 - Refused at registration with an `IllegalArgumentException` saying why: anything above broken, a class that isn't a public interface, the same interface twice on one class, and one name in two grafts of one mod. Refused when the class loads: a target that is an interface, and a target that already declares one of the accessors. Warned about: a default method the target declares too (the target's wins).
 - The report lists `<graft>  graft  <- <mod>  [+ <Interface>: <name> <type>, ...]`, names without the prefix. Grafts don't count for 8.13.
+
+**Limbs** (since 1.15.0). An abstract method of a graft annotated `@io.github.hronosin.miracle.rgct.Limb` (runtime retention) makes no field: `field = "<class>#<name>"` or `method = "<class>#<name>"`, exactly one of them, `<class>` the binary name of the graft's target (refused at registration otherwise: anything but one `#` with text on both sides, both or neither element set, another class). Prefix rules as above.
+
+- A field limb is a getter or a setter; a getter and a setter of one name MUST name the same field (and both be limbs). They read and write the target's field of that name whose descriptor is the accessor's type (`getstatic`/`putstatic` for a static one).
+- A method limb calls the target's method of that name and the limb's own descriptor, with the limb's arguments: `invokestatic` for a static one, `invokespecial` for a private one, `invokevirtual` otherwise.
+- The member MUST be declared by the target itself. When the target class is transformed, a limb whose member isn't there (or a field of another type, or a setter of a `final` field) is a dead limb: warned about (`RGCT: <mod>'s limb <Interface>.<name> reaches for <class>#<member>, but <why>. A dead limb: it throws if pulled.`), and its body throws `NoSuchFieldError` or `NoSuchMethodError` with the same reason.
+- `miracle-bake` treats each limb as a reference to its member (6.2): checked on every version, translated on obfuscated ones (the class and member names in the annotation; the descriptor from the limb's own, translated).
+- The report lists field limbs as `limb <member> <type>` and method limbs as `limb <member><descriptor>` among the graft's fields; `miracle.lock` as `<class> graft [<interface>: <n> field(s), <m> limb(s)]` (`, <m> limb(s)` only when there are any).
 
 ### 8.13 Gameplay (since 1.11.0)
 
