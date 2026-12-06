@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 1.17.0 |
+| Version | 1.18.0 |
 | Status | Draft. Describes the implementation at the commit it ships with; where they disagree, one of them has a bug. |
 | Covers | the `miracle` command line, `miracle-bake`, the `miracle-toolchain` library, and the parts of MiracleLoader they rely on |
 
@@ -718,6 +718,15 @@ It's a label read from the code, not a verdict: a mod that changes a rule only t
 - Locals don't count as an effect: a hook that only reads them is `[reads only]`.
 - `setLocal(String name, Object value)` and `setLocal(Class<T> type, int n, T value)` (since 1.17.0) store a new value for a non-parameter entry (a parameter: `IllegalArgumentException`, use `setArg`); a primitive's box MUST be exactly the local's (else `IllegalArgumentException`), a reference is cast on the way back. After the intercept hooks at the head or a call return (and the arguments are written back), the site stores every captured non-parameter local back into its slot. At a return, and at a site none of whose hooks may set locals (`setLocal` called in the lambda or a method of its own class, or a hook RGCT can't read), `setLocal` throws `IllegalStateException` saying why. A hook that may set locals has the effect `changes locals` (4, 8.13).
 - These methods live on `io.github.hronosin.miracle.rgct.Here`; `HookContext`'s delegate to it. Wraps (8.15) get one too, since 1.17.0: `original.here()` in a wrapper (any other `Redirect.CallN`/`DoN` throws `IllegalStateException`), and `modifyArg(Call, int, Redirect.ModifyHere<T>)` / `modifyResult(Call, Redirect.ModifyHere<T>)`, whose `change` takes `(value, here)`. A wrapped call whose layers may read locals passes the locals in scope (as above) in one `Object[]` after the call's values; every layer at that call sees the same array, so a change shows to the layers inside it, and when a layer may set locals, the array is stored back into the slots after the call returns.
+
+### 8.17 Fields (since 1.18.0)
+
+`Rgct.harvest(owner, name, descriptor)` and `Rgct.sow(owner, name, descriptor)` name the reads (`getfield`, `getstatic`) and the writes (`putfield`, `putstatic`) of a field, `descriptor` being its field descriptor (`V`, a method descriptor or an empty one is refused at once). Each is a `Rgct.Call` for a pseudo-method named `<field>` + `name` (never a real method's name: the JVM allows no `<` but in `<init>` and `<clinit>`), of descriptor `()<descriptor>` for a read and `(<descriptor>)V` for a write, and is accepted wherever a `Call` is: `redirect`, `wrap`/`wrapVoid`, `modifyArg`/`modifyResult`, `atCall`/`afterCall`/`interceptCall` (8.4, 8.14, 8.15).
+
+- An instruction matches when it's a read or a write as named, of a field of that name and type, through `owner` or a subtype of it; static ones as `invokestatic` calls (no receiver), others with the object first.
+- The innermost layer of a wrap reads or writes the field itself (a constant getter or setter method handle).
+- Labels, in the report and `miracle.lock`: `harvest <owner>.<name>:<descriptor>` and `sow <owner>.<name>:<descriptor>`.
+- `miracle-bake` translates the three strings as a field reference (6.2), and checks the field on every version.
 
 ## 9. The library
 

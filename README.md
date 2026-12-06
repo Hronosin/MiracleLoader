@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.17.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.18.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -437,6 +437,24 @@ rgct.target("net.minecraft.world.entity.LivingEntity")
 - **`atCall` and `afterCall` observe.** `interceptCall` is `interceptHead` in the middle: the hook sees the method's arguments as they are by then and may change them (from there on: the call's own are already made), and may cancel the method at that spot, with a value if it returns one. Several mods' intercepts at one call merge as at the head.
 - In a constructor `self` is null: the object isn't made until `super(...)` returns, and a hook may come before.
 - **In the report and `miracle.lock`** like any hook, with where: `@CALL net.minecraft.world.entity.player.Player.getScore()I #1 <- my-mod`.
+
+### Fields: `Rgct.harvest` and `Rgct.sow`
+
+In Mixin, touching a field means `@At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;noJumpDelay:I", opcode = Opcodes.PUTFIELD)`. Here we're farmers: you **harvest** a field (read it) and **sow** it (write it):
+
+```java
+rgct.target("net.minecraft.world.entity.LivingEntity")
+    .method("aiStep", "()V")
+    .wrapVoid(Rgct.sow("net.minecraft.world.entity.LivingEntity", "noJumpDelay", "I"),
+              (LivingEntity e, Integer delay, Redirect.Do2<LivingEntity, Integer> original) -> {
+                  if (!bunnyHops(e)) original.call(e, delay);     // not called: a scarecrow, nothing grows
+              })
+    .modifyResult(Rgct.harvest("net.minecraft.world.entity.LivingEntity", "noJumpDelay", "I"), (Integer d) -> d / 2);
+```
+
+- **A read acts as a call `T get(owner)`, a write as `void put(owner, T)`** (no owner for a static field), so they go wherever a call goes: `modifyResult` changes what's harvested, `modifyArg(sow, 0, ...)` what's sown, `wrap`/`wrapVoid` get the access as `original`, `redirect` replaces it, `atCall`/`afterCall`/`interceptCall` hook right at it, with an nth, and locals work there too.
+- **Named by strings**: the class, the field, its type as a descriptor (`"I"`, `"Lnet/minecraft/world/phys/Vec3;"`). Reads and writes through a subclass match too. Baked like calls: on 1.21.11, `noJumpDelay` is `cx`.
+- **In the report**: `modifyResult  <- my-mod  [harvest net.minecraft.world.entity.LivingEntity.noJumpDelay:I]`.
 
 ### Grafts: `graft`
 
@@ -1121,6 +1139,7 @@ Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md]
 - [x] 1.15: limbs: a graft's reach into the class's own private fields and methods, checked when baked and when loaded, unlike Mixin's `@Shadow` (the fourth step toward OPWGB)
 - [x] 1.16: locals: intercept hooks read the method's local variables, by name or by type and number (the fifth step toward OPWGB)
 - [x] 1.17: locals set by hooks, and read and set by wraps and `modifyArg`/`modifyResult` (the sixth step toward OPWGB)
+- [x] 1.18: fields: `Rgct.harvest` (reads) and `Rgct.sow` (writes), hooked like calls (the seventh step toward OPWGB)
 - [x] Windows: `build.cmd`, `miracle.cmd`, and one Java build for every OS; `miracle consecrate` installs into Prism anywhere
 - [x] MiracleToolChain specification ([docs/SPEC.md](docs/SPEC.md))
 

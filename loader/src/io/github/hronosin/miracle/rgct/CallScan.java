@@ -78,7 +78,7 @@ final class CallScan {
                 }
                 String site = ii.owner().asInternalName();
                 return (site.equals(owner) || supers != null && supers.isSubtype(site, owner))
-                        && (supers == null || supers.has(owner, name, desc));   // strings name a real method, or nothing
+                        && (supers == null || isField() || supers.has(owner, name, desc));   // strings name a real method, or nothing
             }
             Opcode want = switch (kind) {
                 case MethodHandleInfo.REF_invokeStatic -> Opcode.INVOKESTATIC;
@@ -98,7 +98,18 @@ final class CallScan {
             return opcode && supers.isSubtype(site, owner);
         }
 
+        /** A field read or write ({@link Rgct#harvest}, {@link Rgct#sow}): a pseudo-method {@code <field>name}. */
+        boolean isField() {
+            return name.startsWith(Rgct.FIELD);
+        }
+
         String label() {
+            if (isField()) {
+                boolean write = desc.endsWith(")V");
+                String type = write ? desc.substring(1, desc.length() - 2) : desc.substring(2);
+                return (write ? "sow " : "harvest ") + owner.replace('/', '.') + "." + name.substring(Rgct.FIELD.length())
+                        + ":" + type;
+            }
             if (kind == SUPER) {
                 return "super " + owner.replace('/', '.') + "." + name + desc;
             }

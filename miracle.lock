@@ -1,0 +1,4 @@
+# miracle.lock: what every mod patched when this was pinned. MiracleLoader compares each
+# start against it and prints what changed. Keep it in version control and a mod update that
+# patches something new shows up as a diff. Delete it to pin afresh.
+game unknown server

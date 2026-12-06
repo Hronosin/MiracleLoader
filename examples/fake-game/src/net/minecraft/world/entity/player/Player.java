@@ -4,6 +4,7 @@ package net.minecraft.world.entity.player;
 public class Player extends net.minecraft.world.entity.Entity {
     private static int ticks;
     private final String name;
+    private int health = 20;
 
     public Player(String name) {
         this.name = name;
@@ -62,6 +63,12 @@ public class Player extends net.minecraft.world.entity.Entity {
             System.out.println("[FakeMinecraft] full, ratio " + ratio);
         }
         return after;
+    }
+
+    /** A field read twice and written once: something for RGCT's harvest and sow. */
+    public int hurt(int dmg) {
+        health = health - dmg;
+        return health;
     }
 
     public static String motd() {

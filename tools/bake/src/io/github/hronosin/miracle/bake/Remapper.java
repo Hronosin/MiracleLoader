@@ -523,6 +523,10 @@ final class Remapper {
                 planCall(els, i, replace, where);
                 continue;
             }
+            if (isInvoke(e, RGCT, "harvest", CALL_DESC) || isInvoke(e, RGCT, "sow", CALL_DESC)) {
+                planField(els, i, replace, where);
+                continue;
+            }
             if (isInvoke(e, RGCT, "target", TARGET_DESC)) {
                 int p = prevReal(els, i - 1);
                 if (p < 0 || !(ldcString(els.get(p)) != null)) {
@@ -594,6 +598,35 @@ final class Remapper {
         replace.put(at - 3, List.of(obfOwner.replace('/', '.')));
         replace.put(at - 2, List.of(jarName));
         replace.put(at - 1, List.of(jarDesc));
+    }
+
+    /**
+     * {@code Rgct.harvest("a.b.Owner", "name", "I")} (or {@code sow}): a field named by three
+     * string constants, its type a field descriptor. Translated like a call's, as a field.
+     */
+    private void planField(List<CodeElement> els, int at, Map<Integer, List<ConstantDesc>> replace, String where) {
+        String owner = at >= 3 ? ldcString(els.get(at - 3)) : null;
+        String name = at >= 2 ? ldcString(els.get(at - 2)) : null;
+        String desc = at >= 1 ? ldcString(els.get(at - 1)) : null;
+        if (owner == null || name == null || desc == null) {
+            if (dict.obfuscated) {
+                missing.add("RGCT field in " + where + " isn't three string constants, so it can't be baked");
+            }
+            return;
+        }
+        String internalOwner = owner.replace('.', '/');
+        if (!dict.classes.containsKey(internalOwner) && !universe.contains(internalOwner)) {
+            return;
+        }
+        String obfOwner = mapClass(internalOwner);
+        String jarName = mapMember(internalOwner, name, desc, false);
+        if (!dict.obfuscated) {
+            return;
+        }
+        targetNames.put(obfOwner.replace('/', '.'), owner);
+        replace.put(at - 3, List.of(obfOwner.replace('/', '.')));
+        replace.put(at - 2, List.of(jarName));
+        replace.put(at - 1, List.of(mapDesc(desc)));
     }
 
     private void planMethod(String target, String name, String desc, int nameAt, int descAt, int invokeAt,

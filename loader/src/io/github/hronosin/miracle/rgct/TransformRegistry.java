@@ -13,6 +13,7 @@ import java.lang.classfile.Label;
 import java.lang.classfile.MethodModel;
 import java.lang.classfile.MethodTransform;
 import java.lang.classfile.TypeKind;
+import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.ReturnInstruction;
 import java.lang.constant.ClassDesc;
@@ -1104,6 +1105,7 @@ public final class TransformRegistry {
         private final List<WrapPatch> wraps;
         private final Map<WrapPatch, int[]> wrapHits;
         private final List<Lv> lvt;
+        private final boolean fields;     // a patch here names a field: field instructions are looked at too
         private final Map<AtCall, int[]> seen = new IdentityHashMap<>();   // how many of its call so far, in this method
         private int returnTemp = -1;
         private int at = -1;                    // which element of the original code is being looked at
@@ -1113,6 +1115,8 @@ public final class TransformRegistry {
                  List<AtCall> atCalls, Map<HookPatch, int[]> callHits, List<WrapPatch> wraps, Map<WrapPatch, int[]> wrapHits,
                  List<Lv> lvt) {
             this.lvt = lvt;
+            this.fields = redirects.stream().anyMatch(r -> r.call().isField()) || wraps.stream().anyMatch(w -> w.call().isField())
+                    || atCalls.stream().anyMatch(a -> a.call().isField());
             this.news = news;
             this.wraps = wraps;
             this.wrapHits = wrapHits;
@@ -1162,7 +1166,9 @@ public final class TransformRegistry {
                     return;
                 }
             }
-            if (e instanceof InvokeInstruction ii && (!redirects.isEmpty() || !atCalls.isEmpty() || !wraps.isEmpty())) {
+            InvokeInstruction ii = e instanceof InvokeInstruction call ? call
+                    : e instanceof FieldInstruction f && fields ? asCall(f) : null;
+            if (ii != null && (!redirects.isEmpty() || !atCalls.isEmpty() || !wraps.isEmpty())) {
                 List<AtCall> here = callsHere(ii);
                 for (AtCall a : here) {
                     before(b, a);
@@ -1252,8 +1258,35 @@ public final class TransformRegistry {
             return out;
         }
 
+        /**
+         * A field read or write as the call it acts as ({@link Rgct#harvest}, {@link Rgct#sow}): a
+         * pseudo-method {@code <field>name}, {@code ()T} to read, {@code (T)V} to write, invokestatic
+         * for a static field. Never emitted: only matched, typed and handed to {@link #original}.
+         */
+        private static InvokeInstruction asCall(FieldInstruction f) {
+            String type = f.typeSymbol().descriptorString();
+            boolean read = f.opcode() == java.lang.classfile.Opcode.GETFIELD || f.opcode() == java.lang.classfile.Opcode.GETSTATIC;
+            boolean isStatic = f.opcode() == java.lang.classfile.Opcode.GETSTATIC || f.opcode() == java.lang.classfile.Opcode.PUTSTATIC;
+            var pool = java.lang.classfile.constantpool.ConstantPoolBuilder.of();
+            var ref = pool.methodRefEntry(pool.classEntry(f.owner().asSymbol()),
+                    pool.nameAndTypeEntry(Rgct.FIELD + f.name().stringValue(),
+                            MethodTypeDesc.ofDescriptor(read ? "()" + type : "(" + type + ")V")));
+            return InvokeInstruction.of(isStatic ? java.lang.classfile.Opcode.INVOKESTATIC : java.lang.classfile.Opcode.INVOKEVIRTUAL, ref);
+        }
+
         /** The call itself, as a constant method handle: what the innermost layer calls. */
         private static DirectMethodHandleDesc original(InvokeInstruction ii) {
+            String name = ii.name().stringValue();
+            if (name.startsWith(Rgct.FIELD)) {                 // a field, read or written: its getter or setter
+                MethodTypeDesc t = ii.typeSymbol();
+                boolean read = t.parameterCount() == 0;
+                boolean isStatic = ii.opcode() == java.lang.classfile.Opcode.INVOKESTATIC;
+                DirectMethodHandleDesc.Kind kind = read
+                        ? isStatic ? DirectMethodHandleDesc.Kind.STATIC_GETTER : DirectMethodHandleDesc.Kind.GETTER
+                        : isStatic ? DirectMethodHandleDesc.Kind.STATIC_SETTER : DirectMethodHandleDesc.Kind.SETTER;
+                return MethodHandleDesc.ofField(kind, ii.owner().asSymbol(), name.substring(Rgct.FIELD.length()),
+                        read ? t.returnType() : t.parameterType(0));
+            }
             DirectMethodHandleDesc.Kind kind = switch (ii.opcode()) {
                 case INVOKESTATIC -> ii.isInterface() ? DirectMethodHandleDesc.Kind.INTERFACE_STATIC : DirectMethodHandleDesc.Kind.STATIC;
                 case INVOKEINTERFACE -> DirectMethodHandleDesc.Kind.INTERFACE_VIRTUAL;

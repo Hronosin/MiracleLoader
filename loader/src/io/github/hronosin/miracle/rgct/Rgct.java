@@ -83,6 +83,62 @@ public final class Rgct {
     }
 
     /**
+     * A read of a field inside the patched method, as a call to hook (since 1.18): Mixin's
+     * {@code @At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;noJumpDelay:I",
+     * opcode = Opcodes.GETFIELD)}. Here we're farmers: you harvest a field.
+     *
+     * <p>It acts as a call {@code T get(owner)} ({@code T get()} for a static field), so everything
+     * that takes a call takes it: {@code modifyResult} changes what is read, {@code wrap} gets the
+     * read as {@code original}, {@code redirect} replaces it, {@code atCall}/{@code interceptCall}
+     * hook right before it.
+     *
+     * <pre>{@code
+     * .modifyResult(Rgct.harvest("net.minecraft.world.entity.LivingEntity", "noJumpDelay", "I"), (Integer d) -> 0)
+     * }</pre>
+     *
+     * @param owner      the class the field is read through (a subclass's reads match too)
+     * @param name       the field's name
+     * @param descriptor the field's type: {@code "I"}, {@code "Lnet/minecraft/world/phys/Vec3;"}
+     */
+    public static Call harvest(String owner, String name, String descriptor) {
+        return new Call(owner, FIELD + field(owner, name, descriptor), "()" + descriptor, false);
+    }
+
+    /**
+     * A write to a field inside the patched method, as a call to hook (since 1.18): you sow a field.
+     * It acts as a call {@code void put(owner, T)} ({@code void put(T)} for a static field):
+     * {@code modifyArg(sow, 0, ...)} changes what is written, {@code wrapVoid} gets the write as
+     * {@code original}, and a wrapper that doesn't call it leaves the field as it was: a scarecrow.
+     *
+     * <pre>{@code
+     * .wrapVoid(Rgct.sow("net.minecraft.world.entity.LivingEntity", "noJumpDelay", "I"),
+     *           (LivingEntity e, Integer d, Redirect.Do2<LivingEntity, Integer> original) -> {})   // nothing grows
+     * }</pre>
+     */
+    public static Call sow(String owner, String name, String descriptor) {
+        return new Call(owner, FIELD + field(owner, name, descriptor), "(" + descriptor + ")V", false);
+    }
+
+    /**
+     * Fields go through the call machinery as pseudo-methods named {@code <field>name}: the JVM
+     * allows no {@code <} in a method's name (but {@code <init>} and {@code <clinit>}), so none can
+     * be mistaken for a real one.
+     */
+    static final String FIELD = "<field>";
+
+    private static String field(String owner, String name, String descriptor) {
+        if (name == null || name.isBlank() || name.contains("<")) {
+            throw new IllegalArgumentException("a field of " + owner + " needs its name");
+        }
+        if (descriptor == null || descriptor.isEmpty() || descriptor.startsWith("(") || descriptor.equals("V")) {
+            throw new IllegalArgumentException("the field " + owner + "." + name + " needs its type, e.g. \"I\" or"
+                    + " \"Lnet/minecraft/world/phys/Vec3;\"");
+        }
+        java.lang.constant.ClassDesc.ofDescriptor(descriptor);
+        return name;
+    }
+
+    /**
      * {@code super.name(...)} inside the patched method, as a call to replace (since 1.6). The
      * replacement gets {@code this} as its first argument, typed as {@code owner}; it can't make
      * the super call itself (Java can't, from outside the class), so redirecting one replaces it.

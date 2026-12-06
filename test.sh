@@ -878,7 +878,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.17.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.18.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1028,6 +1028,32 @@ JAVA_OPTS="-Dlocals.blind=true" run_with locals-blind "$T/locals-mod.jar"
 expect_code locals-blind 0
 expect locals-blind "can't set a local here: RGCT didn't see a hook here set locals: call setLocal in the hook itself, or in a method of its own class"
 expect locals-blind "[FakeMinecraft] healed=20"
+
+# --- fields: harvest (reads) and sow (writes) go wherever a call goes --------------------------------------
+run_with fields "$T/fields-mod.jar"
+expect_code fields 0
+expect fields "[FakeMinecraft] hp=11"                                 # reads 20+1, writes max(6, 10), reads 10+1
+expect fields "[fields] sowing, locals [dmg: int]"
+expect fields "[fields] about to harvest health the second time"
+expect fields "hurt                         modifyResult      <- fields-mod  [harvest net.minecraft.world.entity.player.Player.health:I]"
+expect fields "hurt                         modifyArg 0       <- fields-mod  [sow net.minecraft.world.entity.player.Player.health:I]"
+expect fields "@CALL harvest net.minecraft.world.entity.player.Player.health:I #1 <- fields-mod"
+expect fields "has a modifyResult of harvest net.minecraft.world.entity.player.Player.health:I in net.minecraft.world.entity.player.Player#title, but that method never makes that call"
+out="$(cat "$ROOT/build/test-runs/fields/miracle.lock")"
+expect fields-lock "net.minecraft.world.entity.player.Player#hurt modifyArg 0 [sow net.minecraft.world.entity.player.Player.health:I]"
+JAVA_OPTS="-Dfields.scarecrow=true" run_with fields-scarecrow "$T/fields-mod.jar"
+expect_code fields-scarecrow 0
+expect fields-scarecrow "[fields] a scarecrow: ticks stays"
+expect fields-scarecrow "[FakeMinecraft] ticks=0"                     # a static field's write, swallowed
+JAVA_OPTS="-Dfields.redirect=true" run_with fields-redirect "$T/fields-mod.jar"
+expect_code fields-redirect 0
+expect fields-redirect "[FakeMinecraft] title=vanilla/Alex"
+JAVA_OPTS="-Dfields.bad=type" run_with fields-type "$T/fields-mod.jar"
+expect_code fields-type 1
+expect fields-type "the field net.minecraft.world.entity.player.Player.health needs its type, e.g. \"I\""
+JAVA_OPTS="-Dfields.bad=void" run_with fields-void "$T/fields-mod.jar"
+expect_code fields-void 1
+expect fields-void "sow net.minecraft.world.entity.player.Player.health:I returns nothing: wrap it with wrapVoid"
 
 # --- channels: a library's stable and experimental versions --------------------------------------
 run_with chan-stable "$T/chan-user.jar" "$T/chan-lib.jar"
