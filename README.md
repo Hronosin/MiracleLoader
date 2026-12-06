@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.16.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.17.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -280,6 +280,18 @@ rgct.target("net.minecraft.world.entity.player.Player")
 - **By type and number** (`local(float.class, 1)`, Mixin's `@Local(ordinal = 1)`): among the locals the method body declares (parameters aside) that are in scope, in the order it declares them, of exactly that type. `local(type)` when there's one. Types are translated when the mod is baked, so this works on 1.21.11 too.
 - **Only what's in scope**: a variable of an `if` block exists inside it. Asking for one that isn't there says what is (`localNames()`, also handy to find the right one).
 - **Free when unused**: RGCT reads the hook's code at startup, and only a site whose hooks call `ctx.local` captures anything. A hook that reads locals through a method of another class isn't seen: it gets an error saying so; call `ctx.local` in the hook, or in its own class.
+- **Setting them** (`ctx.setLocal("before", 7)`, `setLocal(float.class, 1, 0f)`, Mixin's `LocalRef.set`): the method goes on with the new value once the hooks at that spot are done. Only the method body's own locals (arguments have `setArg`), at the head or a call: at a return they're about to vanish. A hook that sets locals is `[changes locals]` and counts as changing how the game plays.
+- **In wraps too**: a wrapper's `original.here()` is where the call is made, with the same `local`, `localNames` and `setLocal`; `modifyArg` and `modifyResult` take `(value, here) -> ...` for the same. A wrapper's change of a local shows to the layers inside it and to the method after the call:
+
+```java
+.wrapVoid((Redirect.Do2<LivingEntity, Float>) LivingEntity::setHealth, (self, health, original) -> {
+    float dealt = original.here().local(float.class, 0);       // originalDamage, where setHealth is called
+    log(self + " loses " + dealt);
+    original.call(self, health);
+})
+.modifyArg(Rgct.call((Redirect.Do2<LivingEntity, Float>) LivingEntity::setHealth), 0,
+           (Float health, Here here) -> health + (float) here.local("absorbedDamage"))
+```
 
 ### Layers: many mods, one method
 
@@ -1108,6 +1120,7 @@ Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md]
 - [x] 1.14: `wrap`, `modifyArg`, `modifyResult`: calls wrapped by any number of mods at once, unlike `redirect` (the third step toward OPWGB)
 - [x] 1.15: limbs: a graft's reach into the class's own private fields and methods, checked when baked and when loaded, unlike Mixin's `@Shadow` (the fourth step toward OPWGB)
 - [x] 1.16: locals: intercept hooks read the method's local variables, by name or by type and number (the fifth step toward OPWGB)
+- [x] 1.17: locals set by hooks, and read and set by wraps and `modifyArg`/`modifyResult` (the sixth step toward OPWGB)
 - [x] Windows: `build.cmd`, `miracle.cmd`, and one Java build for every OS; `miracle consecrate` installs into Prism anywhere
 - [x] MiracleToolChain specification ([docs/SPEC.md](docs/SPEC.md))
 

@@ -15,15 +15,15 @@ Scouting covered the 30 most popular Fabric mods for 26.3 and both builds of Cre
 - [x] 1.14: `wrap`, `modifyArg`, `modifyResult` (`@WrapOperation`, `@ModifyArg`, `@ModifyExpressionValue`, `@WrapWithCondition`: about 500 uses)
 - [x] 1.15: limbs, `@Limb` (`@Shadow`, `@Accessor`, `@Invoker`: about 1,300 uses). Hronosin's name: a limb stretched into private fields, and no limbo, unlike Shadow's Russian roulette
 - [x] 1.16: locals, `ctx.local(...)` (`@Local`, read only: about 490 uses)
+- [x] 1.17: setting locals (`LocalRef`), and locals in wraps and `modifyArg`/`modifyResult` (`@WrapOperation`/`@ModifyArg` + `@Local`: about 110 uses)
 
 Next, by priority:
 
-1. Locals in wraps and `modifyArg` (`@WrapOperation`/`@ModifyArg` + `@Local`: about 110 uses), and writing them (`LocalRef`).
-2. Hooks on field reads and writes (`@Redirect`/`@WrapOperation`/`@ModifyExpressionValue` at `FIELD`, `@Inject` at `FIELD`: about 70 uses).
-3. An nth for `redirect` and `wrap` (Mixin's `ordinal`).
-4. Starting values for graft fields.
-5. Limbs that set a final field (Mixin's `@Mutable`), and readable names in the report on obfuscated versions.
-6. The translator itself: a mixin jar's annotations in, RGCT registrations out. Then Fabric API, then Create.
+1. Hooks on field reads and writes (`@Redirect`/`@WrapOperation`/`@ModifyExpressionValue` at `FIELD`, `@Inject` at `FIELD`: about 70 uses).
+2. An nth for `redirect` and `wrap` (Mixin's `ordinal`).
+3. Starting values for graft fields.
+4. Limbs that set a final field (Mixin's `@Mutable`), and readable names in the report on obfuscated versions.
+5. The translator itself: a mixin jar's annotations in, RGCT registrations out. Then Fabric API, then Create.
 
 ## Proposed earlier
 

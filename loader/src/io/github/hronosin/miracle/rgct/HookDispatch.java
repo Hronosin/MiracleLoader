@@ -37,9 +37,10 @@ public final class HookDispatch {
 
     /** One intercepted method position: every context hook that runs there. */
     record Site(int[] hookIds, String argKinds, char returnKind, boolean head, String methodLabel,
-                boolean wantsLocals, HookContext.Locals locals) {
-        Site(int[] hookIds, String argKinds, char returnKind, boolean head, String methodLabel, boolean wantsLocals) {
-            this(hookIds, argKinds, returnKind, head, methodLabel, wantsLocals, null);
+                boolean wantsLocals, boolean setsLocals, HookContext.Locals locals) {
+        Site(int[] hookIds, String argKinds, char returnKind, boolean head, String methodLabel, boolean wantsLocals,
+             boolean setsLocals) {
+            this(hookIds, argKinds, returnKind, head, methodLabel, wantsLocals, setsLocals, null);
         }
     }
 
@@ -193,7 +194,8 @@ public final class HookDispatch {
     public static CallSite bootstrapWrap(MethodHandles.Lookup caller, String name, MethodType type, int id,
                                          MethodHandle original) {
         Wraps.Site site = wrapSites[id];
-        MethodHandle bottom = site.redirect() >= 0 ? replaced(redirections[site.redirect()], type) : original.asType(type);
+        MethodType call = site.locals() == null ? type : type.dropParameterTypes(type.parameterCount() - 1, type.parameterCount());
+        MethodHandle bottom = site.redirect() >= 0 ? replaced(redirections[site.redirect()], call) : original.asType(call);
         return new ConstantCallSite(Wraps.chain(site, bottom, type).asType(type));
     }
 

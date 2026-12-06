@@ -28,6 +28,7 @@ final class EffectScan {
         MODIFIES_ARGS("modifies args"),
         CANCELS("cancels"),
         CANCELS_WITH_VALUE("cancels with a value"),
+        SETS_LOCALS("changes locals"),
         /** Not an effect: the hook reads the method's locals, so its sites capture them. Never in {@link #scan}'s result. */
         READS_LOCALS("reads locals");
 
@@ -39,6 +40,8 @@ final class EffectScan {
     }
 
     private static final String CTX = HookContext.class.getName().replace('.', '/');
+    private static final String HERE = Here.class.getName().replace('.', '/');
+    private static final String REDIRECT = Redirect.class.getName().replace('.', '/') + "$";
     private static final int MAX_DEPTH = 4;
 
     private EffectScan() {
@@ -68,18 +71,46 @@ final class EffectScan {
      * True when it can't tell: capturing costs a little; not capturing would break the hook.
      */
     static boolean readsLocals(Object hook) {
+        return localUse(hook).contains(Kind.READS_LOCALS);
+    }
+
+    /** Whether the hook sets locals ({@code setLocal}): its sites write them back. True when it can't tell. */
+    static boolean setsLocals(Object hook) {
+        return localUse(hook).contains(Kind.SETS_LOCALS);
+    }
+
+    /** {@link Kind#READS_LOCALS} and {@link Kind#SETS_LOCALS}, as far as the hook's code shows; both when it can't be read. */
+    private static Set<Kind> localUse(Object hook) {
+        Set<Kind> both = EnumSet.of(Kind.READS_LOCALS, Kind.SETS_LOCALS);
         try {
-            Method writeReplace = hook.getClass().getDeclaredMethod("writeReplace");
-            writeReplace.setAccessible(true);
-            if (!(writeReplace.invoke(hook) instanceof SerializedLambda lambda)) {
-                return true;
+            String owner;
+            String name;
+            String desc;
+            ClassLoader loader;
+            if (hook instanceof Shapes.Named n) {          // a wrapper or a change, relinked by Shapes
+                owner = n.owner;
+                name = n.method;
+                desc = n.desc;
+                loader = n.loader;
+            } else {
+                Method writeReplace = hook.getClass().getDeclaredMethod("writeReplace");
+                writeReplace.setAccessible(true);
+                if (!(writeReplace.invoke(hook) instanceof SerializedLambda lambda)) {
+                    return both;
+                }
+                owner = lambda.getImplClass();
+                name = lambda.getImplMethodName();
+                desc = lambda.getImplMethodSignature();
+                loader = hook.getClass().getClassLoader();
             }
             Set<Kind> found = EnumSet.noneOf(Kind.class);
-            boolean ok = walk(hook.getClass().getClassLoader(), lambda.getImplClass(), lambda.getImplMethodName(),
-                    lambda.getImplMethodSignature(), found, new HashSet<>(), 0);
-            return !ok || found.contains(Kind.READS_LOCALS);
+            if (!walk(loader, owner, name, desc, found, new HashSet<>(), 0)) {
+                return both;
+            }
+            found.retainAll(both);
+            return found;
         } catch (ReflectiveOperationException | RuntimeException | IOException e) {
-            return true;
+            return both;
         }
     }
 
@@ -108,8 +139,10 @@ final class EffectScan {
             for (CodeElement e : code) {
                 if (e instanceof InvokeInstruction inv) {
                     String target = inv.owner().asInternalName();
-                    if (target.equals(CTX)) {
+                    if (target.equals(CTX) || target.equals(HERE)) {
                         classify(inv.name().stringValue(), inv.type().stringValue(), found);
+                    } else if (target.startsWith(REDIRECT) && inv.name().equalsString("here")) {
+                        found.add(Kind.READS_LOCALS);      // a wrapper's original.here()
                     } else if (target.equals(owner)) {
                         walk(loader, owner, inv.name().stringValue(), inv.type().stringValue(), found, visited, depth + 1);
                     }
@@ -128,6 +161,10 @@ final class EffectScan {
             case "addToArg", "multiplyArg", "clampArg" -> found.add(Kind.MODIFIES_ARGS);
             case "cancel" -> found.add(desc.equals("()V") ? Kind.CANCELS : Kind.CANCELS_WITH_VALUE);
             case "local", "localNames" -> found.add(Kind.READS_LOCALS);
+            case "setLocal" -> {
+                found.add(Kind.READS_LOCALS);
+                found.add(Kind.SETS_LOCALS);
+            }
             default -> {
             }
         }

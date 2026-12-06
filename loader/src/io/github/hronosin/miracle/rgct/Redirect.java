@@ -28,101 +28,261 @@ public final class Redirect {
     @FunctionalInterface
     public interface Call0<R> {
         R call();
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Call1<A, R> {
         R call(A a);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Call2<A, B, R> {
         R call(A a, B b);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Call3<A, B, C, R> {
         R call(A a, B b, C c);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Call4<A, B, C, D, R> {
         R call(A a, B b, C c, D d);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Call5<A, B, C, D, E, R> {
         R call(A a, B b, C c, D d, E e);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Call6<A, B, C, D, E, F, R> {
         R call(A a, B b, C c, D d, E e, F f);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Call7<A, B, C, D, E, F, G, R> {
         R call(A a, B b, C c, D d, E e, F f, G g);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Call8<A, B, C, D, E, F, G, H, R> {
         R call(A a, B b, C c, D d, E e, F f, G g, H h);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Call9<A, B, C, D, E, F, G, H, I, R> {
         R call(A a, B b, C c, D d, E e, F f, G g, H h, I i);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Do0 {
         void call();
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Do1<A> {
         void call(A a);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Do2<A, B> {
         void call(A a, B b);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Do3<A, B, C> {
         void call(A a, B b, C c);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Do4<A, B, C, D> {
         void call(A a, B b, C c, D d);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Do5<A, B, C, D, E> {
         void call(A a, B b, C c, D d, E e);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Do6<A, B, C, D, E, F> {
         void call(A a, B b, C c, D d, E e, F f);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Do7<A, B, C, D, E, F, G> {
         void call(A a, B b, C c, D d, E e, F f, G g);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Do8<A, B, C, D, E, F, G, H> {
         void call(A a, B b, C c, D d, E e, F f, G g, H h);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     @FunctionalInterface
     public interface Do9<A, B, C, D, E, F, G, H, I> {
         void call(A a, B b, C c, D d, E e, F f, G g, H h, I i);
+
+        /**
+         * Where a wrapper's {@code original} is called from (since 1.17): the method's local variables
+         * there, to read and set. Only a wrapper's original knows; anything else throws.
+         */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
     }
 
     // --- wrappers (since 1.14): the call's values, then the call itself as "original" -------------
@@ -240,5 +400,15 @@ public final class Redirect {
     @FunctionalInterface
     public interface Modify<T> {
         T modify(T value);
+    }
+
+    /**
+     * {@link Modify} that also sees the method's local variables where the call is made (since
+     * 1.17): {@code modifyArg(call, n, (value, here) -> ...)}. Mixin's {@code @ModifyArg} with
+     * {@code @Local}.
+     */
+    @FunctionalInterface
+    public interface ModifyHere<T> {
+        T modify(T value, Here here);
     }
 }

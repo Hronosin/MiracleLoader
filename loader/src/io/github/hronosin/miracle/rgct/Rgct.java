@@ -1037,6 +1037,26 @@ public final class Rgct {
             return this;
         }
 
+        /**
+         * {@link #modifyArg(Call, int, Redirect.Modify)} that also sees the method's local variables
+         * where the call is made, and may set them (since 1.17). Mixin's {@code @ModifyArg} with
+         * {@code @Local}.
+         *
+         * <pre>{@code
+         * .modifyArg(Rgct.call(Player::damage), 0, (Float f, Here here) -> f * (int) here.local("combo"))
+         * }</pre>
+         */
+        public <T> MethodTarget modifyArg(Call call, int n, Redirect.ModifyHere<T> change) {
+            registry.addWrap(owner.className, modId, name, descriptor, call, Wraps.Kind.MODIFY_ARG, n, change, true);
+            return this;
+        }
+
+        /** {@link #modifyResult(Call, Redirect.Modify)} that also sees, and may set, the locals where the call is made (since 1.17). */
+        public <T> MethodTarget modifyResult(Call call, Redirect.ModifyHere<T> change) {
+            registry.addWrap(owner.className, modId, name, descriptor, call, Wraps.Kind.MODIFY_RESULT, -1, change, true);
+            return this;
+        }
+
         private MethodTarget wrapAny(Object call, Wraps.Kind kind, Object wrapper) {
             registry.addWrap(owner.className, modId, name, descriptor, call, kind, -1, wrapper);
             return this;

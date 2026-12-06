@@ -878,7 +878,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.16.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.17.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1007,6 +1007,27 @@ expect locals "Player#move(JDZC)D: no locals here (asked for result). Either the
 expect locals "[FakeMinecraft] healed=20"
 out="$(grep "\[locals\] amount=\|Steve heals 5:\|\[locals\] ratio\|full, ratio" <<< "$out" | tr '\n' '|')"
 expect locals-order "[locals] amount=5 before=15 after=20 note=Steve heals 5|[FakeMinecraft] Steve heals 5: 15 -> 20|[locals] ratio=1.0|[FakeMinecraft] full, ratio 1.0|"
+
+# --- setting locals (1.17): in hooks before a call, in wraps through original.here(), (value, here) changes --
+JAVA_OPTS="-Dlocals.set=true" run_with locals-set "$T/locals-mod.jar"
+expect_code locals-set 0
+expect locals-set "[FakeMinecraft] Steve heals 5: 7 -> 20"            # set before Math.min: the string shows it
+expect locals-set "[FakeMinecraft] healed=19"                         # set before println: the method goes on with it
+expect_not locals-set "full, ratio"
+expect locals-set "'amount' is a parameter: set it with setArg"
+expect locals-set "local 'before' is int, can't hold java.lang.String"
+expect locals-set "can't set a local here: at a return, the locals are about to vanish"
+expect locals-set "intercept@CALL java.lang.Math.min(II)I <- locals-mod  [changes locals]"
+expect locals-set "Gameplay: locals-mod (Player#heal)"
+JAVA_OPTS="-Dlocals.wrap=true" run_with locals-wrap "$T/locals-mod.jar"
+expect_code locals-wrap 0
+expect locals-wrap "[locals] wrap min, locals [amount: int, before: int], before=15"
+expect locals-wrap "[FakeMinecraft] Steve heals 5: 3 -> 17 (amount 5)"  # the wrap set before = 3; modifyResult read it: 20 - 3
+expect locals-wrap "[FakeMinecraft] healed=17"
+JAVA_OPTS="-Dlocals.blind=true" run_with locals-blind "$T/locals-mod.jar"
+expect_code locals-blind 0
+expect locals-blind "can't set a local here: RGCT didn't see a hook here set locals: call setLocal in the hook itself, or in a method of its own class"
+expect locals-blind "[FakeMinecraft] healed=20"
 
 # --- channels: a library's stable and experimental versions --------------------------------------
 run_with chan-stable "$T/chan-user.jar" "$T/chan-lib.jar"

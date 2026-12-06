@@ -209,7 +209,12 @@ public final class Shapes {
             Redirect.Call3, Redirect.Call4, Redirect.Call5, Redirect.Call6, Redirect.Call7, Redirect.Call8, Redirect.Call9,
             Redirect.WrapCall0, Redirect.WrapCall1, Redirect.WrapCall2, Redirect.WrapCall3, Redirect.WrapCall4,
             Redirect.WrapCall5, Redirect.WrapCall6, Redirect.WrapCall7, Redirect.WrapCall8, Redirect.WrapCall9,
-            Redirect.Modify {
+            Redirect.Modify, Redirect.ModifyHere {
+
+        @Override
+        public Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
 
         NamedCall(int kind, String owner, String method, String desc, ClassLoader loader, Object[] captured) {
             super(kind, owner, method, desc, loader, captured);
@@ -288,6 +293,10 @@ public final class Shapes {
         public Object modify(Object value) {
             return invoke(value);
         }
+
+        public Object modify(Object value, Here here) {
+            return invoke(value, here);
+        }
     }
 
     @SuppressWarnings("rawtypes")
@@ -295,6 +304,11 @@ public final class Shapes {
             Redirect.Do3, Redirect.Do4, Redirect.Do5, Redirect.Do6, Redirect.Do7, Redirect.Do8, Redirect.Do9,
             Redirect.WrapDo0, Redirect.WrapDo1, Redirect.WrapDo2, Redirect.WrapDo3, Redirect.WrapDo4,
             Redirect.WrapDo5, Redirect.WrapDo6, Redirect.WrapDo7, Redirect.WrapDo8, Redirect.WrapDo9 {
+
+        @Override
+        public Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
 
         NamedDo(int kind, String owner, String method, String desc, ClassLoader loader, Object[] captured) {
             super(kind, owner, method, desc, loader, captured);

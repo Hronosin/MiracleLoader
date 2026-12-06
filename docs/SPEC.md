@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 1.16.0 |
+| Version | 1.17.0 |
 | Status | Draft. Describes the implementation at the commit it ships with; where they disagree, one of them has a bug. |
 | Covers | the `miracle` command line, `miracle-bake`, the `miracle-toolchain` library, and the parts of MiracleLoader they rely on |
 
@@ -716,6 +716,8 @@ It's a label read from the code, not a verdict: a mod that changes a rule only t
 - `local(name)`: the entry named `name` (the innermost when two share it). `local(type, n)`: entry `n` (from 0, by slot) among the non-parameter entries whose descriptor is exactly `type.descriptorString()`; `local(type)`: the only such entry. `localNames()`: `name: type` for every entry, parameters first.
 - Asking for one that isn't there throws `IllegalArgumentException` naming what is. A site captures locals only when one of its hooks may read them: a lambda whose body (or a method of its own class it calls, as for effects, 4 levels deep) calls `local` or `localNames`, or a hook RGCT can't read. Elsewhere, and in methods without a local variable table, those calls throw `IllegalStateException` saying so.
 - Locals don't count as an effect: a hook that only reads them is `[reads only]`.
+- `setLocal(String name, Object value)` and `setLocal(Class<T> type, int n, T value)` (since 1.17.0) store a new value for a non-parameter entry (a parameter: `IllegalArgumentException`, use `setArg`); a primitive's box MUST be exactly the local's (else `IllegalArgumentException`), a reference is cast on the way back. After the intercept hooks at the head or a call return (and the arguments are written back), the site stores every captured non-parameter local back into its slot. At a return, and at a site none of whose hooks may set locals (`setLocal` called in the lambda or a method of its own class, or a hook RGCT can't read), `setLocal` throws `IllegalStateException` saying why. A hook that may set locals has the effect `changes locals` (4, 8.13).
+- These methods live on `io.github.hronosin.miracle.rgct.Here`; `HookContext`'s delegate to it. Wraps (8.15) get one too, since 1.17.0: `original.here()` in a wrapper (any other `Redirect.CallN`/`DoN` throws `IllegalStateException`), and `modifyArg(Call, int, Redirect.ModifyHere<T>)` / `modifyResult(Call, Redirect.ModifyHere<T>)`, whose `change` takes `(value, here)`. A wrapped call whose layers may read locals passes the locals in scope (as above) in one `Object[]` after the call's values; every layer at that call sees the same array, so a change shows to the layers inside it, and when a layer may set locals, the array is stored back into the slots after the call returns.
 
 ## 9. The library
 

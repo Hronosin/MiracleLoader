@@ -1,6 +1,7 @@
 package test.locals;
 
 import io.github.hronosin.miracle.api.MiracleMod;
+import io.github.hronosin.miracle.rgct.Here;
 import io.github.hronosin.miracle.rgct.HookContext;
 import io.github.hronosin.miracle.rgct.Redirect;
 import io.github.hronosin.miracle.rgct.Rgct;
@@ -36,10 +37,62 @@ public final class LocalsMod implements MiracleMod {
                 .and()
                 .method("move")
                 .interceptReturn(ctx -> Elsewhere.read(ctx));       // a lambda calling into another class: not followed
+        if (Boolean.getBoolean("locals.set")) {
+            rgct.target("net.minecraft.world.entity.player.Player")
+                    .method("heal")
+                    .interceptCall(Rgct.call("java.lang.Math", "min", "(II)I"), ctx -> {
+                        ctx.setLocal("before", 7);                       // before the sum is made: it shows
+                        try {
+                            ctx.setLocal("amount", 1);
+                        } catch (IllegalArgumentException e) {
+                            System.out.println("[locals] " + e.getMessage());
+                        }
+                        try {
+                            ctx.setLocal("before", "seven");
+                        } catch (IllegalArgumentException e) {
+                            System.out.println("[locals] " + e.getMessage());
+                        }
+                    })
+                    .interceptCall(println, 0, ctx -> ctx.setLocal(int.class, 1, 19))   // after: 19, so not "full"
+                    .interceptReturn(ctx -> {
+                        try {
+                            ctx.setLocal("after", 0);
+                        } catch (IllegalStateException e) {
+                            System.out.println("[locals] " + e.getMessage());
+                        }
+                    });
+        }
+        if (Boolean.getBoolean("locals.wrap")) {
+            rgct.target("net.minecraft.world.entity.player.Player")
+                    .method("heal")
+                    .wrap(Rgct.call("java.lang.Math", "min", "(II)I"),
+                            (Integer a, Integer b, Redirect.Call2<Integer, Integer, Integer> original) -> {
+                                Here here = original.here();
+                                System.out.println("[locals] wrap min, locals " + here.localNames() + ", before=" + here.local("before"));
+                                here.setLocal("before", 3);
+                                return original.call(a, b);
+                            })
+                    .modifyResult(Rgct.call("java.lang.Math", "min", "(II)I"),
+                            (Integer r, Here here) -> r - (int) here.local("before"))    // 20 - 3: after the wrap set it
+                    .modifyArg(println, 0, (String s, Here here) -> s + " (amount " + here.local("amount") + ")");
+        }
+        if (Boolean.getBoolean("locals.blind")) {
+            rgct.target("net.minecraft.world.entity.player.Player")
+                    .method("heal")
+                    .interceptCall(println, 0, ctx -> Elsewhere.set(ctx));
+        }
     }
 
     /** Reads locals from a class of its own: RGCT can't follow it there. */
     static final class Elsewhere {
+        static void set(HookContext ctx) {
+            try {
+                ctx.setLocal("after", 1);
+            } catch (IllegalStateException e) {
+                System.out.println("[locals] " + e.getMessage());
+            }
+        }
+
         static void read(HookContext ctx) {
             try {
                 ctx.local("result");
