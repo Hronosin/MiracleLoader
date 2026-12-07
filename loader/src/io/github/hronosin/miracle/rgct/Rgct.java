@@ -256,8 +256,42 @@ public final class Rgct {
         final boolean isSuper;
         /** The method reference it was named by, or null when named by strings. */
         final Object shape;
+        /** Which time in the method: -1 every time, else from 0 ({@link #encore}). */
+        final int encore;
+
+        private Call(Call c, int encore) {
+            this.owner = c.owner;
+            this.name = c.name;
+            this.descriptor = c.descriptor;
+            this.isSuper = c.isSuper;
+            this.shape = c.shape;
+            this.encore = encore;
+        }
+
+        /**
+         * Only the {@code n}th time the method makes this call, in its own order (since 1.19). French,
+         * and counted the way a concert is: {@code encore(0)} is the performance itself, {@code encore(1)}
+         * the first encore, the call's second time. Mixin's {@code ordinal}, which counts the same way
+         * and just doesn't say so. Taken by every hook and change that takes a call: {@code redirect},
+         * {@code wrap}, {@code modifyArg}, {@code modifyResult}, {@code atCall}...; a method that
+         * makes the call fewer times is warned about.
+         *
+         * <pre>{@code
+         * .redirect(Rgct.call(Player::getName).encore(1), (Player p) -> "Alex")   // the second getName() only
+         * }</pre>
+         */
+        public Call encore(int n) {
+            if (n < 0) {
+                throw new IllegalArgumentException("encore(" + n + "): the performance itself is encore(0)");
+            }
+            if (encore >= 0) {
+                throw new IllegalArgumentException("this call already is encore(" + encore + ")");
+            }
+            return new Call(this, n);
+        }
 
         private Call(Object shape) {
+            this.encore = -1;
             if (shape == null) {
                 throw new IllegalArgumentException("the call is null");
             }
@@ -270,6 +304,7 @@ public final class Rgct {
 
         private Call(String owner, String name, String descriptor, boolean isSuper) {
             this.shape = null;
+            this.encore = -1;
             if (owner == null || owner.isBlank() || name == null || name.isBlank()) {
                 throw new IllegalArgumentException("a call needs its class and its name");
             }

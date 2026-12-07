@@ -878,7 +878,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.18.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.19.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -977,7 +977,7 @@ expect_code limb 0
 expect limb "[limb] ticks=1 name=Steve whisper=hi... both=Steve/1"
 expect limb "[limb] ticks now 100"
 expect limb "[FakeMinecraft] ticks=100"                               # a static field, set through a limb
-expect limb "the field is final: a limb reads it, not sets it. A dead limb: it throws if pulled."
+expect limb "the field is final: a limb reads it, not sets it (unless it says @Henshin). A dead limb: it throws if pulled."
 expect limb "limb-mod's limb LimbMod.Reach.limb_mod\$mana reaches for net.minecraft.world.entity.player.Player#mana, but the class has no such field. A dead limb: it throws if pulled. Wrong game version?"
 expect limb "[limb] limb-mod's limb LimbMod.Reach.limb_mod\$mana is dead: net.minecraft.world.entity.player.Player#mana: the class has no such field"
 expect limb "[limb] limb-mod's limb LimbMod.Reach.limb_mod\$shout is dead: net.minecraft.world.entity.player.Player#whisper(Ljava/lang/String;I)Ljava/lang/String;: its whisper takes or returns something else"
@@ -1054,6 +1054,50 @@ expect fields-type "the field net.minecraft.world.entity.player.Player.health ne
 JAVA_OPTS="-Dfields.bad=void" run_with fields-void "$T/fields-mod.jar"
 expect_code fields-void 1
 expect fields-void "sow net.minecraft.world.entity.player.Player.health:I returns nothing: wrap it with wrapVoid"
+
+# --- encore: one time of a call or a field, for everything that takes a call ----------------------------
+run_with encore "$T/encore-mod.jar"
+expect_code encore 0
+expect encore "[FakeMinecraft] Steve heals 5: 15 -> 20 (the performance itself)"   # wrap of encore(0)
+expect encore "[encore] before the first encore"                                  # atCall of encore(1)
+expect encore "[encore] the second: [FakeMinecraft] full, ratio 1.0"              # redirect of encore(1)
+expect encore "[FakeMinecraft] hp=105"                                            # modifyResult of the field's encore(1)
+expect encore "redirect          <- encore-mod  [replaces java.io.PrintStream.println(Ljava/lang/String;)V #1]"
+expect encore "has a wrap of java.io.PrintStream.println(Ljava/lang/String;)V #5 in net.minecraft.world.entity.player.Player#heal, but that method never makes that call that many times"
+out="$(cat "$ROOT/build/test-runs/encore/miracle.lock")"
+expect encore-lock "net.minecraft.world.entity.player.Player#hurt modifyResult [harvest net.minecraft.world.entity.player.Player.health:I #1]"
+JAVA_OPTS="-Dencore.bad=negative" run_with encore-negative "$T/encore-mod.jar"
+expect_code encore-negative 1
+expect encore-negative "encore(-1): the performance itself is encore(0)"
+JAVA_OPTS="-Dencore.bad=twice" run_with encore-twice "$T/encore-mod.jar"
+expect_code encore-twice 1
+expect encore-twice "this call already is encore(1)"
+JAVA_OPTS="-Dencore.bad=nth" run_with encore-nth "$T/encore-mod.jar"
+expect_code encore-nth 1
+expect encore-nth "the call is encore(1) and the nth is 0: say it once"
+JAVA_OPTS="-Dencore.bad=conflict" run_with encore-conflict "$T/encore-mod.jar"
+expect_code encore-conflict 1
+expect encore-conflict "both redirect the call to java.io.PrintStream.println(Ljava/lang/String;)V"
+
+# --- ab ovo: where a graft's field starts; henshin: a limb setting a final field --------------------------
+run_with ovo "$T/ovo-mod.jar"
+expect_code ovo 0
+expect ovo "[ovo] the egg hatches"
+expect ovo "[ovo] lives=3 log=[hatched] plain=0"
+expect ovo "[ovo] lives now 2"
+expect ovo "[FakeMinecraft] title=vanilla/Alex"                     # the final name, transformed and set
+expect ovo "[+ OvoMod.Nest: lives int (ab ovo), log List (ab ovo), plain int, limb name String (henshin!)]"
+out="$(cat "$ROOT/build/test-runs/ovo/miracle.lock")"
+expect ovo-lock "net.minecraft.world.entity.player.Player graft [test.ovo.OvoMod\$Nest: 3 field(s), 1 limb(s), henshin]"
+JAVA_OPTS="-Dovo.bad=type" run_with ovo-type "$T/ovo-mod.jar"
+expect_code ovo-type 1
+expect ovo-type "the egg ovo_mod\$startX()J (@AbOvo) returns long, but ovo_mod\$x is int"
+JAVA_OPTS="-Dovo.bad=name" run_with ovo-name "$T/ovo-mod.jar"
+expect_code ovo-name 1
+expect ovo-name "is for ovo_mod\$nothing, which isn't a field of the graft"
+JAVA_OPTS="-Dovo.bad=henshin" run_with ovo-henshin "$T/ovo-mod.jar"
+expect_code ovo-henshin 1
+expect ovo-henshin "ovo_mod\$y says henshin (@Henshin), but only a limb's setter of a field can transform it"
 
 # --- channels: a library's stable and experimental versions --------------------------------------
 run_with chan-stable "$T/chan-user.jar" "$T/chan-lib.jar"

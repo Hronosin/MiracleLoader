@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.18.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.19.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -411,6 +411,7 @@ rgct.target("net.minecraft.world.entity.LivingEntity")
 
 - **The wrapper gets the call's values and the call itself**, `original`, to make once, never, or with other values. The shapes match the call's like a redirect's, so the compiler checks the wrapper and an implicit lambda gets its types from the call. `wrapVoid` for calls that return nothing; skipping `original` there is what Mixin calls `@WrapWithCondition`.
 - **They stack.** Every mod's wrapper of one call runs, each around the next, the first in load order outermost: it sees the arguments first and the result last. A wrap of a redirected call goes around the replacement.
+- **One time of a call: `encore`.** `Rgct.call(...).encore(1)` is the call's second time in the method, for `wrap`, `modifyArg`, `modifyResult`, `redirect` (two mods can then redirect different times of one call) and the hooks at a call. French, and counted like a concert: `encore(0)` is the performance itself, `encore(1)` the first encore. Mixin's `ordinal` counts the same way and just doesn't say so. Fields take it too: `Rgct.harvest(...).encore(1)`.
 - **`modifyArg` and `modifyResult`** change one argument (counted from 0, without the receiver) or what the call returned, and layer like wraps. They're plain filters: no `original`, nothing made but the boxing of a primitive.
 - **Named like any call**: a method reference, `Rgct.call(...)` with a cast for an overloaded one, strings with a descriptor for a private method, `Rgct.superCall` for a super call (give the lambda's types then: the compiler can't check strings). A `new` can't be wrapped: redirect it.
 - **The cost**: the values reach `original` boxed, which escape analysis usually takes back out, and each layer is bound once, as a constant the JIT inlines through. For no cost at all, one mod can `redirect`.
@@ -433,7 +434,7 @@ rgct.target("net.minecraft.world.entity.LivingEntity")
 ```
 
 - **The call is named as for `redirect`**, through `Rgct.call(...)`: a method reference (`Player::getName`), one with a cast to its shape when it's overloaded (`(Redirect.Do2<PrintStream, String>) PrintStream::println`), or strings with a descriptor for what Java won't let you write. Inherited calls match as for redirect. A `new` can't be hooked: redirect it. `Rgct.superCall` works too.
-- **Every such call, or one.** `atCall(call, 1, hook)` is the second such call only, counting from 0 in the method's order. A method that makes the call fewer times (another game version, most likely) is warned about, like a missing method.
+- **Every such call, or one.** `atCall(call, 1, hook)` (or `atCall(call.encore(1), hook)`) is the second such call only, counting from 0 in the method's order. A method that makes the call fewer times (another game version, most likely) is warned about, like a missing method.
 - **`atCall` and `afterCall` observe.** `interceptCall` is `interceptHead` in the middle: the hook sees the method's arguments as they are by then and may change them (from there on: the call's own are already made), and may cancel the method at that spot, with a value if it returns one. Several mods' intercepts at one call merge as at the head.
 - In a constructor `self` is null: the object isn't made until `super(...)` returns, and a hook may come before.
 - **In the report and `miracle.lock`** like any hook, with where: `@CALL net.minecraft.world.entity.player.Player.getScore()I #1 <- my-mod`.
@@ -483,6 +484,14 @@ rgct.target("net.minecraft.server.level.ServerPlayer")
 - **Safe in `transform()`**: the interface is read from its class file, so the game types it names aren't loaded.
 - **In the report and `miracle.lock`** like any patch (`<graft> graft <- jump-counter [+ Counted: jumps int]`). The same interface grafted twice onto one class, or one name in two grafts of a mod, stops the game; a default method the class already has is warned about (the class's wins, as Java has it). A graft changes no rule of the game, so it doesn't count toward "mods that change how you play".
 - On obfuscated versions the mod's interface is baked with the mod, so the types in it are translated like everything else.
+- **Where a field starts: `@AbOvo`**, Latin for "from the egg". Without it a graft's field starts at 0, false or null, as Java's do; with it, at what a default method of the graft returns, the egg:
+
+```java
+@AbOvo("jump_counter$jumps")
+default int jump_counter$firstJumps() { return 3; }
+```
+
+  The egg hatches the first time the field is read (unless something set it first): no constructor of the game's is touched. Mixin copies a field's initializer into every constructor instead. The report says `jumps int (ab ovo)`.
 
 ### Limbs: `@Limb`, a graft's reach into the class
 
@@ -507,6 +516,7 @@ rgct.target("net.minecraft.world.entity.LivingEntity").graft(Jumpy.class);
 - **Written `"<class>#<member>"`**, the class being the one the graft goes on, which must declare the member itself. The field's type is the accessor's, exactly; a method's parameters and return type are the limb's own. Named after the mod, like every method of a graft.
 - **No limbo.** `miracle bake` checks every limb against every version it targets, like any reference, and on obfuscated ones translates it (`noJumpDelay` is `cx` on 1.21.11). At run time, a limb that reaches for something the class doesn't have (or a setter of a final field) is reported by name when the class loads: a dead limb, which throws `NoSuchFieldError` or `NoSuchMethodError` if anyone pulls it, saying whose and why.
 - **In the report and `miracle.lock`**: `[+ Jumpy: limb noJumpDelay int, limb jumpOutOfFluid(D)V]`, `graft [...Jumpy: 0 field(s), 2 limb(s)]`. Fields and limbs can share a graft.
+- **A final field: `@Henshin`.** Japanese 変身, "transform!", as heroes shout it: on a limb's setter of a `final` field, the field loads without `final` and the limb sets it. Mixin's `@Mutable`. The report says `limb defaultFlySpeed float (henshin!)`, the lock `henshin`. A `static final` constant the game was compiled with (a number, a string) is already copied into its code: setting the field doesn't change those copies.
 
 ### General
 
@@ -1140,6 +1150,7 @@ Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md]
 - [x] 1.16: locals: intercept hooks read the method's local variables, by name or by type and number (the fifth step toward OPWGB)
 - [x] 1.17: locals set by hooks, and read and set by wraps and `modifyArg`/`modifyResult` (the sixth step toward OPWGB)
 - [x] 1.18: fields: `Rgct.harvest` (reads) and `Rgct.sow` (writes), hooked like calls (the seventh step toward OPWGB)
+- [x] 1.19: `encore` (one time of a call), `@AbOvo` (where a graft's field starts), `@Henshin` (a limb setting a final field): the last pieces before OPWGB's translator
 - [x] Windows: `build.cmd`, `miracle.cmd`, and one Java build for every OS; `miracle consecrate` installs into Prism anywhere
 - [x] MiracleToolChain specification ([docs/SPEC.md](docs/SPEC.md))
 

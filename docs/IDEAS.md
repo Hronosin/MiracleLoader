@@ -17,13 +17,12 @@ Scouting covered the 30 most popular Fabric mods for 26.3 and both builds of Cre
 - [x] 1.16: locals, `ctx.local(...)` (`@Local`, read only: about 490 uses)
 - [x] 1.17: setting locals (`LocalRef`), and locals in wraps and `modifyArg`/`modifyResult` (`@WrapOperation`/`@ModifyArg` + `@Local`: about 110 uses)
 - [x] 1.18: fields, `Rgct.harvest` and `Rgct.sow` (`@At("FIELD")` with `@Redirect`, `@WrapOperation`, `@ModifyExpressionValue`, `@Inject`: about 70 uses). Claude's troll this time: Mixin's `opcode = Opcodes.PUTFIELD` against a farmer who harvests and sows, and a wrapper that doesn't sow is a scarecrow
+- [x] 1.19: `encore` (Mixin's `ordinal`, French, counted like a concert), `@AbOvo` (field initializers, Latin: from the egg), `@Henshin` (`@Mutable`, Japanese: transform!). Claude's names
 
 Next, by priority:
 
-1. An nth for `redirect` and `wrap` (Mixin's `ordinal`).
-2. Starting values for graft fields.
-3. Limbs that set a final field (Mixin's `@Mutable`), and readable names in the report on obfuscated versions.
-4. The translator itself: a mixin jar's annotations in, RGCT registrations out. Then Fabric API, then Create.
+1. Readable names in the report on obfuscated versions.
+2. The translator itself: a mixin jar's annotations in, RGCT registrations out. Then Fabric API, then Create.
 
 ## Proposed earlier
 

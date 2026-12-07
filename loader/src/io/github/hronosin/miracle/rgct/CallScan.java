@@ -24,7 +24,16 @@ import java.util.List;
 final class CallScan {
 
     /** A method call as the bytecode names it. {@code kind} is a {@link MethodHandleInfo} REF_ kind. */
-    record Member(int kind, String owner, String name, String desc) {
+    record Member(int kind, String owner, String name, String desc, int encore) {
+
+        Member(int kind, String owner, String name, String desc) {
+            this(kind, owner, name, desc, -1);
+        }
+
+        /** The same call, only its {@code n}th time in the method ({@link Rgct.Call#encore}); -1: every time. */
+        Member withEncore(int n) {
+            return new Member(kind, owner, name, desc, n);
+        }
 
         /** Named by strings ({@link Rgct#call}): any call but a super one, static or not as the site says. */
         static final int NAMED = 100;
@@ -44,10 +53,14 @@ final class CallScan {
             return isNamed() ? ii.opcode() == Opcode.INVOKESTATIC : isStatic();
         }
 
-        /** The same call, however it was named (a method reference, a lambda, strings). */
+        /**
+         * The same call, however it was named (a method reference, a lambda, strings), at a time
+         * both include: every time, or the same encore.
+         */
         boolean sameCall(Member o) {
             return owner.equals(o.owner) && name.equals(o.name) && desc.equals(o.desc)
-                    && isNew() == o.isNew() && (kind == SUPER) == (o.kind == SUPER);
+                    && isNew() == o.isNew() && (kind == SUPER) == (o.kind == SUPER)
+                    && (encore < 0 || o.encore < 0 || encore == o.encore);
         }
 
         /** A {@code new}: the constructor of {@code owner}. */
@@ -103,7 +116,12 @@ final class CallScan {
             return name.startsWith(Rgct.FIELD);
         }
 
+        /** What the report and the lock call it; {@code #n} for one encore. */
         String label() {
+            return what() + (encore >= 0 ? " #" + encore : "");
+        }
+
+        private String what() {
             if (isField()) {
                 boolean write = desc.endsWith(")V");
                 String type = write ? desc.substring(1, desc.length() - 2) : desc.substring(2);
@@ -135,10 +153,10 @@ final class CallScan {
     /** The call {@code fn} names. Throws, with a message for the mod author, if it can't tell. */
     static Member call(Object fn) {
         if (fn instanceof Rgct.Call c && c.shape != null) {
-            return call(c.shape);
+            return call(c.shape).withEncore(c.encore);
         }
         if (fn instanceof Rgct.Call c) {
-            return new Member(c.isSuper ? Member.SUPER : Member.NAMED, c.owner.replace('.', '/'), c.name, c.descriptor);
+            return new Member(c.isSuper ? Member.SUPER : Member.NAMED, c.owner.replace('.', '/'), c.name, c.descriptor, c.encore);
         }
         if (fn instanceof Shapes.Named n) {
             if (n.captured.length != 0) {

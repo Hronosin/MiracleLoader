@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 1.18.0 |
+| Version | 1.19.0 |
 | Status | Draft. Describes the implementation at the commit it ships with; where they disagree, one of them has a bug. |
 | Covers | the `miracle` command line, `miracle-bake`, the `miracle-toolchain` library, and the parts of MiracleLoader they rely on |
 
@@ -727,6 +727,14 @@ It's a label read from the code, not a verdict: a mod that changes a rule only t
 - The innermost layer of a wrap reads or writes the field itself (a constant getter or setter method handle).
 - Labels, in the report and `miracle.lock`: `harvest <owner>.<name>:<descriptor>` and `sow <owner>.<name>:<descriptor>`.
 - `miracle-bake` translates the three strings as a field reference (6.2), and checks the field on every version.
+
+### 8.18 Encores, eggs and henshin (since 1.19.0)
+
+**Encores.** `Rgct.Call.encore(int n)` returns the same call limited to its `n`th time in the target method (from 0, in the order of the method's code; `n < 0`, or an encore of an encore, is refused). Every patch that takes a `Call` takes one: a redirect, wrap, `modifyArg` or `modifyResult` applies only to the instruction that is the call's `n`th match there (counted per patch and per method); for a hook at a call (8.14) it is the same as the `nth` argument, and giving both, different, is refused. Two redirects of the same call conflict (8.4) unless they have different encores. A `new` takes no encore. Labels add ` #<n>`; a method making the call fewer than `n + 1` times gets the warning of 8.14/8.15, with "that many times".
+
+**Eggs** (`@io.github.hronosin.miracle.rgct.AbOvo`). On a default method of a graft (8.12) taking no parameters and returning exactly the type of the graft field named by its `value` (the accessors' full name); refused otherwise, as is a second egg for one field or an egg for a limb. The field gets a private synthetic `boolean <name>$hatched`; the getter, when it's false, sets it and stores the egg's result (called on the object) into the field before reading it; the setter sets it too. The report adds ` (ab ovo)` to the field.
+
+**Henshin** (`@io.github.hronosin.miracle.rgct.Henshin`). On a field limb's setter (refused anywhere else). When the target class is transformed, the field the limb names loses `ACC_FINAL`, and the setter writes it instead of being dead. The report adds ` (henshin!)` to the limb; `miracle.lock`'s graft line ends in `, henshin`.
 
 ## 9. The library
 

@@ -52,9 +52,23 @@ final class Graft {
      * has {@code method} set and its whole descriptor as {@code descriptor}.
      */
     record Slot(String name, String descriptor, boolean getter, boolean setter, String owner, String member,
-                boolean method) {
+                boolean method, String egg, boolean henshin) {
         Slot(String name, String descriptor, boolean getter, boolean setter) {
-            this(name, descriptor, getter, setter, null, null, false);
+            this(name, descriptor, getter, setter, null, null, false, null, false);
+        }
+
+        Slot(String name, String descriptor, boolean getter, boolean setter, String owner, String member, boolean method) {
+            this(name, descriptor, getter, setter, owner, member, method, null, false);
+        }
+
+        /** Where it starts ({@link AbOvo}): the default method's name, else null. */
+        Slot withEgg(String egg) {
+            return new Slot(name, descriptor, getter, setter, owner, member, method, egg, henshin);
+        }
+
+        /** A limb's setter of a final field that transforms ({@link Henshin}). */
+        Slot withHenshin() {
+            return new Slot(name, descriptor, getter, setter, owner, member, method, egg, true);
         }
 
         boolean isLimb() {
@@ -67,7 +81,8 @@ final class Graft {
                 return "limb " + member + descriptor;
             }
             String type = ClassDesc.ofDescriptor(descriptor).displayName();
-            return isLimb() ? "limb " + member + " " + type : name.substring(name.indexOf('$') + 1) + " " + type;
+            return isLimb() ? "limb " + member + " " + type + (henshin ? " (henshin!)" : "")
+                    : name.substring(name.indexOf('$') + 1) + " " + type + (egg != null ? " (ab ovo)" : "");
         }
     }
 
@@ -133,6 +148,8 @@ final class Graft {
         Map<String, String> limbFields = new LinkedHashMap<>();     // accessor name -> "Owner#field"
         List<Slot> limbMethods = new ArrayList<>();
         Set<String> defaults = new LinkedHashSet<>();
+        Map<String, String> eggs = new LinkedHashMap<>();           // field's accessor name -> the egg: "name()T"
+        Set<String> henshin = new LinkedHashSet<>();                // accessor names whose setter transforms its field
         for (MethodModel mm : m.methods()) {
             String name = mm.methodName().stringValue();
             AccessFlags flags = mm.flags();
@@ -143,7 +160,20 @@ final class Graft {
             String desc = mm.methodType().stringValue();
             if (!flags.has(AccessFlag.ABSTRACT)) {
                 defaults.add(name + desc);
+                String egg = value(mm, ABOVO, "value");
+                if (egg != null) {
+                    if (type.parameterCount() != 0 || type.returnType().equals(ConstantDescs.CD_void)) {
+                        throw new IllegalArgumentException(who + ": " + name + desc + " is an egg (@AbOvo): it takes nothing"
+                                + " and returns where the field starts");
+                    }
+                    if (eggs.put(egg, name + desc) != null) {
+                        throw new IllegalArgumentException(who + ": " + egg + " has two eggs (@AbOvo): one field, one start");
+                    }
+                }
                 continue;
+            }
+            if (has(mm, HENSHIN)) {
+                henshin.add(name);
             }
             if (!name.startsWith(prefix) || name.length() == prefix.length()) {
                 throw new IllegalArgumentException(who + ": " + name + desc + " has to be named " + prefix
@@ -190,6 +220,39 @@ final class Graft {
                     : new Slot(n, g != null ? g : s, g != null, s != null, limb.substring(0, hash), limb.substring(hash + 1), false));
         }
         slots.addAll(limbMethods);
+        for (Map.Entry<String, String> e : eggs.entrySet()) {
+            int at = -1;
+            for (int i = 0; i < slots.size(); i++) {
+                if (slots.get(i).name().equals(e.getKey()) && !slots.get(i).method()) {
+                    at = i;
+                }
+            }
+            if (at < 0 || slots.get(at).isLimb()) {
+                throw new IllegalArgumentException(who + ": the egg " + e.getValue() + " (@AbOvo) is for " + e.getKey()
+                        + (at < 0 ? ", which isn't a field of the graft" : ", a limb: the class's own field already starts somewhere"));
+            }
+            Slot slot = slots.get(at);
+            String egg = e.getValue();
+            if (!egg.endsWith(")" + slot.descriptor())) {
+                throw new IllegalArgumentException(who + ": the egg " + egg + " (@AbOvo) returns "
+                        + ClassDesc.ofDescriptor(egg.substring(egg.indexOf(')') + 1)).displayName() + ", but " + e.getKey()
+                        + " is " + ClassDesc.ofDescriptor(slot.descriptor()).displayName());
+            }
+            slots.set(at, slot.withEgg(egg.substring(0, egg.indexOf('('))));
+        }
+        for (String n : henshin) {
+            int at = -1;
+            for (int i = 0; i < slots.size(); i++) {
+                if (slots.get(i).name().equals(n) && slots.get(i).isLimb() && !slots.get(i).method() && slots.get(i).setter()) {
+                    at = i;
+                }
+            }
+            if (at < 0) {
+                throw new IllegalArgumentException(who + ": " + n + " says henshin (@Henshin), but only a limb's setter of a"
+                        + " field can transform it");
+            }
+            slots.set(at, slots.get(at).withHenshin());
+        }
         return new Patch(modId, m.thisClass().asInternalName(), List.copyOf(slots), Set.copyOf(defaults));
     }
 
@@ -239,6 +302,24 @@ final class Graft {
     }
 
     private static final String LIMB = "L" + Limb.class.getName().replace('.', '/') + ";";
+    private static final String ABOVO = "L" + AbOvo.class.getName().replace('.', '/') + ";";
+    private static final String HENSHIN = "L" + Henshin.class.getName().replace('.', '/') + ";";
+
+    private static java.util.Optional<Annotation> annotation(MethodModel mm, String type) {
+        return mm.findAttribute(Attributes.runtimeVisibleAnnotations()).flatMap(a -> a.annotations().stream()
+                .filter(x -> x.className().equalsString(type)).findFirst());
+    }
+
+    private static boolean has(MethodModel mm, String type) {
+        return annotation(mm, type).isPresent();
+    }
+
+    /** A string element of an annotation, or null without the annotation. */
+    private static String value(MethodModel mm, String type, String element) {
+        return annotation(mm, type).map(a -> a.elements().stream()
+                .filter(e -> e.name().equalsString(element) && e.value() instanceof AnnotationValue.OfString)
+                .map(e -> ((AnnotationValue.OfString) e.value()).stringValue()).findFirst().orElse("")).orElse(null);
+    }
 
     /** The class transform that grafts {@code grafts} onto {@code className}. */
     static ClassTransform apply(String className, List<Patch> grafts) {
@@ -269,7 +350,21 @@ final class Graft {
                     }
                 }
                 if (element instanceof FieldModel fm) {
-                    fields.put(fm.fieldName().stringValue() + ":" + fm.fieldType().stringValue(), fm.flags());
+                    String key = fm.fieldName().stringValue() + ":" + fm.fieldType().stringValue();
+                    fields.put(key, fm.flags());
+                    if (fm.flags().has(AccessFlag.FINAL) && transforms(key)) {
+                        // Henshin: the same field, without final
+                        builder.withField(fm.fieldName(), fm.fieldType(), fb -> {
+                            for (var fe : fm) {
+                                if (fe instanceof AccessFlags af) {
+                                    fb.withFlags(af.flagsMask() & ~ClassFile.ACC_FINAL);
+                                } else {
+                                    fb.with(fe);
+                                }
+                            }
+                        });
+                        return;
+                    }
                 }
                 if (element instanceof MethodModel mm) {
                     String sig = mm.methodName().stringValue() + mm.methodType().stringValue();
@@ -313,16 +408,46 @@ final class Graft {
                         ClassDesc type = ClassDesc.ofDescriptor(s.descriptor());
                         TypeKind kind = TypeKind.from(type);
                         builder.withField(s.name(), type, ClassFile.ACC_PRIVATE | ClassFile.ACC_SYNTHETIC);
+                        String hatched = s.name() + "$hatched";     // ab ovo: whether the egg has hatched, or the field was sown
+                        if (s.egg() != null) {
+                            builder.withField(hatched, ConstantDescs.CD_boolean, ClassFile.ACC_PRIVATE | ClassFile.ACC_SYNTHETIC);
+                        }
+                        ClassDesc iface = ClassDesc.ofInternalName(g.iface());
                         if (s.getter()) {
-                            builder.withMethodBody(s.name(), MethodTypeDesc.of(type), ClassFile.ACC_PUBLIC,
-                                    cb -> cb.aload(0).getfield(self, s.name(), type).return_(kind));
+                            builder.withMethodBody(s.name(), MethodTypeDesc.of(type), ClassFile.ACC_PUBLIC, cb -> {
+                                if (s.egg() != null) {
+                                    java.lang.classfile.Label ready = cb.newLabel();
+                                    cb.aload(0).getfield(self, hatched, ConstantDescs.CD_boolean).ifne(ready);
+                                    cb.aload(0).iconst_1().putfield(self, hatched, ConstantDescs.CD_boolean);
+                                    cb.aload(0).aload(0).invokeinterface(iface, s.egg(), MethodTypeDesc.of(type))
+                                            .putfield(self, s.name(), type);
+                                    cb.labelBinding(ready);
+                                }
+                                cb.aload(0).getfield(self, s.name(), type).return_(kind);
+                            });
                         }
                         if (s.setter()) {
-                            builder.withMethodBody(s.name(), MethodTypeDesc.of(ConstantDescs.CD_void, type), ClassFile.ACC_PUBLIC,
-                                    cb -> cb.aload(0).loadLocal(kind, 1).putfield(self, s.name(), type).return_());
+                            builder.withMethodBody(s.name(), MethodTypeDesc.of(ConstantDescs.CD_void, type), ClassFile.ACC_PUBLIC, cb -> {
+                                if (s.egg() != null) {
+                                    cb.aload(0).iconst_1().putfield(self, hatched, ConstantDescs.CD_boolean);
+                                }
+                                cb.aload(0).loadLocal(kind, 1).putfield(self, s.name(), type).return_();
+                            });
                         }
                     }
                 }
+            }
+
+            /** Whether a limb's setter with {@link Henshin} reaches for this field ({@code name:desc}): it loses final. */
+            private boolean transforms(String key) {
+                for (Patch g : grafts) {
+                    for (Slot s : g.slots()) {
+                        if (s.henshin() && key.equals(s.member() + ":" + s.descriptor())) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
             }
 
             /** A limb's getter and setter: the class's own field, read and written. */
@@ -351,7 +476,8 @@ final class Graft {
                     });
                 }
                 if (s.setter()) {
-                    String setWhy = why != null ? why : f.has(AccessFlag.FINAL) ? "the field is final: a limb reads it, not sets it" : null;
+                    String setWhy = why != null ? why : f.has(AccessFlag.FINAL) && !s.henshin()
+                            ? "the field is final: a limb reads it, not sets it (unless it says @Henshin)" : null;
                     if (setWhy != null && why == null) {
                         warn(g, s, setWhy, false);
                     }

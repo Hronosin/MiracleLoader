@@ -280,6 +280,14 @@ public final class TransformRegistry {
             throw new IllegalArgumentException("mod '" + modId + "', hook at a call in " + className + "#" + method + ": "
                     + member.label() + " is a new, which hooks at a call don't take: redirect it (Foo::new) instead");
         }
+        if (member.encore() >= 0) {         // call.encore(n): the same as the nth argument
+            if (nth >= 0 && nth != member.encore()) {
+                throw new IllegalArgumentException("mod '" + modId + "', hook at a call in " + className + "#" + method
+                        + ": the call is encore(" + member.encore() + ") and the nth is " + nth + ": say it once");
+            }
+            nth = member.encore();
+            member = member.withEncore(-1);
+        }
         String at = className + "#" + method + (descriptor == null ? "" : descriptor) + " " + where.label + " " + member.label()
                 + (nth >= 0 ? " #" + nth : "");
         int id = HookDispatch.register(modId, at, hook, priority);
@@ -306,6 +314,10 @@ public final class TransformRegistry {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("mod '" + modId + "', redirect in " + className + "#" + method + ": "
                     + e.getMessage(), e);
+        }
+        if (member.isNew() && member.encore() >= 0) {
+            throw new IllegalArgumentException("mod '" + modId + "', redirect in " + className + "#" + method + ": "
+                    + member.label() + " is a new: news are redirected every time, without an encore");
         }
         ClassPatches patches = patchesFor(className);
         for (RedirectPatch other : patches.redirects) {
@@ -627,7 +639,8 @@ public final class TransformRegistry {
             for (Graft.Patch g : e.getValue().grafts) {
                 counted.computeIfAbsent(g.modId(), k -> new TreeMap<>())
                         .merge(cls + " graft [" + g.iface().replace('/', '.') + ": " + g.fields() + " field(s)"
-                                + (g.limbs() > 0 ? ", " + g.limbs() + " limb(s)" : "") + "]", 1, Integer::sum);
+                                + (g.limbs() > 0 ? ", " + g.limbs() + " limb(s)" : "")
+                                + (g.slots().stream().anyMatch(Graft.Slot::henshin) ? ", henshin" : "") + "]", 1, Integer::sum);
             }
             for (RawPatch r : e.getValue().raws) {
                 counted.computeIfAbsent(r.modId(), k -> new TreeMap<>()).merge(cls + " raw [whole class]", 1, Integer::sum);
@@ -793,7 +806,8 @@ public final class TransformRegistry {
                         + ", not even inherited: name the class that declares it (or a subclass of that one)."
                         : " Wrong game version?";
                 Log.warn("RGCT: mod '" + r.modId() + "' redirects " + r.call().label() + " in " + className + "#"
-                        + r.label() + ", but that method never makes that call." + hint);
+                        + r.label() + ", but that method never makes that call" + (r.call().encore() > 0 ? " that many times" : "")
+                        + "." + hint);
             }
         }
         for (WrapPatch w : patches.wraps) {
@@ -803,7 +817,8 @@ public final class TransformRegistry {
                         + ", but no such method with a body exists. Wrong game version?");
             } else if (found == 0) {
                 Log.warn("RGCT: mod '" + w.modId() + "' has a " + w.what() + " of " + w.call().label() + " in " + className
-                        + "#" + w.label() + ", but that method never makes that call. Wrong game version?");
+                        + "#" + w.label() + ", but that method never makes that call"
+                        + (w.call().encore() > 0 ? " that many times" : "") + ". Wrong game version?");
             }
         }
         for (HookPatch h : patches.hooks) {
@@ -1107,6 +1122,7 @@ public final class TransformRegistry {
         private final List<Lv> lvt;
         private final boolean fields;     // a patch here names a field: field instructions are looked at too
         private final Map<AtCall, int[]> seen = new IdentityHashMap<>();   // how many of its call so far, in this method
+        private final Map<Object, int[]> encores = new IdentityHashMap<>(); // the same, for redirects and wraps with an encore
         private int returnTemp = -1;
         private int at = -1;                    // which element of the original code is being looked at
 
@@ -1175,7 +1191,7 @@ public final class TransformRegistry {
                 }
                 RedirectPatch replaced = null;
                 for (RedirectPatch r : redirects) {
-                    if (!r.call().isNew() && r.call().matches(ii, r.macro() != null ? null : supers)) {
+                    if (!r.call().isNew() && r.call().matches(ii, r.macro() != null ? null : supers) && encore(r, r.call())) {
                         calls.get(r)[0]++;
                         replaced = r;
                         break;
@@ -1243,6 +1259,14 @@ public final class TransformRegistry {
             b.with(e);
         }
 
+        /** A matching call is this patch's, if its encore is this time (counting it): every time without one. */
+        private boolean encore(Object patch, CallScan.Member call) {
+            if (call.encore() < 0) {
+                return true;
+            }
+            return encores.computeIfAbsent(patch, k -> new int[1])[0]++ == call.encore();
+        }
+
         /** The wraps of this call, in load order: the first is the outermost. */
         private List<WrapPatch> wrapsHere(InvokeInstruction ii) {
             if (wraps.isEmpty() || ii.name().equalsString("<init>")) {
@@ -1250,7 +1274,7 @@ public final class TransformRegistry {
             }
             List<WrapPatch> out = new ArrayList<>();
             for (WrapPatch w : wraps) {
-                if (w.call().matches(ii, supers)) {
+                if (w.call().matches(ii, supers) && encore(w, w.call())) {
                     out.add(w);
                     wrapHits.get(w)[0]++;
                 }
