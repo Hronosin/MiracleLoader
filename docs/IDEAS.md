@@ -22,7 +22,20 @@ Scouting covered the 30 most popular Fabric mods for 26.3 and both builds of Cre
 Next, by priority:
 
 1. Readable names in the report on obfuscated versions.
-2. The translator itself: a mixin jar's annotations in, RGCT registrations out. Then Fabric API, then Create.
+2. The translator itself: a mixin jar's annotations in, RGCT registrations out.
+3. The other loaders' libraries, as official MiracleLoader libraries (below), Fabric's first: the scouted mods are Fabric's.
+4. Create, the boss.
+
+#### The other loaders' libraries, in MiracleLoader's words
+
+Hronosin's proposal, for the most thorough trolling yet. A mod calls its loader's API too (events, registries, networking), and its translated mixins won't get it far without one. So each loader's library comes back as an official MiracleLoader library: the classes and methods the mods know, written on MiracleToolChain and RGCT inside. Their mods run, and everything is still written in MiracleLoader's language.
+
+- **Miracle Embroidery**: Fabric API (Fabric: fabric, so embroidery).
+- **Miracle Mosaic**: the Quilt Standard Libraries (Quilt: quilt, so mosaic). Quilt runs Fabric mods, so this one mostly stands on Embroidery.
+- **New Forging Miracle**: NeoForge's API.
+- **Blacksmith's Miracle**: Forge's API.
+
+Order, by how many mods each would bring: Embroidery, Mosaic, New Forging, Blacksmith's. Each is written fresh against the API the mods call. Code taken from the originals would keep its license (Fabric API and QSL: Apache 2.0; Forge and NeoForge: LGPL 2.1), and none of their names or logos go on ours.
 
 ## Proposed earlier
 
