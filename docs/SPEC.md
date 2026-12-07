@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 1.19.0 |
+| Version | 1.20.0 |
 | Status | Draft. Describes the implementation at the commit it ships with; where they disagree, one of them has a bug. |
 | Covers | the `miracle` command line, `miracle-bake`, the `miracle-toolchain` library, and the parts of MiracleLoader they rely on |
 
@@ -296,6 +296,17 @@ A comment is `//`, `/*`, `*` or `#` followed by the tag; trailing `/*` and `*/` 
 #### `zandatsu [jar]` (alias `inspect`)
 
 Opens a mod jar (default: the project's last bake) without running anything and prints: name, id and version; entrypoint ("spine"); `depends`; class count; the game classes (simple names) it names in `rgct.target(...)` calls with a constant string; the library API it calls (public parts only); whether it brings OSHI hooks (`raw`, `rawBytes`); the versions it has baked variants and fallbacks for; and its `bake.toml`; and (since 1.2.0) what its code reaches for outside the game (8.10), each kind with up to three classes and three of the things named, the notable kinds marked `!`, or `Reaches for: nothing outside the game`. A jar without a readable `miracle.mod.toml` exits 1; a missing jar is a heresy.
+
+#### `exhume <jar>... [--detail] [--minecraft <v> | --game <jar>]` (alias `opwgb`) (since 1.20.0)
+
+Reads Fabric mods' jars without running anything (OPWGB's reader, which the translator will share) and, for each (and each jar nested in `META-INF/jars/`), prints: id, version and file; the Minecraft versions it says it's for; how many mixin classes, and how many of their items translate, translate with a caveat, or not yet; the not-yet reasons, grouped and counted; the loader API classes it names, by who'd provide them (Fabric Loader and Mixin's runtime classes: OPWGB; Fabric API modules: Miracle Embroidery; Mixin itself: to look at); the other mods it `depends` on; and a verdict: not yet, translates but needs Miracle Embroidery, or translates and needs only OPWGB (and those mods). With several jars, a total and the reasons most wanted first.
+
+- An item is a mixin's injection (`@Inject`, `@Redirect`, `@WrapOperation`, `@WrapWithCondition`, `@ModifyArg`, `@ModifyExpressionValue`, `@ModifyReturnValue` and the rest), member (`@Shadow`, `@Unique`, `@Accessor`, `@Invoker`, `@Overwrite`, plain fields and methods, interfaces it implements, constructors, super calls), or something of the jar (a config plugin, an access widener, intermediary names, a listed mixin that isn't there). Each is `ok` with the RGCT it becomes (`interceptHead`, `wrap(Rgct.harvest(...).encore(1))`...), `ok*` with a caveat, or `NOT` with what's missing.
+- `TAIL` (the last return) is `interceptReturn`, with a caveat unless every target method has one return, which only checking against the game can tell.
+- With `--minecraft <v>` (its client jar, downloaded if missing) or `--game <jar>`, targets are checked: a target class the game lacks, a target that's an interface, a target method it lacks. An injection whose effective `require` is 0 (its own, else the config's `injectors.defaultRequire`, else 0, as Mixin has it) and whose method is missing is `ok*`: skipped, as Mixin would.
+- `--detail` adds every item, by mixin (with its side and targets), the caveats, and the classes of each API group but Fabric API's.
+
+Exits 0, also when a jar is unreadable or not a Fabric mod (said on its line); no jar is a heresy.
 
 #### `scriptorium [--idea] [--vscode] [--eclipse]` (alias `ide`)
 

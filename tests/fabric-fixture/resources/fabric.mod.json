@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "fixture",
+  "version": "1.0.0",
+  "name": "OPWGB's test mod, Fabric-style",
+  "description": "A line with a raw
+break, as some real mods have",
+  "entrypoints": {
+    "main": ["test.fabric.FixtureMod"]
+  },
+  "mixins": [
+    "fixture.mixins.json",
+    {"config": "fixture.client.mixins.json", "environment": "client"}
+  ],
+  "accessWidener": "fixture.accesswidener",
+  "depends": {
+    "fabricloader": ">=0.15",
+    "fabric-api": "*",
+    "minecraft": "26.3",
+    "sodium": "*"
+  }
+}

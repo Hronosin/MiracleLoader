@@ -1,0 +1,22 @@
+package org.spongepowered.asm.mixin.injection;
+
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+
+/** A stand-in with the real one's name and shape, for compiling OPWGB's test mods; not Mixin's code. */
+@Retention(RetentionPolicy.CLASS)
+public @interface At {
+    String value();
+
+    String target() default "";
+
+    int ordinal() default -1;
+
+    int opcode() default -1;
+
+    Shift shift() default Shift.NONE;
+
+    enum Shift {
+        NONE, BEFORE, AFTER, BY
+    }
+}

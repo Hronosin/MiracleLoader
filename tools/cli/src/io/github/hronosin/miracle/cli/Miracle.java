@@ -14,7 +14,7 @@ import java.util.List;
  */
 public final class Miracle {
 
-    static final String VERSION = "1.19.0";
+    static final String VERSION = "1.20.0";
 
     /** A user error: printed without a stack trace. */
     static final class Heresy extends RuntimeException {
@@ -135,6 +135,12 @@ public final class Miracle {
             case "messages", "todo" -> {
                 return Messages.run(Path.of(""));
             }
+            case "exhume", "opwgb" -> {
+                boolean detail = rest.remove("--detail");
+                String minecraft = option(rest, "--minecraft");
+                String gameJar = option(rest, "--game");
+                return Exhume.run(rest, minecraft, gameJar, detail);
+            }
             case "zandatsu", "inspect" -> {
                 return Zandatsu.run(Path.of(""), rest.isEmpty() ? null : rest.getFirst());
             }
@@ -228,6 +234,11 @@ public final class Miracle {
                   miracle messages                (todo)    TODO/FIXME/HACK/XXX, as messages on the ground
                   miracle zandatsu [jar]          (inspect) cut a mod jar open: patches, library use, bakes
                   miracle exorcise [--yes]        (clean)   cast out build/, logs, crash reports (worlds spared)
+                  miracle exhume <fabric mod jar>...  (opwgb)  dig up a Fabric mod: what of it OPWGB would bring
+                                         back, and what's still missing for the rest
+                      --detail            every mixin, injection and member, and what it becomes
+                      --minecraft 26.3    check the targets against the game (and judge TAIL exactly)
+                      --game client.jar   the same, against any jar of game classes
                   miracle scriptorium             (ide)     project files for IntelliJ IDEA, VS Code and Eclipse:
                                                             the class path, sources, fallback modules, run configurations
                       --idea | --vscode | --eclipse   only those

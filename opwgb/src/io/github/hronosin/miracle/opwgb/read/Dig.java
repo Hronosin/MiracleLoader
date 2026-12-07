@@ -1,0 +1,610 @@
+package io.github.hronosin.miracle.opwgb.read;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.lang.classfile.Annotation;
+import java.lang.classfile.AnnotationElement;
+import java.lang.classfile.AnnotationValue;
+import java.lang.classfile.Attributes;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.ClassModel;
+import java.lang.classfile.CodeElement;
+import java.lang.classfile.FieldModel;
+import java.lang.classfile.MethodModel;
+import java.lang.classfile.Opcode;
+import java.lang.classfile.attribute.RuntimeInvisibleAnnotationsAttribute;
+import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
+import java.lang.classfile.constantpool.ClassEntry;
+import java.lang.classfile.constantpool.PoolEntry;
+import java.lang.classfile.instruction.InvokeInstruction;
+import java.lang.classfile.instruction.ReturnInstruction;
+import java.lang.reflect.AccessFlag;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+/**
+ * OPWGB's reader: digs a Fabric mod's jar for what it asks of its loader, and says, for each of its
+ * mixins' injections and members, what it becomes in RGCT, or what's still missing for it. No
+ * game classes are needed; given the game's (a function from a class's internal name to its
+ * bytes), it also checks the targets exist, and counts a method's returns for {@code TAIL}.
+ */
+public final class Dig {
+
+    /** ok: translates as said; caveat: translates, with a difference; needs: not yet, and why. */
+    public enum Verdict {
+        OK, CAVEAT, NEEDS
+    }
+
+    /** One injection or member of a mixin: what it is, the handler, its target, the verdict, what it becomes or needs. */
+    public record Item(String what, String member, String target, Verdict verdict, String rgct) {
+    }
+
+    /** One mixin class: its name, side (common, client, server), targets, and items; issues are about the class itself. */
+    public record Mixin(String name, String side, List<String> targets, boolean accessor, List<Item> items) {
+    }
+
+    /** One mixin config of the jar. */
+    public record Config(String file, String pkg, String plugin, boolean refmap, String environment) {
+    }
+
+    /**
+     * One Fabric mod's jar, and those nested in it (jar-in-jar). {@code apis}: loader API classes it
+     * names, by where they'd come from (Fabric Loader, a Fabric API module, Mixin's runtime...).
+     */
+    public record Jar(String file, String id, String version, String minecraft, Map<String, String> depends,
+                      List<String> entrypoints, List<Config> configs, List<Mixin> mixins, Map<String, TreeSet<String>> apis,
+                      int accessWidener, boolean intermediary, List<Item> issues, List<Jar> nested) {
+
+        /** Every item of every mixin, and the jar's own issues. */
+        public List<Item> items() {
+            List<Item> out = new ArrayList<>(issues);
+            mixins.forEach(m -> out.addAll(m.items()));
+            return out;
+        }
+
+        public long count(Verdict v) {
+            return items().stream().filter(i -> i.verdict() == v).count();
+        }
+    }
+
+    private Dig() {
+    }
+
+    static final String MIXIN = "Lorg/spongepowered/asm/mixin/";
+    static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/";
+    static final String EXTRAS = "Lcom/llamalad7/mixinextras/";
+
+    /** Digs a jar. {@code game}: a class's bytes by internal name, or null to skip checking against the game. */
+    public static Jar jar(String file, byte[] bytes, Function<String, byte[]> game) throws IOException {
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        try (ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+            for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                if (!e.isDirectory()) {
+                    entries.put(e.getName(), z.readAllBytes());
+                }
+            }
+        }
+        byte[] meta = entries.get("fabric.mod.json");
+        if (meta == null) {
+            throw new IOException(file + " has no fabric.mod.json: not a Fabric mod");
+        }
+        Object mod = Json.parse(new String(meta, StandardCharsets.UTF_8));
+        String id = Json.str(mod, "id");
+        String version = Json.str(mod, "version");
+        Map<String, String> depends = new TreeMap<>();
+        if (Json.get(mod, "depends") instanceof Map<?, ?> d) {
+            d.forEach((k, v) -> depends.put(String.valueOf(k), v instanceof List<?> l ? String.join(" || ", l.stream().map(String::valueOf).toList()) : String.valueOf(v)));
+        }
+        List<String> entrypoints = new ArrayList<>();
+        if (Json.get(mod, "entrypoints") instanceof Map<?, ?> ep) {
+            ep.keySet().forEach(k -> entrypoints.add(String.valueOf(k)));
+        }
+        List<Item> issues = new ArrayList<>();
+        // mixin configs, each with its environment from fabric.mod.json
+        List<Config> configs = new ArrayList<>();
+        List<Mixin> mixins = new ArrayList<>();
+        for (Object c : Json.arr(Json.get(mod, "mixins"))) {
+            String cfgFile = c instanceof Map<?, ?> m ? String.valueOf(m.get("config")) : String.valueOf(c);
+            String env = c instanceof Map<?, ?> m && m.get("environment") != null ? String.valueOf(m.get("environment")) : "*";
+            byte[] cfg = entries.get(cfgFile);
+            if (cfg == null) {
+                issues.add(new Item("mixin config", cfgFile, "", Verdict.NEEDS, "the jar has no " + cfgFile));
+                continue;
+            }
+            Object conf = Json.parse(new String(cfg, StandardCharsets.UTF_8));
+            String pkg = Json.str(conf, "package");
+            String plugin = Json.str(conf, "plugin");
+            configs.add(new Config(cfgFile, pkg, plugin, Json.str(conf, "refmap") != null, env));
+            // Mixin's own default: an injection that finds nothing is fine, unless the config says otherwise
+            int defaultRequire = Json.get(conf, "injectors", "defaultRequire") instanceof Number n ? n.intValue() : 0;
+            if (plugin != null) {
+                issues.add(new Item("mixin config plugin", plugin, cfgFile, Verdict.NEEDS,
+                        "a config plugin (IMixinConfigPlugin), which decides at load which mixins apply"));
+            }
+            for (String side : List.of("mixins", "client", "server")) {
+                for (Object name : Json.arr(Json.get(conf, side))) {
+                    String cls = (pkg == null || pkg.isEmpty() ? "" : pkg + ".") + name;
+                    byte[] cb = entries.get(cls.replace('.', '/') + ".class");
+                    String where = side.equals("mixins") ? (env.equals("*") ? "common" : env) : side;
+                    if (cb == null) {
+                        issues.add(new Item("mixin", cls, cfgFile, Verdict.NEEDS, "listed, but not in the jar"));
+                        continue;
+                    }
+                    mixins.add(mixin(cls, where, cb, game, defaultRequire));
+                }
+            }
+        }
+        // loader API classes, Mojang names or not, access widener
+        Map<String, TreeSet<String>> apis = new TreeMap<>();
+        boolean intermediary = false;
+        int aw = 0;
+        String awFile = Json.str(mod, "accessWidener");
+        if (awFile != null && entries.get(awFile) != null) {
+            for (String line : new String(entries.get(awFile), StandardCharsets.UTF_8).split("\n")) {
+                String l = line.strip();
+                if (!l.isEmpty() && !l.startsWith("#") && !l.startsWith("accessWidener") && !l.startsWith("classTweaker")) {
+                    aw++;
+                }
+            }
+        }
+        if (aw > 0) {
+            issues.add(new Item("access widener", awFile, aw + " line(s)", Verdict.NEEDS,
+                    "an access widener: game classes and members made public or not final for the mod"));
+        }
+        List<Jar> nested = new ArrayList<>();
+        for (Map.Entry<String, byte[]> e : entries.entrySet()) {
+            String name = e.getKey();
+            if (name.endsWith(".class") && !name.startsWith("META-INF/versions/")) {
+                try {
+                    ClassModel cm = ClassFile.of().parse(e.getValue());
+                    for (PoolEntry pe : cm.constantPool()) {
+                        if (pe instanceof ClassEntry ce) {
+                            String n = ce.asInternalName();
+                            if (n.startsWith("net/minecraft/class_")) {
+                                intermediary = true;
+                            }
+                            String api = api(n);
+                            if (api != null) {
+                                apis.computeIfAbsent(api, k -> new TreeSet<>()).add(n);
+                            }
+                        }
+                    }
+                } catch (RuntimeException ex) {
+                    // a class that doesn't parse (an obfuscator's trick): not ours to judge
+                }
+            } else if (name.startsWith("META-INF/jars/") && name.endsWith(".jar")) {
+                try {
+                    nested.add(jar(name.substring("META-INF/jars/".length()), e.getValue(), game));
+                } catch (IOException | RuntimeException ex) {
+                    // a nested library that isn't a Fabric mod: plain classes, nothing to dig
+                }
+            }
+        }
+        if (intermediary) {
+            issues.add(new Item("names", "net.minecraft.class_*", "", Verdict.NEEDS,
+                    "Fabric's intermediary names, from before 26.x: they'd be translated to Mojang's first"));
+        }
+        String minecraft = depends.get("minecraft");
+        return new Jar(file, id, version, minecraft, depends, entrypoints, configs, mixins, apis, aw, intermediary, issues, nested);
+    }
+
+    /** Where a referenced class would come from, for the report; null for the game, the JDK and the mod itself. */
+    static String api(String n) {
+        if (n.startsWith("net/fabricmc/loader/") || n.startsWith("net/fabricmc/api/")) {
+            return "Fabric Loader";
+        }
+        if (n.startsWith("net/fabricmc/fabric/api/")) {
+            String[] p = n.split("/");
+            return "Fabric API: " + (p.length > 4 ? p[4] : "?");
+        }
+        if (n.startsWith("net/fabricmc/fabric/")) {
+            return "Fabric API: internals";
+        }
+        if (n.startsWith("org/spongepowered/asm/mixin/injection/callback/") || n.startsWith("com/llamalad7/mixinextras/injector/wrapoperation/")
+                || n.startsWith("com/llamalad7/mixinextras/sugar/ref/")) {
+            return "Mixin's runtime";
+        }
+        if (n.startsWith("org/spongepowered/asm/mixin/injection/At") || n.startsWith("org/spongepowered/asm/mixin/injection/Slice")
+                || n.equals("org/spongepowered/asm/mixin/injection/callback/LocalCapture")) {
+            return null;            // annotations and their enums: the translator reads them, nothing runs them
+        }
+        if (n.startsWith("org/spongepowered/") || n.startsWith("com/llamalad7/")) {
+            return "Mixin itself";
+        }
+        return null;
+    }
+
+    // --- one mixin class ------------------------------------------------------------------------------
+
+    static Mixin mixin(String name, String side, byte[] bytes, Function<String, byte[]> game, int defaultRequire) {
+        ClassModel cm = ClassFile.of().parse(bytes);
+        List<Item> items = new ArrayList<>();
+        Annotation mixin = find(annotations(cm.findAttribute(Attributes.runtimeInvisibleAnnotations()),
+                cm.findAttribute(Attributes.runtimeVisibleAnnotations())), MIXIN + "Mixin;");
+        List<String> targets = new ArrayList<>();
+        if (mixin != null) {
+            for (AnnotationValue v : values(element(mixin, "value"))) {
+                if (v instanceof AnnotationValue.OfClass c) {
+                    String d = c.className().stringValue();
+                    targets.add(d.substring(1, d.length() - 1));
+                }
+            }
+            for (AnnotationValue v : values(element(mixin, "targets"))) {
+                if (v instanceof AnnotationValue.OfString s) {
+                    targets.add(s.stringValue().replace('.', '/'));
+                }
+            }
+        }
+        String self = cm.thisClass().asInternalName();
+        boolean accessor = cm.flags().has(AccessFlag.INTERFACE);
+        // the class itself
+        for (String t : targets) {
+            byte[] tb = game == null ? null : game.apply(t);
+            if (game != null && tb == null && t.startsWith("net/minecraft/")) {
+                items.add(new Item("target", "", t, Verdict.NEEDS, "the game has no " + t.replace('/', '.')));
+            } else if (tb != null && !accessor && ClassFile.of().parse(tb).flags().has(AccessFlag.INTERFACE)) {
+                items.add(new Item("target", "", t, Verdict.NEEDS, "a mixin into an interface: grafts go onto classes"));
+            }
+        }
+        if (!accessor) {
+            String sup = cm.superclass().map(ClassEntry::asInternalName).orElse("java/lang/Object");
+            if (!sup.equals("java/lang/Object")) {
+                items.add(new Item("extends", "", sup, Verdict.CAVEAT,
+                        "extends " + sup.replace('/', '.') + " to reach inherited members: those calls go to the target"));
+            }
+            for (ClassEntry i : cm.interfaces()) {
+                items.add(new Item("implements", "", i.asInternalName(), Verdict.OK,
+                        "graft: the target implements " + i.asInternalName().replace('/', '.') + ", with the mixin's methods"));
+            }
+        }
+        for (FieldModel f : cm.fields()) {
+            List<Annotation> fa = annotations(f.findAttribute(Attributes.runtimeInvisibleAnnotations()),
+                    f.findAttribute(Attributes.runtimeVisibleAnnotations()));
+            String fname = f.fieldName().stringValue();
+            boolean isStatic = f.flags().has(AccessFlag.STATIC);
+            if (find(fa, MIXIN + "Shadow;") != null) {
+                items.add(isStatic ? new Item("@Shadow field", fname, "", Verdict.NEEDS, "a static limb")
+                        : new Item("@Shadow field", fname, "", Verdict.OK, "limb (field)"));
+            } else if (isStatic) {
+                items.add(new Item("static field", fname, "", Verdict.OK, "stays in the mixin class"));
+            } else {
+                items.add(new Item(find(fa, MIXIN + "Unique;") != null ? "@Unique field" : "field", fname, "", Verdict.OK,
+                        "graft field"));
+            }
+        }
+        for (MethodModel m : cm.methods()) {
+            String mname = m.methodName().stringValue();
+            String mdesc = m.methodType().stringValue();
+            List<Annotation> ma = annotations(m.findAttribute(Attributes.runtimeInvisibleAnnotations()),
+                    m.findAttribute(Attributes.runtimeVisibleAnnotations()));
+            boolean isStatic = m.flags().has(AccessFlag.STATIC);
+            if (mname.equals("<clinit>")) {
+                continue;
+            }
+            if (mname.equals("<init>")) {
+                constructor(m, items);
+                continue;
+            }
+            superCalls(m, self, items);
+            Annotation a;
+            if ((a = find(ma, MIXIN + "Shadow;")) != null) {
+                items.add(new Item("@Shadow method", mname, "", isStatic ? Verdict.NEEDS : Verdict.OK,
+                        isStatic ? "a static limb" : "limb (method)"));
+            } else if ((a = find(ma, MIXIN + "gen/Accessor;")) != null || (a = find(ma, MIXIN + "gen/Invoker;")) != null) {
+                String kind = a.className().stringValue().endsWith("Accessor;") ? "@Accessor" : "@Invoker";
+                items.add(new Item(kind, mname, strings(element(a, "value")).stream().findFirst().orElse(""),
+                        isStatic ? Verdict.NEEDS : Verdict.OK, isStatic ? "a static limb" : "limb"));
+            } else if (find(ma, MIXIN + "Overwrite;") != null) {
+                items.add(new Item("@Overwrite", mname, mname + mdesc, Verdict.OK,
+                        "interceptHead, always cancelled with the overwrite's own result"));
+            } else if ((a = injector(ma)) != null) {
+                items.add(injection(a, mname, m, game, targets, defaultRequire));
+            } else if (find(ma, MIXIN + "Unique;") != null) {
+                items.add(new Item("@Unique method", mname, "", Verdict.OK, isStatic ? "stays in the mixin class" : "graft method"));
+            } else if (!accessor && !m.flags().has(AccessFlag.SYNTHETIC)) {
+                items.add(new Item("method", mname, "", Verdict.OK, isStatic ? "stays in the mixin class" : "graft method"));
+            }
+        }
+        return new Mixin(name, side, targets, accessor, items);
+    }
+
+    /** A constructor: field initializers become eggs; writing the target's own fields isn't one. */
+    static void constructor(MethodModel m, List<Item> items) {
+        boolean code = false;
+        for (CodeElement e : m.code().map(c -> c.elementList()).orElse(List.of())) {
+            if (e instanceof java.lang.classfile.instruction.FieldInstruction f && f.opcode() == Opcode.PUTFIELD) {
+                code = true;
+            }
+        }
+        if (code) {
+            items.add(new Item("constructor", "<init>", "", Verdict.CAVEAT,
+                    "field initializers: eggs (@AbOvo), hatched at the first read instead of at construction"));
+        }
+    }
+
+    /** {@code super.foo()} in a mixin method: a default method of a graft can't make it. */
+    static void superCalls(MethodModel m, String self, List<Item> items) {
+        for (CodeElement e : m.code().map(c -> c.elementList()).orElse(List.of())) {
+            if (e instanceof InvokeInstruction ii && ii.opcode() == Opcode.INVOKESPECIAL && !ii.name().equalsString("<init>")
+                    && !ii.owner().asInternalName().equals(self)) {
+                items.add(new Item("super call", m.methodName().stringValue(), ii.owner().asInternalName() + "." + ii.name().stringValue(),
+                        Verdict.NEEDS, "calls super." + ii.name().stringValue() + "(): a graft's method can't"));
+                return;
+            }
+        }
+    }
+
+    static Annotation injector(List<Annotation> ma) {
+        for (Annotation a : ma) {
+            String c = a.className().stringValue();
+            // not injections themselves: where (@At, @Slice), a parameter's type (@Coerce), a constraint (@Group),
+            // an expression's names (MixinExtras' @Definition)
+            if ((c.startsWith(INJECT) && !c.equals(INJECT + "At;") && !c.equals(INJECT + "Slice;") && !c.equals(INJECT + "Coerce;")
+                    && !c.equals(INJECT + "Group;"))
+                    || (c.startsWith(EXTRAS) && !c.contains("/sugar/") && !c.contains("/expression/"))) {
+                return a;
+            }
+        }
+        return null;
+    }
+
+    // --- one injection --------------------------------------------------------------------------------
+
+    static Item injection(Annotation a, String handler, MethodModel m, Function<String, byte[]> game, List<String> targets,
+                          int defaultRequire) {
+        String c = a.className().stringValue();
+        String kind = "@" + c.substring(c.lastIndexOf('/') + 1, c.length() - 1);
+        List<String> methods = strings(element(a, "method"));
+        String target = String.join(", ", methods);
+        List<Annotation> ats = new ArrayList<>();
+        for (AnnotationValue v : values(element(a, "at"))) {
+            if (v instanceof AnnotationValue.OfAnnotation an) {
+                ats.add(an.annotation());
+            }
+        }
+        Annotation at = ats.isEmpty() ? null : ats.getFirst();
+        String atValue = at == null ? "" : strings(element(at, "value")).stream().findFirst().orElse("");
+        String atTarget = at == null ? "" : strings(element(at, "target")).stream().findFirst().orElse("");
+        int ordinal = at == null ? -1 : intValue(element(at, "ordinal"), -1);
+        String shift = at == null ? "" : enumValue(element(at, "shift"));
+        boolean cancellable = boolValue(element(a, "cancellable"));
+        boolean locals = !enumValue(element(a, "locals")).isEmpty() && !enumValue(element(a, "locals")).equals("NO_CAPTURE");
+        boolean sugarLocals = hasLocalParams(m);
+        boolean slice = element(a, "slice") != null;
+        String what = kind + (atValue.isEmpty() ? "" : "@" + atValue) + (cancellable ? " cancellable" : "")
+                + (sugarLocals ? " +@Local" : "") + (locals ? " +locals" : "");
+        String enc = ordinal >= 0 ? ".encore(" + ordinal + ")" : "";
+        String call = call(atValue, atTarget, at);
+        // what can't be said at all, first
+        for (String meth : methods) {
+            if (meth.startsWith("/")) {
+                return new Item(what, handler, target, Verdict.NEEDS, "a pattern target (/regex/)");
+            }
+            if (meth.contains("*") && !meth.equals("<init>*")) {
+                return new Item(what, handler, target, Verdict.NEEDS, "a wildcard target (" + meth + ")");
+            }
+        }
+        if (methods.size() > 1) {
+            // one registration each: fine
+            what += " x" + methods.size();
+        }
+        String missing = missingMethod(methods, game, targets);
+        if (missing != null) {
+            int require = intValue(element(a, "require"), -1);
+            if ((require < 0 ? defaultRequire : require) == 0) {
+                return new Item(what, handler, target, Verdict.CAVEAT, "optional (require = 0), and " + missing.replace(
+                        ": another version's mixin?", "") + ": skipped, as Mixin would");
+            }
+            return new Item(what, handler, target, Verdict.NEEDS, missing);
+        }
+        if (slice) {
+            return new Item(what, handler, target, Verdict.NEEDS, "a slice: only part of the method");
+        }
+        if (locals) {
+            return new Item(what, handler, target, Verdict.NEEDS, "old-style local capture (LocalCapture): every local, by position");
+        }
+        String here = sugarLocals ? ", locals by here" : "";
+        return switch (kind) {
+            case "@Inject" -> switch (atValue) {
+                case "HEAD" -> ok(what, handler, target, "interceptHead" + here);
+                case "RETURN" -> ok(what, handler, target, "interceptReturn" + here);
+                case "TAIL" -> tail(what, handler, target, methods, game, targets, here);
+                case "INVOKE", "FIELD" -> shift.equals("AFTER") || shift.equals("BY")
+                        ? needs(what, handler, target, "an intercept right after a call (shift " + shift + ")")
+                        : call == null ? needs(what, handler, target, "a target it can't read: " + atTarget)
+                        : ok(what, handler, target, "interceptCall(" + call + enc + ")" + here);
+                default -> needs(what, handler, target, "@At(\"" + atValue + "\")");
+            };
+            case "@Redirect" -> call == null ? needs(what, handler, target, at == null ? "no @At" : "@At(\"" + atValue + "\")")
+                    : ok(what, handler, target, "redirect(" + call + enc + "), one mod per call");
+            case "@WrapOperation" -> call == null ? needs(what, handler, target, "@At(\"" + atValue + "\")")
+                    : ok(what, handler, target, "wrap(" + call + enc + ")" + (sugarLocals ? ", locals by original.here()" : ""));
+            case "@WrapWithCondition" -> call == null ? needs(what, handler, target, "@At(\"" + atValue + "\")")
+                    : ok(what, handler, target, "wrapVoid(" + call + enc + "), skipping original" + (sugarLocals ? ", locals by here" : ""));
+            case "@ModifyArg" -> call == null || !atValue.equals("INVOKE") ? needs(what, handler, target, "@At(\"" + atValue + "\")")
+                    : ok(what, handler, target, "modifyArg(" + call + enc + ", " + intValue(element(a, "index"), -1) + ")" + here);
+            case "@ModifyExpressionValue" -> call == null ? needs(what, handler, target, "@At(\"" + atValue + "\")")
+                    : ok(what, handler, target, "modifyResult(" + call + enc + ")" + here);
+            case "@ModifyReturnValue" -> ok(what, handler, target, "interceptReturn, setting the return value" + here);
+            case "@ModifyVariable" -> needs(what, handler, target, "a local changed at a spot (setLocal at that spot)");
+            case "@ModifyArgs" -> needs(what, handler, target, "all of a call's arguments at once (Args)");
+            case "@ModifyConstant" -> needs(what, handler, target, "a constant in the code");
+            case "@ModifyReceiver" -> needs(what, handler, target, "a call's receiver changed");
+            case "@WrapMethod" -> needs(what, handler, target, "the whole method wrapped, its body as original");
+            default -> needs(what, handler, target, "unknown to the translator: " + kind);
+        };
+    }
+
+    /** The {@code @At} target as an RGCT call, or null when it isn't one (yet). */
+    static String call(String atValue, String atTarget, Annotation at) {
+        if (atTarget.isEmpty() || !atTarget.startsWith("L") || !atTarget.contains(";")) {
+            return null;
+        }
+        int semi = atTarget.indexOf(';');
+        String owner = atTarget.substring(1, semi).replace('/', '.');
+        String rest = atTarget.substring(semi + 1);
+        if (atValue.equals("INVOKE") && rest.contains("(")) {
+            int paren = rest.indexOf('(');
+            return "Rgct.call(\"" + owner + "\", \"" + rest.substring(0, paren) + "\", \"" + rest.substring(paren) + "\")";
+        }
+        if (atValue.equals("FIELD") && rest.contains(":")) {
+            int colon = rest.indexOf(':');
+            String op = intValue(element(at, "opcode"), -1) == -1 ? "both" : switch (intValue(element(at, "opcode"), -1)) {
+                case 0xb4, 0xb2 -> "harvest";        // getfield, getstatic
+                case 0xb5, 0xb3 -> "sow";            // putfield, putstatic
+                default -> "both";
+            };
+            String fn = op.equals("both") ? "harvest+sow" : op;
+            return "Rgct." + fn + "(\"" + owner + "\", \"" + rest.substring(0, colon) + "\", \"" + rest.substring(colon + 1) + "\")";
+        }
+        return null;
+    }
+
+    /**
+     * Why the game doesn't have a target method, or null when it does (or there's no game to ask):
+     * a mixin for another version, most likely. Mixin's {@code require} would fail the same way.
+     */
+    static String missingMethod(List<String> methods, Function<String, byte[]> game, List<String> targets) {
+        if (game == null || targets.size() != 1) {
+            return null;
+        }
+        byte[] tb = game.apply(targets.getFirst());
+        if (tb == null) {
+            return null;
+        }
+        ClassModel t = ClassFile.of().parse(tb);
+        for (String want : methods) {
+            String plain = want.startsWith("L") && want.contains(";") ? want.substring(want.indexOf(';') + 1) : want;
+            int paren = plain.indexOf('(');
+            String name = paren < 0 ? plain : plain.substring(0, paren);
+            String desc = paren < 0 ? null : plain.substring(paren);
+            if (name.endsWith("*")) {
+                continue;
+            }
+            boolean found = t.methods().stream().anyMatch(tm -> tm.methodName().equalsString(name)
+                    && (desc == null || tm.methodType().equalsString(desc)));
+            if (!found) {
+                return "the game's " + targets.getFirst().replace('/', '.') + " has no " + plain + ": another version's mixin?";
+            }
+        }
+        return null;
+    }
+
+    /** TAIL: the last return. The same as RGCT's returns when the method has one; checked against the game when it can be. */
+    static Item tail(String what, String handler, String target, List<String> methods, Function<String, byte[]> game,
+                     List<String> targets, String here) {
+        if (game != null && targets.size() == 1 && game.apply(targets.getFirst()) != null) {
+            ClassModel t = ClassFile.of().parse(game.apply(targets.getFirst()));
+            long most = 0;
+            boolean found = false;
+            for (String want : methods) {
+                int paren = want.indexOf('(');
+                String name = paren < 0 ? want : want.substring(0, paren);
+                String desc = paren < 0 ? null : want.substring(paren);
+                for (MethodModel tm : t.methods()) {
+                    if (tm.methodName().equalsString(name) && (desc == null || tm.methodType().equalsString(desc))) {
+                        found = true;
+                        most = Math.max(most, tm.code().map(c -> c.elementList().stream()
+                                .filter(e -> e instanceof ReturnInstruction).count()).orElse(0L));
+                    }
+                }
+            }
+            if (found && most == 1) {
+                return ok(what, handler, target, "interceptReturn (one return each)" + here);
+            }
+            if (found) {
+                return new Item(what, handler, target, Verdict.CAVEAT, "interceptReturn: at all " + most
+                        + " returns, where TAIL is the last one only" + here);
+            }
+        }
+        return new Item(what, handler, target, Verdict.CAVEAT,
+                "interceptReturn: at every return, where TAIL is the last one only (the same when there's one)" + here);
+    }
+
+    static Item ok(String what, String handler, String target, String rgct) {
+        return new Item(what, handler, target, Verdict.OK, rgct);
+    }
+
+    static Item needs(String what, String handler, String target, String need) {
+        return new Item(what, handler, target, Verdict.NEEDS, need);
+    }
+
+    // --- annotations ----------------------------------------------------------------------------------
+
+    static List<Annotation> annotations(Optional<RuntimeInvisibleAnnotationsAttribute> in, Optional<RuntimeVisibleAnnotationsAttribute> vis) {
+        List<Annotation> out = new ArrayList<>();
+        in.ifPresent(a -> out.addAll(a.annotations()));
+        vis.ifPresent(a -> out.addAll(a.annotations()));
+        return out;
+    }
+
+    static Annotation find(List<Annotation> list, String desc) {
+        for (Annotation a : list) {
+            if (a.className().equalsString(desc)) {
+                return a;
+            }
+        }
+        return null;
+    }
+
+    static boolean hasLocalParams(MethodModel m) {
+        List<List<Annotation>> params = new ArrayList<>();
+        m.findAttribute(Attributes.runtimeInvisibleParameterAnnotations()).ifPresent(a -> params.addAll(a.parameterAnnotations()));
+        m.findAttribute(Attributes.runtimeVisibleParameterAnnotations()).ifPresent(a -> params.addAll(a.parameterAnnotations()));
+        for (List<Annotation> p : params) {
+            for (Annotation a : p) {
+                if (a.className().stringValue().startsWith(EXTRAS + "sugar/Local")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    static AnnotationValue element(Annotation a, String name) {
+        for (AnnotationElement e : a.elements()) {
+            if (e.name().equalsString(name)) {
+                return e.value();
+            }
+        }
+        return null;
+    }
+
+    static List<AnnotationValue> values(AnnotationValue v) {
+        if (v == null) {
+            return List.of();
+        }
+        return v instanceof AnnotationValue.OfArray arr ? arr.values() : List.of(v);
+    }
+
+    static List<String> strings(AnnotationValue v) {
+        List<String> out = new ArrayList<>();
+        for (AnnotationValue x : values(v)) {
+            if (x instanceof AnnotationValue.OfString s) {
+                out.add(s.stringValue());
+            }
+        }
+        return out;
+    }
+
+    static int intValue(AnnotationValue v, int otherwise) {
+        return v instanceof AnnotationValue.OfInt i ? i.intValue() : otherwise;
+    }
+
+    static boolean boolValue(AnnotationValue v) {
+        return v instanceof AnnotationValue.OfBoolean b && b.booleanValue();
+    }
+
+    static String enumValue(AnnotationValue v) {
+        return v instanceof AnnotationValue.OfEnum e ? e.constantName().stringValue() : "";
+    }
+}

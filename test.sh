@@ -878,7 +878,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.19.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.20.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1098,6 +1098,31 @@ expect ovo-name "is for ovo_mod\$nothing, which isn't a field of the graft"
 JAVA_OPTS="-Dovo.bad=henshin" run_with ovo-henshin "$T/ovo-mod.jar"
 expect_code ovo-henshin 1
 expect ovo-henshin "ovo_mod\$y says henshin (@Henshin), but only a limb's setter of a field can transform it"
+
+# --- exhume (OPWGB's reader): what of a Fabric mod would come back, and what's missing ---------------------
+FIX="$ROOT/build/test-mods/fabric-fixture.jar"
+out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$FIX" 2>&1)"; code=$?
+expect_code exhume 0
+expect exhume "fixture 1.0.0 (fabric-fixture.jar), for Minecraft 26.3"
+expect exhume "3 mixin(s): 11 translate, 2 with a caveat, 7 not yet"
+expect exhume "ok    @Shadow field health: limb (field)"
+expect exhume "NOT   @Shadow field ticks: a static limb"
+expect exhume "ok    @Inject@HEAD cancellable fixture\$jump [jumpFromGround]: interceptHead"
+expect exhume "ok    @Inject@TAIL fixture\$hurt [hurt]: interceptReturn (one return each)"
+expect exhume "redirect(Rgct.call(\"net.minecraft.world.entity.player.Player\", \"motd\", \"()Ljava/lang/String;\")), one mod per call"
+expect exhume "wrap(Rgct.harvest(\"net.minecraft.world.entity.player.Player\", \"health\", \"I\").encore(1))"
+expect exhume "NOT   @Inject@INVOKE fixture\$afterPrint [heal]: an intercept right after a call (shift AFTER)"
+expect exhume "NOT   @Inject@HEAD fixture\$missing [nothingLikeThis]: the game's net.minecraft.world.entity.player.Player has no nothingLikeThis"
+expect exhume "ok*   @Inject@HEAD fixture\$optional [fromAnotherVersion]: optional (require = 0)"
+expect exhume "ok    implements [test/fabric/Duck]: graft: the target implements test.fabric.Duck"
+expect exhume "test.fabric.mixin.MainMixin (client) -> net.minecraft.client.main.Main"
+expect exhume "NOT   mixin config plugin test.fabric.mixin.Plugin"
+expect exhume "NOT   access widener fixture.accesswidener"
+expect exhume "Fabric API: event 1: Miracle Embroidery's"
+expect exhume "needs mods: sodium"
+expect exhume "verdict: not yet: the translator or RGCT needs what's above"
+out="$("$JAVA" -jar "$ROOT/build/miracle.jar" opwgb "$ROOT/build/fake-minecraft.jar" 2>&1)"; code=$?
+expect exhume-not-fabric "has no fabric.mod.json: not a Fabric mod"
 
 # --- channels: a library's stable and experimental versions --------------------------------------
 run_with chan-stable "$T/chan-user.jar" "$T/chan-lib.jar"

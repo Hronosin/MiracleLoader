@@ -170,6 +170,7 @@ public final class Build {
         mkdirs(cliClasses);
         List<String> cliSources = new ArrayList<>(sources(Paths.get("tools/cli/src")));
         cliSources.addAll(sources(Paths.get("tools/bake/src")));
+        cliSources.addAll(sources(Paths.get("opwgb/src/io/github/hronosin/miracle/opwgb/read")));   // OPWGB's reader: miracle exhume
         javac(loaderJar.toString(), cliClasses, cliSources);
         copyTree(Paths.get("tools/cli/resources"), cliClasses);
         Path cliManifest = OUT.resolve("classes/cli-manifest.txt");
@@ -211,9 +212,16 @@ public final class Build {
         buildJar(Paths.get("tests/heir-lib"), testMods.resolve("heir-lib.jar"), api, loaderJar.toString());
         // chan-lib-x too: chan-bold calls what only the experimental channel has.
         buildJar(Paths.get("tests/chan-lib-x"), testMods.resolve("chan-lib-x.jar"), api, loaderJar.toString());
+        // OPWGB's Fabric-style test mods compile against stand-ins for Mixin's annotations and Fabric's API
+        Path mixinApi = OUT.resolve("mixin-api.jar");
+        buildJar(Paths.get("test-fixtures/mixin-api"), mixinApi, null, null);
         for (Path m : children(Paths.get("tests"))) {
             String name = m.getFileName().toString();
             if (name.equals("dep-lib") || name.equals("heir-lib") || name.equals("chan-lib-x")) {
+                continue;
+            }
+            if (Files.isRegularFile(m.resolve("resources/fabric.mod.json"))) {
+                buildJar(m, testMods.resolve(name + ".jar"), api + SEP + mixinApi, null);
                 continue;
             }
             buildJar(m, testMods.resolve(name + ".jar"), api + SEP + cp(testMods.resolve("dep-lib.jar"),

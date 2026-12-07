@@ -1,0 +1,5 @@
+{
+  "package": "test.fabric.mixin",
+  "plugin": "test.fabric.mixin.Plugin",
+  "client": ["MainMixin"]
+}
