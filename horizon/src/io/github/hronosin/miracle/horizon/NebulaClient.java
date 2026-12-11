@@ -5,7 +5,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.SingleQuadParticle;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.Identifier;
@@ -246,12 +245,14 @@ final class NebulaClient {
         }
     }
 
+    /** The particle atlas. 1.21.11 has a fallback. */
+    static TextureAtlas atlas() {
+        return Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.PARTICLES);
+    }
+
     /** The effect's picture in the particle atlas; the missing one (and a note) if it isn't there. */
     private static TextureAtlasSprite sprite(Snowstorm.Effect fx) {
-        AbstractTexture t = Minecraft.getInstance().getTextureManager().getTexture(SingleQuadParticle.Layer.TRANSLUCENT.textureAtlasLocation());
-        if (!(t instanceof TextureAtlas atlas)) {
-            throw new IllegalStateException("the particle atlas isn't an atlas here");
-        }
+        TextureAtlas atlas = atlas();
         if (fx.texture == null) {
             return atlas.missingSprite();
         }

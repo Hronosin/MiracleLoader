@@ -1,0 +1,39 @@
+package io.github.hronosin.miracle.toolchain;
+
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.BuiltinRegistryBuilder;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+
+/** 26.4 only: which BuiltinRegistryBuilder is the game's, and keys in client registries. */
+final class Builders {
+
+    private static volatile Object games;
+
+    private Builders() {
+    }
+
+    /** Whether this builder fills the game's registries (BuiltInRegistries), not the client's own. */
+    static boolean isGames(Object builder) {
+        Object g = games;
+        if (g == null) {
+            try {
+                VarHandle h = MethodHandles.privateLookupIn(BuiltInRegistries.class, MethodHandles.lookup())
+                        .findStaticVarHandle(BuiltInRegistries.class, "BUILDER", BuiltinRegistryBuilder.class);
+                games = g = h.get();
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("MiracleToolChain: BuiltInRegistries has no BUILDER in this version", e);
+            }
+        }
+        return builder == g;
+    }
+
+    /** A client registry's key for a game object's id (an entity type's renderer is keyed by the type's id). */
+    static <T> ResourceKey<T> keyOf(Registry<T> registry, Identifier id) {
+        return ResourceKey.create(registry.key(), id);
+    }
+}

@@ -37,16 +37,27 @@ final class HawkingClient {
 
     /** At the end of ParticleResources#registerProviders: ours, through its own private register(type, registration). */
     static void providers(Object resources) {
+        providersVia(resources.getClass(), resources);
+    }
+
+    /**
+     * Ours, through {@code owner}'s private register methods, one taking a provider and one a
+     * sprite registration, after the type: called on {@code target} (null for static ones) with
+     * {@code lead} first (26.4's take the registry).
+     */
+    static void providersVia(Class<?> owner, Object target, Object... lead) {
         if (HawkingTypes.ALL.isEmpty() && HawkingTypes.NEBULAE.isEmpty()) {
             return;
         }
         try {
             Method register = null;
             Method plain = null;
-            for (Method m : resources.getClass().getDeclaredMethods()) {
+            int at = lead.length;
+            for (Method m : owner.getDeclaredMethods()) {
                 Class<?>[] p = m.getParameterTypes();
-                if (p.length == 2 && p[0] == ParticleType.class && p[1].isInterface()) {
-                    if (p[1] == ParticleProvider.class) {
+                if (p.length == at + 2 && p[at] == ParticleType.class && p[at + 1].isInterface()
+                        && (target == null) == java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
+                    if (p[at + 1] == ParticleProvider.class) {
                         plain = m;
                     } else {
                         register = m;
@@ -54,17 +65,17 @@ final class HawkingClient {
                 }
             }
             if (register == null || plain == null) {
-                throw new IllegalStateException("ParticleResources has no register(type, sprite registration) and register(type, provider)");
+                throw new IllegalStateException(owner.getSimpleName() + " has no register(type, sprite registration) and register(type, provider)");
             }
             register.setAccessible(true);
             plain.setAccessible(true);
             for (Nebula n : HawkingTypes.NEBULAE) {
                 if (n.type != null) {
                     ParticleProvider<SimpleParticleType> provider = (type, level, x, y, z, vx, vy, vz, random) -> NebulaClient.emitter(n, level, x, y, z, random);
-                    plain.invoke(resources, n.type, provider);
+                    plain.invoke(target, args(lead, n.type, provider));
                 }
             }
-            Class<?> registration = register.getParameterTypes()[1];
+            Class<?> registration = register.getParameterTypes()[at + 1];
             for (Radiation r : HawkingTypes.ALL) {
                 if (r.type == null) {
                     continue;
@@ -76,11 +87,18 @@ final class HawkingClient {
                             case "equals" -> proxy == args[0];
                             default -> provider(r, (SpriteSet) args[0]);
                         });
-                register.invoke(resources, r.type, made);
+                register.invoke(target, args(lead, r.type, made));
             }
         } catch (ReflectiveOperationException | RuntimeException e) {
             Log.error("Hawking: the game wouldn't take its particles' providers (" + e + "): they won't show on this client.");
         }
+    }
+
+    private static Object[] args(Object[] lead, Object type, Object what) {
+        Object[] all = java.util.Arrays.copyOf(lead, lead.length + 2);
+        all[lead.length] = type;
+        all[lead.length + 1] = what;
+        return all;
     }
 
     private static ParticleProvider<SimpleParticleType> provider(Radiation r, SpriteSet sprites) {

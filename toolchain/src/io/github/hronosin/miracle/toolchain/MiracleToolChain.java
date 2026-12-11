@@ -22,6 +22,7 @@ public final class MiracleToolChain implements MiracleMod {
                         + "\nUseless, and it stays that way.")) {
             Smite.install(rgct);
         }
+        Sermons.onArguments(rgct);
         Telepathy.action = settings.text("inquisition", "drop",
                 "What the server does with Telepathy batches out of the honest rhythm (replayed, flooded, unknown"
                         + "\nchannels, garbage): \"log\" and carry on, \"drop\" the batch, or \"kick\" the player.");

@@ -9,6 +9,7 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import io.github.hronosin.miracle.toolchain.Sermons;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.server.permissions.PermissionCheck;
 
 import java.util.Collection;
 import java.util.List;
@@ -37,9 +38,14 @@ final class Telescope {
         Sermons.preach(Telescope::register);
     }
 
+    /** Who may look: game masters. Where the level is changes with the version: 26.4 has a fallback. */
+    static PermissionCheck gamemasters() {
+        return Commands.LEVEL_GAMEMASTERS;
+    }
+
     private static void register(CommandDispatcher<CommandSourceStack> d) {
         d.register(Commands.literal("horizon")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(gamemasters()))
                 .then(Commands.literal("values").executes(Telescope::values))
                 .then(Commands.literal("bridges").executes(Telescope::bridges))
                 .then(Commands.literal("why")

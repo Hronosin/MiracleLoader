@@ -259,11 +259,16 @@ public class Creation {
         }
     }
 
+    /** A spawn egg's properties, for an entity type. How changes with the version: 26.4 has a fallback. */
+    static Item.Properties eggOf(Item.Properties p, EntityType<?> type) {
+        return p.spawnEgg(type);
+    }
+
     /** The spawn egg of a being: an item like any other, made once the entity exists. */
     static synchronized Relic<Item> egg(Being<?> being) {
         Relic<Item> r = relic("Being.spawnEgg", being.path() + "_spawn_egg");
         ITEMS.add(r);
-        ITEM_MAKERS.add(p -> new SpawnEggItem(p.spawnEgg(being.get())));
+        ITEM_MAKERS.add(p -> new SpawnEggItem(eggOf(p, being.get())));
         return r.inTab("spawn_eggs");
     }
 
@@ -331,10 +336,7 @@ public class Creation {
     // --- installation (startup, in the library's name) ------------------------------------------
 
     static void install(Rgct rgct, boolean beings, boolean visions, boolean shrineLooks, boolean client) {
-        // After vanilla's own contents, before the registries freeze.
-        rgct.target("net.minecraft.core.registries.BuiltInRegistries")
-                .method("freeze", "()V")
-                .atHead(self -> Workshop.create());
+        onFreeze(rgct);
         rgct.target("net.minecraft.world.item.CreativeModeTab")
                 .method("buildContents", "(Lnet/minecraft/world/item/CreativeModeTab$ItemDisplayParameters;)V")
                 .atReturn(self -> Workshop.fillTab(self));
@@ -352,11 +354,7 @@ public class Creation {
             Easel.install(rgct);
         }
         if (shrineLooks && client) {
-            // Block entity renderers are made from a map of providers; ours join it first.
-            rgct.target("net.minecraft.client.renderer.blockentity.BlockEntityRenderers")
-                    .method("createEntityRenderers", "(Lnet/minecraft/client/renderer/blockentity/"
-                            + "BlockEntityRendererProvider$Context;)Ljava/util/Map;")
-                    .atHead(self -> Iconostasis.enlist());
+            onShrineLooks(rgct);
         }
         if (!beings) {
             return;
@@ -387,15 +385,57 @@ public class Creation {
                     }
                 });
         if (client) {
-            // Renderers are made from a map of providers; ours join it before anyone reads it.
-            rgct.target("net.minecraft.client.renderer.entity.EntityRenderers")
-                    .method("createEntityRenderers",
-                            "(Lnet/minecraft/client/renderer/entity/EntityRendererProvider$Context;)Ljava/util/Map;")
-                    .atHead(self -> Studio.enlist());
-            rgct.target("net.minecraft.client.renderer.entity.EntityRenderers")
-                    .method("validateRegistrations", "()Z")
-                    .atHead(self -> Studio.enlist());
+            onRenderers(rgct);
         }
+    }
+
+    /**
+     * Our contents, after vanilla's own, before the registries freeze. Where that is changes with
+     * the version: 26.4 has a fallback.
+     */
+    static void onFreeze(Rgct rgct) {
+        rgct.target("net.minecraft.core.registries.BuiltInRegistries")
+                .method("freeze", "()V")
+                .atHead(self -> create());
+    }
+
+    /**
+     * Our shrines' renderers join the game's. Block entity renderers are made from a map of
+     * providers, so ours join it first; 26.4 has a registry instead, and a fallback.
+     */
+    static void onShrineLooks(Rgct rgct) {
+        rgct.target("net.minecraft.client.renderer.blockentity.BlockEntityRenderers")
+                .method("createEntityRenderers", "(Lnet/minecraft/client/renderer/blockentity/"
+                        + "BlockEntityRendererProvider$Context;)Ljava/util/Map;")
+                .atHead(self -> Iconostasis.enlist());
+    }
+
+    /** Makes everything mods asked for (once the game's own registries are filled). */
+    static void create() {
+        Workshop.create();
+    }
+
+    /**
+     * Our beings' renderers join the game's. Renderers are made from a map of providers, so ours
+     * join it before anyone reads it; 26.4 has a registry instead, and a fallback.
+     */
+    static void onRenderers(Rgct rgct) {
+        rgct.target("net.minecraft.client.renderer.entity.EntityRenderers")
+                .method("createEntityRenderers",
+                        "(Lnet/minecraft/client/renderer/entity/EntityRendererProvider$Context;)Ljava/util/Map;")
+                .atHead(self -> Studio.enlist());
+        rgct.target("net.minecraft.client.renderer.entity.EntityRenderers")
+                .method("validateRegistrations", "()Z")
+                .atHead(self -> Studio.enlist());
+    }
+
+    /**
+     * Our beings' renderer providers, given the game's ({@code theirs}, by entity type) and where
+     * to add ours ({@code add}): for the version's own way of keeping them.
+     */
+    static void enlistBeings(java.util.function.Function<EntityType<?>, EntityRendererProvider<?>> theirs,
+                             java.util.function.BiConsumer<EntityType<?>, EntityRendererProvider<?>> add) {
+        Studio.enlistInto(theirs, add);
     }
 
     /**
@@ -647,28 +687,38 @@ public class Creation {
             if (enlisted || BEINGS.isEmpty()) {
                 return;
             }
-            enlisted = true;
             Map<EntityType<?>, EntityRendererProvider<?>> providers;
             try {
                 providers = (Map<EntityType<?>, EntityRendererProvider<?>>) staticMap(EntityRenderers.class).get(null);
             } catch (ReflectiveOperationException | RuntimeException e) {
+                enlisted = true;
                 Log.warn("MiracleToolChain: couldn't reach the entity renderers, new entities will be invisible: " + e);
                 return;
             }
+            enlistInto(providers::get, providers::put);
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        static synchronized void enlistInto(java.util.function.Function<EntityType<?>, EntityRendererProvider<?>> theirs,
+                                            java.util.function.BiConsumer<EntityType<?>, EntityRendererProvider<?>> add) {
+            if (enlisted || BEINGS.isEmpty()) {
+                return;
+            }
+            enlisted = true;
             for (Being<?> b : BEINGS) {
-                if (!b.exists() || providers.containsKey(b.get())) {
+                if (!b.exists() || theirs.apply(b.get()) != null) {
                     continue;
                 }
                 EntityRendererProvider<?> p = switch (b.looks) {
                     case VANILLA -> {
                         EntityType<?> like = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(b.looksLike));
-                        EntityRendererProvider<?> theirs = like == null ? null : providers.get(like);
-                        if (theirs == null) {
+                        EntityRendererProvider<?> look = like == null ? null : theirs.apply(like);
+                        if (look == null) {
                             Log.warn("MiracleToolChain: " + b + " wants to look like " + b.looksLike
                                     + ", which this game can't draw. It will be invisible.");
                             yield NoopRenderer::new;
                         }
-                        yield theirs;
+                        yield look;
                     }
                     case ITEM -> ctx -> new ThrownItemRenderer(ctx);
                     case CUSTOM -> custom(b);
@@ -679,7 +729,7 @@ public class Creation {
                         yield NoopRenderer::new;
                     }
                 };
-                providers.put(b.get(), p);
+                add.accept(b.get(), p);
             }
         }
 

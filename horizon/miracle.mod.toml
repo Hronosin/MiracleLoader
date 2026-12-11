@@ -1,6 +1,6 @@
 id = "event-horizon"
 name = "Event Horizon Extension"
-version = "1.0.1"
+version = "1.0.2"
 authors = ["Hronosin"]
 icon = "icon.png"
 # Stable: frozen like MiracleToolChain's API. What isn't yet is in the experimental channel.

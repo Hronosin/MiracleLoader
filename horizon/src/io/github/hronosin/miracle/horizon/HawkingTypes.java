@@ -21,15 +21,24 @@ final class HawkingTypes {
     }
 
     static void install(Rgct rgct) {
-        // After vanilla's own, before the registries freeze, like MiracleToolChain's Creation.
-        rgct.target("net.minecraft.core.registries.BuiltInRegistries").method("freeze", "()V")
-                .atHead(self -> HawkingTypes.register());
+        onFreeze(rgct);
         if (Mods.game().client()) {
-            rgct.target("net.minecraft.client.particle.ParticleResources").method("registerProviders")
-                    .atReturn(self -> HawkingClient.providers(self));
+            onProviders(rgct);
             rgct.target("net.minecraft.client.particle.ParticleResources").method("reload")
                     .atHead(self -> HawkingClient.reloaded());
         }
+    }
+
+    /** After vanilla's own, before the registries freeze, like MiracleToolChain's Creation. 26.4 has a fallback. */
+    static void onFreeze(Rgct rgct) {
+        rgct.target("net.minecraft.core.registries.BuiltInRegistries").method("freeze", "()V")
+                .atHead(self -> HawkingTypes.register());
+    }
+
+    /** Our particles' providers, with the game's. 26.4 has a fallback: there, they're a client registry. */
+    static void onProviders(Rgct rgct) {
+        rgct.target("net.minecraft.client.particle.ParticleResources").method("registerProviders")
+                .atReturn(self -> HawkingClient.providers(self));
     }
 
     static synchronized Radiation add(String id) {

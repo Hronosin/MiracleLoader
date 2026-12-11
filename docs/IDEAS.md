@@ -21,12 +21,13 @@ Scouting covered the 30 most popular Fabric mods for 26.3 and both builds of Cre
 - [x] 1.20: `miracle exhume` (alias `opwgb`): the translator's reader, telling for each Fabric mod what would come back and what's missing. On the 30 scouted jars: 92% of items translate; most wanted are static limbs (142), an intercept right after a call (`shift = AFTER`, 126), `@At("NEW")` (65), access wideners, `@ModifyVariable` (54), `@WrapMethod` (40) and config plugins (34)
 
 - [x] 1.21: the translator: Fabric jars in `mods/` translated once into grafts and a plan of RGCT hooks, config plugins and entrypoints run, Fabric Loader and Mixin stood in for. RGCT got elements of array fields (`args = "array=get"`), `here.self()`, `here.arg(n)` and `graftAsIs`. FerriteCore runs on 26.3, client and server, and saves what it's for (8 MB of a small server's heap). Of the 30 scouted jars, 2 translate whole (FerriteCore, Placeholder API)
+- [x] 1.21.1: Minecraft 26.4, out on 8 December 2026: the library and Event Horizon run on it through fallbacks (registries, renderers, screens and particles in new places; commands that take only the game's own argument types)
 
 Next, by priority:
 
-1. Port the toolchain to Minecraft 26.4 (out on 8 December 2026): it doesn't compile against it (`Commands.getDispatcher`, `Properties.spawnEgg`, two overrides). Until then the build compiles against 26.3.
-2. What the scouted jars need most, for the translator: access wideners (17 jars; RGCT can open members the way `@Henshin` drops `final`), jars inside jars (a nested Fabric mod is one more mod to translate), `@Local` parameters and `@Inject` at a call (RGCT has both; the translator doesn't use them yet), static limbs, `@ModifyConstant`, `@At("NEW")`, calls to what a mixin inherits.
-3. Readable names in the report on obfuscated versions.
+1. What the scouted jars need most, for the translator: access wideners (17 jars; RGCT can open members the way `@Henshin` drops `final`), jars inside jars (a nested Fabric mod is one more mod to translate), `@Local` parameters and `@Inject` at a call (RGCT has both; the translator doesn't use them yet), static limbs, `@ModifyConstant`, `@At("NEW")`, calls to what a mixin inherits.
+2. Readable names in the report on obfuscated versions.
+3. Lensing's particle pipelines on 26.4: translucent particles are drawn there in stages (order-independent transparency), each stage with a pipeline of its own; Lensing needs a pipeline per stage from a mod's one shader. Until then they draw the game's way on 26.4.
 4. The other loaders' libraries, as official MiracleLoader libraries (below), Fabric's first: the scouted mods are Fabric's. AppleSkin is the first Embroidery would bring.
 5. Create, the boss.
 

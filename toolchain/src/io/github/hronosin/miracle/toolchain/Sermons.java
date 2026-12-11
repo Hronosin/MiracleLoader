@@ -71,13 +71,29 @@ public class Sermons {
     static void install(Rgct rgct) {
         Faithful.foresee(rgct.modId(), KEY);
         List<Pulpit> pulpits = Faithful.list(rgct.modId(), KEY);
+        onCommands(rgct, (dispatcher, context) -> {
+            for (Pulpit p : pulpits) {
+                p.preach(dispatcher, context);
+            }
+        });
+    }
+
+    /**
+     * What mods' commands are made of keeps working: here, nothing to do. 26.4 has a fallback:
+     * there a command tree takes only the game's own argument types, so Brigadier's
+     * ({@code StringArgumentType}, {@code IntegerArgumentType}...) stand for theirs.
+     */
+    static void onArguments(Rgct rgct) {
+    }
+
+    /**
+     * Every command tree the game builds, once its own commands are in: its dispatcher and build
+     * context, to {@code then}. Where that is changes with the version: 26.4 has a fallback.
+     */
+    static void onCommands(Rgct rgct, Pulpit then) {
         rgct.target("net.minecraft.commands.Commands")
                 .method("<init>", "(Lnet/minecraft/commands/Commands$CommandSelection;"
                         + "Lnet/minecraft/commands/CommandBuildContext;)V")
-                .interceptReturn(ctx -> {
-                    for (Pulpit p : pulpits) {
-                        p.preach(((Commands) ctx.self()).getDispatcher(), (CommandBuildContext) ctx.arg(1));
-                    }
-                });
+                .interceptReturn(ctx -> then.preach(((Commands) ctx.self()).getDispatcher(), (CommandBuildContext) ctx.arg(1)));
     }
 }

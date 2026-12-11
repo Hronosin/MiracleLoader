@@ -28,26 +28,37 @@ final class Iconostasis {
         if (enlisted) {
             return;
         }
-        enlisted = true;
-        List<Shrine<?>> shrines = Creation.shrines();
         Map<BlockEntityType<?>, BlockEntityRendererProvider<?, ?>> providers;
         try {
             providers = (Map) staticMap().get(null);
         } catch (ReflectiveOperationException | RuntimeException e) {
+            enlisted = true;
             Log.warn("MiracleToolChain: couldn't reach the block entity renderers; shrines will show only their blocks: " + e);
             return;
         }
+        enlistInto(providers::containsKey, providers::put);
+    }
+
+    /** Our shrines' renderer providers, given whether the game has one ({@code has}) and where to add ours ({@code add}). */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static synchronized void enlistInto(java.util.function.Predicate<BlockEntityType<?>> has,
+                                        java.util.function.BiConsumer<BlockEntityType<?>, BlockEntityRendererProvider<?, ?>> add) {
+        if (enlisted) {
+            return;
+        }
+        enlisted = true;
+        List<Shrine<?>> shrines = Creation.shrines();
         int n = 0;
         for (Shrine<?> s : shrines) {
-            if (!s.exists() || providers.containsKey(s.get())) {
+            if (!s.exists() || has.test(s.get())) {
                 continue;
             }
             if (s.renderer != null) {
-                providers.put(s.get(), (BlockEntityRendererProvider) ctx -> custom(s, ctx));
+                add.accept(s.get(), (BlockEntityRendererProvider) ctx -> custom(s, ctx));
                 n++;
             } else if (s.enshrined >= 0) {
                 int slot = s.enshrined;
-                providers.put(s.get(), (BlockEntityRendererProvider) ctx -> Monstrance.of(slot, ctx));
+                add.accept(s.get(), (BlockEntityRendererProvider) ctx -> Monstrance.of(slot, ctx));
                 n++;
             }
         }

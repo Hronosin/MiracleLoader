@@ -1,10 +1,12 @@
 package io.github.hronosin.miracle.toolchain;
 
+import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import io.github.hronosin.miracle.rgct.Rgct;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.server.permissions.PermissionCheck;
 
 /**
  * {@code /smite [reason]}: crashes the server on purpose, with a crash report that blames the
@@ -31,10 +33,7 @@ final class Smite {
     }
 
     static void install(Rgct rgct) {
-        rgct.target("net.minecraft.commands.Commands")
-                .method("<init>", "(Lnet/minecraft/commands/Commands$CommandSelection;"
-                        + "Lnet/minecraft/commands/CommandBuildContext;)V")
-                .atReturn(self -> register((Commands) self));
+        Sermons.onCommands(rgct, (dispatcher, context) -> register(dispatcher));
         rgct.target("net.minecraft.server.MinecraftServer")
                 .method("tickServer", "(Ljava/util/function/BooleanSupplier;)V")
                 .atReturn(self -> {
@@ -46,12 +45,17 @@ final class Smite {
                 });
     }
 
-    private static void register(Commands commands) {
-        commands.getDispatcher().register(Commands.literal("smite")
-                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
+    private static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("smite")
+                .requires(Commands.hasPermission(owners()))
                 .executes(c -> smite(c, "thou hast asked for it"))
                 .then(Commands.argument("reason", StringArgumentType.greedyString())
                         .executes(c -> smite(c, StringArgumentType.getString(c, "reason")))));
+    }
+
+    /** Who may smite: the owners. Where the level is changes with the version: 26.4 has a fallback. */
+    static PermissionCheck owners() {
+        return Commands.LEVEL_OWNERS;
     }
 
     private static int smite(CommandContext<CommandSourceStack> c, String reason) {
