@@ -459,8 +459,13 @@ public final class TransformRegistry {
     }
 
     synchronized void addGraft(String className, String modId, Class<?> iface) {
+        addGraft(className, modId, iface, true);
+    }
+
+    /** {@code strict}: the graft follows RGCT's naming rules; false only for translated mods (OPWGB). */
+    synchronized void addGraft(String className, String modId, Class<?> iface, boolean strict) {
         checkOpen();
-        Graft.Patch g = Graft.read(modId, iface);
+        Graft.Patch g = Graft.read(modId, iface, strict);
         for (Graft.Slot s : g.slots()) {
             if (s.isLimb() && !s.owner().equals(className)) {
                 throw new IllegalArgumentException("mod '" + modId + "', graft " + g.simpleName() + ": the limb " + s.name()
@@ -1432,7 +1437,9 @@ public final class TransformRegistry {
             int here = Math.max(at, 0);
             List<Lv> out = new ArrayList<>();
             for (Lv v : lvt) {
-                if (v.from() <= here && here < v.to() && !(v.slot() == 0 && !shape.isStatic())) {
+                // this rides along too, for Here.self(): not in a constructor, where it may not be made yet
+                if (v.from() <= here && here < v.to()
+                        && !(v.slot() == 0 && !shape.isStatic() && (shape.isCtor() || !v.name().equals("this")))) {
                     out.add(v);
                 }
             }

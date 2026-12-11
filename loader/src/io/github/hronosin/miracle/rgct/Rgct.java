@@ -601,6 +601,20 @@ public final class Rgct {
         }
 
         /**
+         * {@link #graft} for a mod translated from another loader (OPWGB): the interface's names are
+         * the mod's own and its code calls them by those, so they aren't held to {@code <mod id>$};
+         * and it may extend interfaces (a mixin's "duck" interfaces) whose abstract methods its
+         * defaults, or the class itself, implement. Everything else as {@link #graft}. Not for mods
+         * written for MiracleLoader: their names keep to the rule.
+         *
+         * @since 1.21.0
+         */
+        public ClassTarget graftAsIs(Class<?> iface) {
+            registry.addGraft(className, modId, iface, false);
+            return this;
+        }
+
+        /**
          * Escape hatch: a raw ClassFile API transform over the whole class. You are on your own
          * here — RGCT cannot merge or check it, and it says so in the log.
          */

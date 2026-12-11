@@ -86,8 +86,16 @@ final class Graft {
         }
     }
 
-    /** A graft as registered: whose, which interface, its fields, and its default methods (name + descriptor). */
-    record Patch(String modId, String iface, List<Slot> slots, Set<String> defaults) {
+    /**
+     * A graft as registered: whose, which interface, its fields, and its default methods (name +
+     * descriptor). {@code required}: abstract methods of the interfaces the graft extends, which its
+     * defaults or the class implement (only as it is, for translators: {@link #read(String, Class, boolean)}).
+     */
+    record Patch(String modId, String iface, List<Slot> slots, Set<String> defaults, Set<String> required) {
+        Patch(String modId, String iface, List<Slot> slots, Set<String> defaults) {
+            this(modId, iface, slots, defaults, Set.of());
+        }
+
         String simpleName() {
             return iface.substring(iface.lastIndexOf('/') + 1).replace('$', '.');
         }
@@ -115,6 +123,15 @@ final class Graft {
 
     /** Reads and checks a mod's graft interface. */
     static Patch read(String modId, Class<?> iface) {
+        return read(modId, iface, true);
+    }
+
+    /**
+     * {@code strict}: every abstract method named after the mod, and no other interfaces extended.
+     * Not strict, for a translated mod (OPWGB): its names are its own, and the mod's code calls them
+     * by those; it may extend interfaces whose abstract methods its defaults or the class implement.
+     */
+    static Patch read(String modId, Class<?> iface, boolean strict) {
         if (iface == null) {
             throw new IllegalArgumentException("graft: the interface is null");
         }
@@ -137,7 +154,10 @@ final class Graft {
             throw new IllegalArgumentException(who + ": can't read its class file: " + e, e);
         }
         ClassModel m = ClassFile.of().parse(bytes);
-        if (!m.interfaces().isEmpty()) {
+        Set<String> required = new LinkedHashSet<>();
+        if (!strict) {
+            required(iface, required, new java.util.HashSet<>());
+        } else if (!m.interfaces().isEmpty()) {
             throw new IllegalArgumentException(who + ": a graft can't extend other interfaces (" + String.join(", ",
                     m.interfaces().stream().map(i -> i.asInternalName().replace('/', '.')).toList())
                     + "): their methods wouldn't be there. Put what you need in the graft itself.");
@@ -175,7 +195,7 @@ final class Graft {
             if (has(mm, HENSHIN)) {
                 henshin.add(name);
             }
-            if (!name.startsWith(prefix) || name.length() == prefix.length()) {
+            if (strict && (!name.startsWith(prefix) || name.length() == prefix.length())) {
                 throw new IllegalArgumentException(who + ": " + name + desc + " has to be named " + prefix
                         + "<something>, so it can't meet another mod's or the game's");
             }
@@ -253,7 +273,31 @@ final class Graft {
             }
             slots.set(at, slots.get(at).withHenshin());
         }
-        return new Patch(modId, m.thisClass().asInternalName(), List.copyOf(slots), Set.copyOf(defaults));
+        required.removeAll(defaults);
+        return new Patch(modId, m.thisClass().asInternalName(), List.copyOf(slots), Set.copyOf(defaults), Set.copyOf(required));
+    }
+
+    /** The abstract methods ({@code name + descriptor}) of every interface {@code iface} extends, however far up. */
+    private static void required(Class<?> iface, Set<String> out, Set<Class<?>> seen) {
+        for (Class<?> sup : iface.getInterfaces()) {
+            if (!seen.add(sup)) {
+                continue;
+            }
+            String res = sup.getName().replace('.', '/') + ".class";
+            ClassLoader cl = sup.getClassLoader() != null ? sup.getClassLoader() : ClassLoader.getPlatformClassLoader();
+            try (InputStream in = cl.getResourceAsStream(res)) {
+                if (in != null) {
+                    for (MethodModel mm : ClassFile.of().parse(in.readAllBytes()).methods()) {
+                        if (mm.flags().has(AccessFlag.ABSTRACT)) {
+                            out.add(mm.methodName().stringValue() + mm.methodType().stringValue());
+                        }
+                    }
+                }
+            } catch (IOException e) {
+                throw new IllegalArgumentException("graft " + iface.getName() + ": can't read " + sup.getName() + ": " + e, e);
+            }
+            required(sup, out, seen);
+        }
     }
 
     /** {@code {"field"|"method", "Owner#member"}} for a method marked {@link Limb}, else null. */
@@ -388,6 +432,15 @@ final class Graft {
 
             @Override
             public void atEnd(ClassBuilder builder) {
+                for (Patch g : grafts) {
+                    for (String r : g.required()) {
+                        if (!methods.containsKey(r)) {
+                            Log.warn("RGCT: " + g.modId() + "'s graft " + g.simpleName() + " on " + className + " needs " + r
+                                    + " from an interface it extends, and neither it nor the class has it (unless inherited):"
+                                    + " calling it would fail.");
+                        }
+                    }
+                }
                 if (!interfacesSeen) {
                     List<ClassDesc> all = new ArrayList<>();
                     for (Patch g : grafts) {

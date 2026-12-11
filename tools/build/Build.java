@@ -38,7 +38,8 @@ import java.util.zip.ZipOutputStream;
  * 26.x client and the folder with exactly its libraries), {@code PRISM_DATA} (Prism Launcher's
  * data folder, if it isn't in the usual place), {@code MIRACLE_TARGETS} (versions to bake for;
  * default {@code 1.21.11 26.*}), {@code MIRACLE_OFFLINE=1} (use only cached dictionaries),
- * {@code MIRACLE_HOME} and {@code MIRACLE_DICTIONARIES} (where the caches are).
+ * {@code MIRACLE_HOME} and {@code MIRACLE_DICTIONARIES} (where the caches are), {@code MIRACLE_MC}
+ * (which cached Minecraft to compile the toolchain against; default {@link #GAME}).
  *
  * <p>Written in Java 11's syntax on purpose, so that an older JDK can still run it far enough to
  * say which JDK is needed.
@@ -263,7 +264,7 @@ public final class Build {
         Path home = env("MIRACLE_HOME") != null ? Paths.get(env("MIRACLE_HOME"))
                 : Paths.get(System.getProperty("user.home"), ".cache", "miracle");
         if (libs == null && env("MC_JAR") == null) {
-            Path cached = newestVersionDir(home.resolve("minecraft/versions"));
+            Path cached = gameVersionDir(home.resolve("minecraft/versions"));
             if (cached != null && Files.isRegularFile(cached.resolve("client.jar"))) {
                 // The toolchain knows exactly which libraries that version compiles against (all cached).
                 List<String> out = capture(List.of(javaExe(), "-jar", cliJar.toString(), "classpath",
@@ -543,6 +544,22 @@ public final class Build {
             }
         }
         return best;
+    }
+
+    /**
+     * The Minecraft version the toolchain's sources are written against. A newer cached version
+     * (the dictionaries step fetches every 26.x) doesn't move the build until the sources are ported.
+     * MIRACLE_MC overrides it.
+     */
+    static final String GAME = "26.3";
+
+    static Path gameVersionDir(Path versions) throws IOException {
+        String want = env("MIRACLE_MC") != null ? env("MIRACLE_MC") : GAME;
+        Path pinned = versions.resolve(want);
+        if (Files.isRegularFile(pinned.resolve("client.jar"))) {
+            return pinned;
+        }
+        return newestVersionDir(versions);
     }
 
     static Path newestVersionDir(Path versions) throws IOException {

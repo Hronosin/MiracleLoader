@@ -61,10 +61,37 @@ public final class Here {
         return (T) values[offset + byType(type, n)];
     }
 
+    /**
+     * The object whose method this is, where the call is made (since 1.21): for a wrapper or a
+     * change, which otherwise sees only the call's values. Mixin's handlers have it as {@code this}.
+     * Not in a static method, nor in a constructor, where it may not be made yet.
+     */
+    public Object self() {
+        int i = self(locals);
+        if (i < 0) {
+            throw new IllegalStateException(methodLabel + ": no self here: the method is static, or a constructor");
+        }
+        return values[offset + i];
+    }
+
+    /** Where {@code this} rides among the locals, or -1. */
+    private static int self(HookContext.Locals locals) {
+        for (int i = 0; i < locals.params(); i++) {
+            if (locals.names()[i].equals("this")) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     /** The local variables in scope here, {@code name: type}, parameters first: for finding the one you want. */
     public List<String> localNames() {
         List<String> out = new ArrayList<>();
+        int self = self(locals);
         for (int i = 0; i < locals.names().length; i++) {
+            if (i == self) {
+                continue;
+            }
             out.add(locals.names()[i] + ": " + ClassDesc.ofDescriptor(locals.descriptors()[i]).displayName());
         }
         return out;
