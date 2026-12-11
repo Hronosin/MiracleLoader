@@ -114,11 +114,19 @@ final class Exhume {
                 other.put(k, v.size());
             }
         });
-        other.forEach((k, v) -> System.out.println(indent + "  " + k + ": " + v + " class(es), " + switch (k) {
-            case "Fabric Loader" -> "OPWGB's own";
-            case "Mixin's runtime" -> "OPWGB's own (CallbackInfo, Operation, LocalRef...)";
-            default -> "to look at";
-        } + (detail ? ": " + String.join(", ", jar.apis().get(k).stream().map(c -> c.substring(c.lastIndexOf('/') + 1)).toList()) : "")));
+        List<String> unknown = new ArrayList<>();
+        other.forEach((k, v) -> {
+            List<String> ours = new ArrayList<>();
+            List<String> notYet = new ArrayList<>();
+            for (String c : jar.apis().get(k)) {
+                (Dig.STAND_INS.contains(c) ? ours : notYet).add(c.substring(c.lastIndexOf('/') + 1));
+            }
+            jar.apis().get(k).stream().filter(c -> !Dig.STAND_INS.contains(c)).forEach(c -> unknown.add(c.replace('/', '.')));
+            System.out.println(indent + "  " + k + ": " + v + " class(es), " + (notYet.isEmpty() ? "OPWGB's own"
+                    : ours.isEmpty() ? "not in OPWGB yet" : ours.size() + " OPWGB's own, " + notYet.size() + " not yet")
+                    + (detail ? ": " + String.join(", ", ours) + (notYet.isEmpty() ? "" : (ours.isEmpty() ? "" : "; not yet: ")
+                    + String.join(", ", notYet)) : ""));
+        });
         if (!fabricApi.isEmpty()) {
             List<String> mods = new ArrayList<>();
             fabricApi.forEach((k, v) -> mods.add(k + " " + v));
@@ -134,7 +142,7 @@ final class Exhume {
         if (!mods.isEmpty()) {
             System.out.println(indent + "  needs mods: " + String.join(", ", mods));
         }
-        System.out.println(indent + "  verdict: " + verdict(jar, needs, !fabricApi.isEmpty(), mods));
+        System.out.println(indent + "  verdict: " + verdict(jar, needs + unknown.size(), !fabricApi.isEmpty(), mods));
         if (detail) {
             for (Dig.Item i : jar.issues()) {
                 System.out.println(indent + "    " + mark(i) + " " + i.what() + " " + i.member() + ": " + i.rgct());
@@ -164,7 +172,7 @@ final class Exhume {
 
     static String verdict(Dig.Jar jar, long needs, boolean fabricApi, List<String> mods) {
         if (needs > 0) {
-            return "not yet: the translator or RGCT needs what's above";
+            return "not yet: the translator, RGCT or OPWGB's stand-ins need what's above";
         }
         if (fabricApi) {
             return "translates; runs once Miracle Embroidery covers the Fabric API it calls";

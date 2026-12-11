@@ -1,0 +1,5 @@
+{
+  "package": "test.shelf.off",
+  "plugin": "test.shelf.off.OffPlugin",
+  "mixins": ["OffMixin", "OnMixin"]
+}

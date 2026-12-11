@@ -76,6 +76,15 @@ final class Supers {
         return false;
     }
 
+    /** The direct superclass of a class, or null when it can't tell. */
+    String superOf(String type) {
+        if (loader == null) {
+            return null;
+        }
+        Shape sh = shape(type);
+        return sh == Shape.UNKNOWN || sh.supers().isEmpty() ? null : sh.supers().getFirst();
+    }
+
     private List<String> direct(String type) {
         if (loader == null || type.startsWith("java/")) {
             return NONE;                // nothing of ours, or of the game's, is up there

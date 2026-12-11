@@ -91,7 +91,7 @@ final class CallScan {
                 }
                 String site = ii.owner().asInternalName();
                 return (site.equals(owner) || supers != null && supers.isSubtype(site, owner))
-                        && (supers == null || isField() || supers.has(owner, name, desc));   // strings name a real method, or nothing
+                        && (supers == null || isField() || isElement() || supers.has(owner, name, desc));   // strings name a real method, or nothing
             }
             Opcode want = switch (kind) {
                 case MethodHandleInfo.REF_invokeStatic -> Opcode.INVOKESTATIC;
@@ -116,6 +116,11 @@ final class CallScan {
             return name.startsWith(Rgct.FIELD);
         }
 
+        /** An element read from an array field ({@link Rgct.Call#element}): a pseudo-method {@code <element>name}. */
+        boolean isElement() {
+            return name.startsWith(Rgct.ELEMENT);
+        }
+
         /** What the report and the lock call it; {@code #n} for one encore. */
         String label() {
             return what() + (encore >= 0 ? " #" + encore : "");
@@ -127,6 +132,10 @@ final class CallScan {
                 String type = write ? desc.substring(1, desc.length() - 2) : desc.substring(2);
                 return (write ? "sow " : "harvest ") + owner.replace('/', '.') + "." + name.substring(Rgct.FIELD.length())
                         + ":" + type;
+            }
+            if (isElement()) {
+                return "harvest " + owner.replace('/', '.') + "." + name.substring(Rgct.ELEMENT.length()) + "[]:"
+                        + desc.substring(desc.indexOf(')') + 1);
             }
             if (kind == SUPER) {
                 return "super " + owner.replace('/', '.') + "." + name + desc;

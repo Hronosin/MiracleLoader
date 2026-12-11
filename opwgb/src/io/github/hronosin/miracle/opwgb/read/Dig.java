@@ -79,9 +79,26 @@ public final class Dig {
     private Dig() {
     }
 
-    static final String MIXIN = "Lorg/spongepowered/asm/mixin/";
-    static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/";
-    static final String EXTRAS = "Lcom/llamalad7/mixinextras/";
+    /** Fabric Loader's and Mixin's classes OPWGB stands in for (its jar has them): what a translated mod may name. */
+    public static final java.util.Set<String> STAND_INS = java.util.Set.of(
+            "net/fabricmc/api/ModInitializer", "net/fabricmc/api/ClientModInitializer",
+            "net/fabricmc/api/DedicatedServerModInitializer", "net/fabricmc/api/EnvType",
+            "net/fabricmc/loader/api/FabricLoader", "net/fabricmc/loader/api/MappingResolver",
+            "net/fabricmc/loader/api/ModContainer", "net/fabricmc/loader/api/Version",
+            "net/fabricmc/loader/api/metadata/ModMetadata", "net/fabricmc/loader/api/metadata/CustomValue",
+            "net/fabricmc/loader/api/metadata/CustomValue$CvType", "net/fabricmc/loader/api/metadata/CustomValue$CvObject",
+            "net/fabricmc/loader/api/metadata/CustomValue$CvArray",
+            "org/spongepowered/asm/mixin/injection/callback/CallbackInfo",
+            "org/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable",
+            "org/spongepowered/asm/mixin/injection/callback/CancellationException",
+            "org/spongepowered/asm/mixin/extensibility/IMixinConfigPlugin", "org/spongepowered/asm/mixin/extensibility/IMixinInfo",
+            "org/spongepowered/asm/service/MixinService", "org/spongepowered/asm/service/IMixinService",
+            "org/spongepowered/asm/service/IClassBytecodeProvider",
+            "com/llamalad7/mixinextras/injector/wrapoperation/Operation");
+
+    public static final String MIXIN = "Lorg/spongepowered/asm/mixin/";
+    public static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/";
+    public static final String EXTRAS = "Lcom/llamalad7/mixinextras/";
 
     /** Digs a jar. {@code game}: a class's bytes by internal name, or null to skip checking against the game. */
     public static Jar jar(String file, byte[] bytes, Function<String, byte[]> game) throws IOException {
@@ -127,8 +144,8 @@ public final class Dig {
             // Mixin's own default: an injection that finds nothing is fine, unless the config says otherwise
             int defaultRequire = Json.get(conf, "injectors", "defaultRequire") instanceof Number n ? n.intValue() : 0;
             if (plugin != null) {
-                issues.add(new Item("mixin config plugin", plugin, cfgFile, Verdict.NEEDS,
-                        "a config plugin (IMixinConfigPlugin), which decides at load which mixins apply"));
+                issues.add(new Item("mixin config plugin", plugin, cfgFile, Verdict.OK,
+                        "run when the mod loads, choosing which mixins apply, as under Mixin"));
             }
             for (String side : List.of("mixins", "client", "server")) {
                 for (Object name : Json.arr(Json.get(conf, side))) {
@@ -198,7 +215,7 @@ public final class Dig {
     }
 
     /** Where a referenced class would come from, for the report; null for the game, the JDK and the mod itself. */
-    static String api(String n) {
+    public static String api(String n) {
         if (n.startsWith("net/fabricmc/loader/") || n.startsWith("net/fabricmc/api/")) {
             return "Fabric Loader";
         }
@@ -308,6 +325,10 @@ public final class Dig {
                         "interceptHead, always cancelled with the overwrite's own result"));
             } else if ((a = injector(ma)) != null) {
                 items.add(injection(a, mname, m, game, targets, defaultRequire));
+            } else if (find(ma, MIXIN + "Unique;") == null && !accessor && !m.flags().has(AccessFlag.SYNTHETIC)
+                    && declares(game, targets, mname, mdesc)) {
+                items.add(new Item("@Overwrite (implicit)", mname, mname + mdesc, Verdict.OK,
+                        "interceptHead, always cancelled with the overwrite's own result: the target has the same method"));
             } else if (find(ma, MIXIN + "Unique;") != null) {
                 items.add(new Item("@Unique method", mname, "", Verdict.OK, isStatic ? "stays in the mixin class" : "graft method"));
             } else if (!accessor && !m.flags().has(AccessFlag.SYNTHETIC)) {
@@ -315,6 +336,16 @@ public final class Dig {
             }
         }
         return new Mixin(name, side, targets, accessor, items);
+    }
+
+    /** Whether the game's target (the only one) declares this method itself: a mixin method like it overwrites it. */
+    static boolean declares(Function<String, byte[]> game, List<String> targets, String name, String desc) {
+        if (game == null || targets.size() != 1 || name.startsWith("lambda$")) {
+            return false;
+        }
+        byte[] tb = game.apply(targets.getFirst());
+        return tb != null && ClassFile.of().parse(tb).methods().stream()
+                .anyMatch(tm -> tm.methodName().equalsString(name) && tm.methodType().equalsString(desc));
     }
 
     /** A constructor: field initializers become eggs; writing the target's own fields isn't one. */
@@ -343,7 +374,7 @@ public final class Dig {
         }
     }
 
-    static Annotation injector(List<Annotation> ma) {
+    public static Annotation injector(List<Annotation> ma) {
         for (Annotation a : ma) {
             String c = a.className().stringValue();
             // not injections themselves: where (@At, @Slice), a parameter's type (@Coerce), a constraint (@Group),
@@ -412,6 +443,9 @@ public final class Dig {
         if (locals) {
             return new Item(what, handler, target, Verdict.NEEDS, "old-style local capture (LocalCapture): every local, by position");
         }
+        if (sugarLocals) {
+            return new Item(what, handler, target, Verdict.NEEDS, "@Local parameters (RGCT has them; the translator doesn't yet)");
+        }
         String here = sugarLocals ? ", locals by here" : "";
         return switch (kind) {
             case "@Inject" -> switch (atValue) {
@@ -421,7 +455,7 @@ public final class Dig {
                 case "INVOKE", "FIELD" -> shift.equals("AFTER") || shift.equals("BY")
                         ? needs(what, handler, target, "an intercept right after a call (shift " + shift + ")")
                         : call == null ? needs(what, handler, target, "a target it can't read: " + atTarget)
-                        : ok(what, handler, target, "interceptCall(" + call + enc + ")" + here);
+                        : needs(what, handler, target, "@Inject at a call (RGCT's interceptCall; the translator doesn't yet)");
                 default -> needs(what, handler, target, "@At(\"" + atValue + "\")");
             };
             case "@Redirect" -> call == null ? needs(what, handler, target, at == null ? "no @At" : "@At(\"" + atValue + "\")")
@@ -458,6 +492,13 @@ public final class Dig {
         }
         if (atValue.equals("FIELD") && rest.contains(":")) {
             int colon = rest.indexOf(':');
+            List<String> args = strings(element(at, "args"));
+            if (args.contains("array=get")) {
+                return "Rgct.harvest(\"" + owner + "\", \"" + rest.substring(0, colon) + "\", \"" + rest.substring(colon + 1) + "\").element()";
+            }
+            if (args.stream().anyMatch(x -> x.startsWith("array="))) {
+                return null;            // array=set, array=length: not yet
+            }
             String op = intValue(element(at, "opcode"), -1) == -1 ? "both" : switch (intValue(element(at, "opcode"), -1)) {
                 case 0xb4, 0xb2 -> "harvest";        // getfield, getstatic
                 case 0xb5, 0xb3 -> "sow";            // putfield, putstatic
@@ -540,14 +581,14 @@ public final class Dig {
 
     // --- annotations ----------------------------------------------------------------------------------
 
-    static List<Annotation> annotations(Optional<RuntimeInvisibleAnnotationsAttribute> in, Optional<RuntimeVisibleAnnotationsAttribute> vis) {
+    public static List<Annotation> annotations(Optional<RuntimeInvisibleAnnotationsAttribute> in, Optional<RuntimeVisibleAnnotationsAttribute> vis) {
         List<Annotation> out = new ArrayList<>();
         in.ifPresent(a -> out.addAll(a.annotations()));
         vis.ifPresent(a -> out.addAll(a.annotations()));
         return out;
     }
 
-    static Annotation find(List<Annotation> list, String desc) {
+    public static Annotation find(List<Annotation> list, String desc) {
         for (Annotation a : list) {
             if (a.className().equalsString(desc)) {
                 return a;
@@ -556,7 +597,7 @@ public final class Dig {
         return null;
     }
 
-    static boolean hasLocalParams(MethodModel m) {
+    public static boolean hasLocalParams(MethodModel m) {
         List<List<Annotation>> params = new ArrayList<>();
         m.findAttribute(Attributes.runtimeInvisibleParameterAnnotations()).ifPresent(a -> params.addAll(a.parameterAnnotations()));
         m.findAttribute(Attributes.runtimeVisibleParameterAnnotations()).ifPresent(a -> params.addAll(a.parameterAnnotations()));
@@ -570,7 +611,7 @@ public final class Dig {
         return false;
     }
 
-    static AnnotationValue element(Annotation a, String name) {
+    public static AnnotationValue element(Annotation a, String name) {
         for (AnnotationElement e : a.elements()) {
             if (e.name().equalsString(name)) {
                 return e.value();
@@ -579,14 +620,14 @@ public final class Dig {
         return null;
     }
 
-    static List<AnnotationValue> values(AnnotationValue v) {
+    public static List<AnnotationValue> values(AnnotationValue v) {
         if (v == null) {
             return List.of();
         }
         return v instanceof AnnotationValue.OfArray arr ? arr.values() : List.of(v);
     }
 
-    static List<String> strings(AnnotationValue v) {
+    public static List<String> strings(AnnotationValue v) {
         List<String> out = new ArrayList<>();
         for (AnnotationValue x : values(v)) {
             if (x instanceof AnnotationValue.OfString s) {
@@ -596,15 +637,15 @@ public final class Dig {
         return out;
     }
 
-    static int intValue(AnnotationValue v, int otherwise) {
+    public static int intValue(AnnotationValue v, int otherwise) {
         return v instanceof AnnotationValue.OfInt i ? i.intValue() : otherwise;
     }
 
-    static boolean boolValue(AnnotationValue v) {
+    public static boolean boolValue(AnnotationValue v) {
         return v instanceof AnnotationValue.OfBoolean b && b.booleanValue();
     }
 
-    static String enumValue(AnnotationValue v) {
+    public static String enumValue(AnnotationValue v) {
         return v instanceof AnnotationValue.OfEnum e ? e.constantName().stringValue() : "";
     }
 }

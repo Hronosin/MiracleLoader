@@ -1,6 +1,7 @@
 package net.minecraft.client.main;
 
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Shelf;
 import org.fakelib.Legacy;
 
 /**
@@ -30,6 +31,10 @@ public class Main {
         System.out.println("[FakeMinecraft] secret=" + steve.secret());
         System.out.println("[FakeMinecraft] legacy=" + Legacy.shout("steve") + " " + Legacy.Inner.shout("alex")
                 + " game=" + "herobrine".toUpperCase());
+        Shelf shelf = new Shelf("alex");
+        System.out.println("[FakeMinecraft] shelf=" + shelf.item(0) + "," + shelf.item(2) + " weight=" + shelf.weigh()
+                + " label=" + shelf.label() + " sound=" + shelf.sound() + " biggest=" + shelf.biggest(3, 7)
+                + " shout=" + shelf.shout());
         System.out.println("[FakeMinecraft] done");
     }
 }

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "shelfmod",
+  "version": "2.0.0",
+  "name": "Shelf Mod",
+  "authors": ["Someone", {"name": "Someone Else"}],
+  "entrypoints": {
+    "main": ["test.shelf.ShelfMod"],
+    "modmenu": ["test.shelf.NobodyCalls"]
+  },
+  "mixins": ["shelf.mixins.json", "shelf.off.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16",
+    "minecraft": "*",
+    "java": ">=25"
+  }
+}

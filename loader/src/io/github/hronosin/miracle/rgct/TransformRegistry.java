@@ -25,6 +25,7 @@ import java.lang.constant.MethodTypeDesc;
 import java.lang.reflect.AccessFlag;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -765,7 +766,7 @@ public final class TransformRegistry {
         ClassTransform transform = hookTransform(className, patches.hooks, redirects, patches.wraps, matched, calls,
                 callHits, wrapHits, new Supers(resolverLoader));
         if (!patches.grafts.isEmpty()) {
-            transform = transform.andThen(Graft.apply(className, patches.grafts));
+            transform = transform.andThen(Graft.apply(className, inheriting(className, patches.grafts, resolverLoader)));
         }
         for (RawPatch raw : patches.raws) {
             Log.warn("RGCT: mod '" + raw.modId() + "' raw-patches " + className
@@ -878,6 +879,50 @@ public final class TransformRegistry {
             Log.warn("RGCT: " + className + " is a Java " + (model.majorVersion() - 44) + " class, too old for a macro's"
                     + " rewritten call: left alone (" + out.get(0).call().label() + ")");
             return List.of();
+        }
+        return out;
+    }
+
+    /**
+     * Grafts, minus what their interfaces' parents ask for that the class gets anyway: from its
+     * superclasses, as they are or as grafts make them (an accessor interface extending another,
+     * grafted onto the superclass). What's left, the class must have itself.
+     */
+    private List<Graft.Patch> inheriting(String className, List<Graft.Patch> grafts, ClassLoader resolverLoader) {
+        if (grafts.stream().allMatch(g -> g.required().isEmpty())) {
+            return grafts;
+        }
+        Supers supers = new Supers(resolverLoader);
+        String self = className.replace('.', '/');
+        java.util.Set<String> fromAbove = new java.util.HashSet<>();
+        for (var e : byClass.entrySet()) {
+            String other = e.getKey().replace('.', '/');
+            if (!other.equals(self) && supers.isSubtype(self, other)) {
+                for (Graft.Patch g : e.getValue().grafts) {
+                    g.slots().forEach(sl -> {
+                        if (sl.method()) {
+                            fromAbove.add(sl.name() + sl.descriptor());
+                        } else {
+                            fromAbove.add(sl.name() + "()" + sl.descriptor());
+                            fromAbove.add(sl.name() + "(" + sl.descriptor() + ")V");
+                        }
+                    });
+                    fromAbove.addAll(g.defaults());
+                }
+            }
+        }
+        List<Graft.Patch> out = new ArrayList<>();
+        for (Graft.Patch g : grafts) {
+            java.util.Set<String> left = new java.util.LinkedHashSet<>();
+            for (String r : g.required()) {
+                String name = r.substring(0, r.indexOf('('));
+                String desc = r.substring(r.indexOf('('));
+                String sup = supers.superOf(self);
+                if (!fromAbove.contains(r) && (sup == null || !supers.has(sup, name, desc))) {
+                    left.add(r);
+                }
+            }
+            out.add(new Graft.Patch(g.modId(), g.iface(), g.slots(), g.defaults(), left));
         }
         return out;
     }
@@ -1126,6 +1171,8 @@ public final class TransformRegistry {
         private final Map<WrapPatch, int[]> wrapHits;
         private final List<Lv> lvt;
         private final boolean fields;     // a patch here names a field: field instructions are looked at too
+        private final Set<String> elementFields;   // array fields whose element reads a patch here names
+        private FieldInstruction pendingElement;   // such a field, just read: the next array load is its element
         private final Map<AtCall, int[]> seen = new IdentityHashMap<>();   // how many of its call so far, in this method
         private final Map<Object, int[]> encores = new IdentityHashMap<>(); // the same, for redirects and wraps with an encore
         private int returnTemp = -1;
@@ -1138,6 +1185,11 @@ public final class TransformRegistry {
             this.lvt = lvt;
             this.fields = redirects.stream().anyMatch(r -> r.call().isField()) || wraps.stream().anyMatch(w -> w.call().isField())
                     || atCalls.stream().anyMatch(a -> a.call().isField());
+            Set<String> elements = new HashSet<>();
+            java.util.stream.Stream.of(redirects.stream().map(RedirectPatch::call), wraps.stream().map(WrapPatch::call),
+                            atCalls.stream().map(AtCall::call)).flatMap(x -> x)
+                    .filter(CallScan.Member::isElement).forEach(c -> elements.add(c.name().substring(Rgct.ELEMENT.length())));
+            this.elementFields = elements;
             this.news = news;
             this.wraps = wraps;
             this.wrapHits = wrapHits;
@@ -1189,6 +1241,16 @@ public final class TransformRegistry {
             }
             InvokeInstruction ii = e instanceof InvokeInstruction call ? call
                     : e instanceof FieldInstruction f && fields ? asCall(f) : null;
+            if (!elementFields.isEmpty()) {
+                if (e instanceof FieldInstruction f && elementFields.contains(f.name().stringValue())
+                        && (f.opcode() == java.lang.classfile.Opcode.GETFIELD || f.opcode() == java.lang.classfile.Opcode.GETSTATIC)
+                        && f.typeSymbol().isArray()) {
+                    pendingElement = f;
+                } else if (e instanceof java.lang.classfile.instruction.ArrayLoadInstruction && pendingElement != null) {
+                    ii = asElement(pendingElement);
+                    pendingElement = null;
+                }
+            }
             if (ii != null && (!redirects.isEmpty() || !atCalls.isEmpty() || !wraps.isEmpty())) {
                 List<AtCall> here = callsHere(ii);
                 for (AtCall a : here) {
@@ -1303,9 +1365,27 @@ public final class TransformRegistry {
             return InvokeInstruction.of(isStatic ? java.lang.classfile.Opcode.INVOKESTATIC : java.lang.classfile.Opcode.INVOKEVIRTUAL, ref);
         }
 
+        /** The element read after an array field's read, as the call it acts as: {@code T <element>name(T[], int)}, static. */
+        private static InvokeInstruction asElement(FieldInstruction f) {
+            ClassDesc array = f.typeSymbol();
+            var pool = java.lang.classfile.constantpool.ConstantPoolBuilder.of();
+            var ref = pool.methodRefEntry(pool.classEntry(f.owner().asSymbol()),
+                    pool.nameAndTypeEntry(Rgct.ELEMENT + f.name().stringValue(),
+                            MethodTypeDesc.of(array.componentType(), array, ConstantDescs.CD_int)));
+            return InvokeInstruction.of(java.lang.classfile.Opcode.INVOKESTATIC, ref);
+        }
+
+        private static final DirectMethodHandleDesc ARRAY_ELEMENT_GETTER = MethodHandleDesc.ofMethod(
+                DirectMethodHandleDesc.Kind.STATIC, ClassDesc.of("java.lang.invoke.MethodHandles"), "arrayElementGetter",
+                MethodTypeDesc.of(ConstantDescs.CD_MethodHandle, ConstantDescs.CD_Class));
+
         /** The call itself, as a constant method handle: what the innermost layer calls. */
-        private static DirectMethodHandleDesc original(InvokeInstruction ii) {
+        private static java.lang.constant.ConstantDesc original(InvokeInstruction ii) {
             String name = ii.name().stringValue();
+            if (name.startsWith(Rgct.ELEMENT)) {               // an array element: MethodHandles.arrayElementGetter(T[].class)
+                return java.lang.constant.DynamicConstantDesc.ofNamed(ConstantDescs.BSM_INVOKE, "element",
+                        ConstantDescs.CD_MethodHandle, ARRAY_ELEMENT_GETTER, ii.typeSymbol().parameterType(0));
+            }
             if (name.startsWith(Rgct.FIELD)) {                 // a field, read or written: its getter or setter
                 MethodTypeDesc t = ii.typeSymbol();
                 boolean read = t.parameterCount() == 0;

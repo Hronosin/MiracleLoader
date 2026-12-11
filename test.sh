@@ -30,6 +30,20 @@ run_with() {
     code=$?
 }
 
+# rerun <name>: the same run again in the same folder, with what the last one left there
+rerun() {
+    local dir="$ROOT/build/test-runs/$1"
+    # shellcheck disable=SC2086
+    if [ -n "${AGENT:-}" ]; then
+        out="$(cd "$dir" && "$JAVA" ${JAVA_OPTS:-} -javaagent:"$ROOT/build/miracle-loader.jar" \
+            -cp "${GAME_JAR:-$ROOT/build/fake-minecraft.jar}" net.minecraft.client.main.Main --username Steve 2>&1)"
+    else
+        out="$(cd "$dir" && "$JAVA" ${JAVA_OPTS:-} -cp "$ROOT/build/miracle-loader.jar:${GAME_JAR:-$ROOT/build/fake-minecraft.jar}" \
+            io.github.hronosin.miracle.MiracleMain --username Steve 2>&1)"
+    fi
+    code=$?
+}
+
 expect() {
     local what="$1" needle="$2"
     if grep -qF -- "$needle" <<< "$out"; then
@@ -68,6 +82,7 @@ expect vanilla "Found 0 mod(s)."
 expect vanilla "Vanilla, but with extra steps."
 expect vanilla "Steve jumps"
 expect vanilla "[FakeMinecraft] done"
+expect vanilla "[FakeMinecraft] shelf=apple,cake weight=10 label=shelf of alex sound=creak biggest=7 shout=ALEX"
 expect vanilla "Cool :D"                                              # the last word of a good ending
 expect_not vanilla "[hello-mod]"
 expect_not vanilla "Gameplay:"
@@ -878,7 +893,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.20.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.21.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1104,7 +1119,7 @@ FIX="$ROOT/build/test-mods/fabric-fixture.jar"
 out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$FIX" 2>&1)"; code=$?
 expect_code exhume 0
 expect exhume "fixture 1.0.0 (fabric-fixture.jar), for Minecraft 26.3"
-expect exhume "3 mixin(s): 11 translate, 2 with a caveat, 7 not yet"
+expect exhume "3 mixin(s): 12 translate, 2 with a caveat, 6 not yet"
 expect exhume "ok    @Shadow field health: limb (field)"
 expect exhume "NOT   @Shadow field ticks: a static limb"
 expect exhume "ok    @Inject@HEAD cancellable fixture\$jump [jumpFromGround]: interceptHead"
@@ -1116,13 +1131,55 @@ expect exhume "NOT   @Inject@HEAD fixture\$missing [nothingLikeThis]: the game's
 expect exhume "ok*   @Inject@HEAD fixture\$optional [fromAnotherVersion]: optional (require = 0)"
 expect exhume "ok    implements [test/fabric/Duck]: graft: the target implements test.fabric.Duck"
 expect exhume "test.fabric.mixin.MainMixin (client) -> net.minecraft.client.main.Main"
-expect exhume "NOT   mixin config plugin test.fabric.mixin.Plugin"
+expect exhume "ok    mixin config plugin test.fabric.mixin.Plugin: run when the mod loads, choosing which mixins apply"
+expect exhume "Mixin itself: 1 class(es), OPWGB's own: IMixinConfigPlugin"
 expect exhume "NOT   access widener fixture.accesswidener"
 expect exhume "Fabric API: event 1: Miracle Embroidery's"
 expect exhume "needs mods: sodium"
-expect exhume "verdict: not yet: the translator or RGCT needs what's above"
+expect exhume "verdict: not yet: the translator, RGCT or OPWGB's stand-ins need what's above"
 out="$("$JAVA" -jar "$ROOT/build/miracle.jar" opwgb "$ROOT/build/fake-minecraft.jar" 2>&1)"; code=$?
 expect exhume-not-fabric "has no fabric.mod.json: not a Fabric mod"
+
+# --- OPWGB: Fabric mods, translated once and run through RGCT -----------------------------------------------
+run_with opwgb-shelf "$ROOT/build/opwgb.jar" "$T/fabric-shelf.jar"
+expect_code opwgb-shelf 0
+expect opwgb-shelf "OPWGB: translating fabric-shelf.jar (once; then it waits in"
+expect opwgb-shelf "Shelf Mod (shelfmod 2.0.0)"
+expect opwgb-shelf "[shelfmod] plugin loaded for test.shelf.off: shelf true, lithium false"     # a config plugin, asking Mixin's service
+expect opwgb-shelf "[OPWGB] shelfmod: 3 mixin(s) applied, 1 left out by the mod's own config (OffMixin)"
+expect opwgb-shelf "harvest net.minecraft.world.level.Shelf.items[]:Ljava/lang/String;"         # @At(args = "array=get")
+expect opwgb-shelf "limb owner String (henshin!)"                                               # @Accessor @Mutable
+expect opwgb-shelf "field\$reads int (ab ovo)"                                                  # @Unique with a first value
+expect_not opwgb-shelf "OnMixin.Opwgb"                                                          # only static handlers: no graft
+expect opwgb-shelf "[shelfmod] initialized: config in config, loaded: true/false, version 2.0.0, names: net.minecraft.world.level.Shelf"
+expect opwgb-shelf "[shelfmod] a shelf for bob, reads start at 100"                             # @Inject at a constructor's TAIL
+expect opwgb-shelf "[shelfmod] accessor: weight 5, owner rob, duck 100"                         # accessor, invoker, duck interface
+# array element redirect, cancellable @Inject, @WrapOperation with a lambda, implicit overwrite, static @ModifyArg,
+# static @Redirect then @ModifyReturnValue
+expect opwgb-shelf "[FakeMinecraft] shelf=apple#0@alex,cake#2@alex weight=600 label=shelf of [alex+alex] sound=squeak x102 biggest=30 shout=ALEX4!"
+expect_not opwgb-shelf "SPOILED"                                                                # left out by its plugin
+rerun opwgb-shelf
+expect_code opwgb-shelf-again 0
+expect_not opwgb-shelf-again "OPWGB: translating"                                               # translated once
+expect opwgb-shelf-again "sound=squeak x102 biggest=30 shout=ALEX4!"
+
+run_with opwgb-missing "$T/fabric-shelf.jar"
+expect_code opwgb-missing 0
+expect opwgb-missing "fabric-shelf.jar is a Fabric mod. MiracleLoader runs it through OPWGB (Old Problems Will Go Back): put opwgb.jar in mods/ too"
+expect opwgb-missing "shelf=apple,cake weight=10 label=shelf of alex sound=creak"
+expect_not opwgb-missing "has no miracle.mod.toml"
+
+run_with opwgb-refused "$ROOT/build/opwgb.jar" "$T/fabric-fixture.jar"
+expect_code opwgb-refused 1
+expect opwgb-refused "A Fabric mod can't come back yet (OPWGB's translator can't do everything they ask)"
+expect opwgb-refused "fabric-fixture.jar, for:"
+expect opwgb-refused "it needs Fabric API (event), which is Miracle Embroidery's to bring: not there yet"
+expect opwgb-refused "PlayerMixin: @Shadow field ticks: a static limb"
+expect opwgb-refused "access widener fixture.accesswidener"
+rerun opwgb-refused
+expect_code opwgb-refused-again 1
+expect_not opwgb-refused-again "OPWGB: translating"                                             # the reasons are kept too
+expect opwgb-refused-again "PlayerMixin: @Shadow field ticks: a static limb"
 
 # --- channels: a library's stable and experimental versions --------------------------------------
 run_with chan-stable "$T/chan-user.jar" "$T/chan-lib.jar"

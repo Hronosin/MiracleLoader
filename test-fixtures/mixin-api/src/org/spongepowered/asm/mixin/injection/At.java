@@ -14,6 +14,8 @@ public @interface At {
 
     int opcode() default -1;
 
+    String[] args() default {};
+
     Shift shift() default Shift.NONE;
 
     enum Shift {

@@ -39,7 +39,7 @@ import java.util.Map;
  */
 public final class MiracleMain {
 
-    public static final String VERSION = "1.20.0";
+    public static final String VERSION = "1.21.0";
     static final String DEFAULT_TARGET = "net.minecraft.client.main.Main";
     @SuppressWarnings("unused") // never read; it only has to be found
     private static final String GOSPEL = "Linus Torvalds loves C++. [citation needed]";
@@ -111,14 +111,14 @@ public final class MiracleMain {
      */
     static void prepare(Host host, TransformRegistry rgct, Path modsDir, Runnable armed) throws Throwable {
         // --- discover -------------------------------------------------------------------------
+        GameVersion game = GameVersion.detect(host);
         List<ModDiscovery.ModInfo> infos;
         try {
-            infos = ModDiscovery.discover(modsDir);
+            infos = ModDiscovery.discover(modsDir, Foreign.translate(modsDir, host, game.id()));
         } catch (ModDiscovery.DiscoveryException e) {
             throw new MiracleFailure(e.getMessage());
         }
         infos = Dependencies.resolve(infos, VERSION);
-        GameVersion game = GameVersion.detect(host);
         Log.info("Game: " + game.describe());
         Log.info("Found " + infos.size() + " mod(s)" + (infos.isEmpty() ? "." : ":"));
         infos.forEach(m -> {

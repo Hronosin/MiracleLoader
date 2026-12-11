@@ -11,7 +11,7 @@ import java.util.Map;
  * {@code List<Object>}, numbers {@code Double} or {@code Long}, plus String, Boolean and null.
  * Lenient where Fabric's own reader is: a raw line break inside a string is taken as it is.
  */
-final class Json {
+public final class Json {
 
     private final String s;
     private int i;
@@ -20,7 +20,7 @@ final class Json {
         this.s = s;
     }
 
-    static Object parse(String text) {
+    public static Object parse(String text) {
         Json j = new Json(text);
         j.ws();
         Object v = j.value();
@@ -32,17 +32,17 @@ final class Json {
     }
 
     @SuppressWarnings("unchecked")
-    static Map<String, Object> obj(Object o) {
+    public static Map<String, Object> obj(Object o) {
         return (Map<String, Object>) o;
     }
 
     @SuppressWarnings("unchecked")
-    static List<Object> arr(Object o) {
+    public static List<Object> arr(Object o) {
         return o == null ? List.of() : (List<Object>) o;
     }
 
     /** {@code get(root, "downloads", "client", "url")}; null if any step is missing. */
-    static Object get(Object root, String... path) {
+    public static Object get(Object root, String... path) {
         Object cur = root;
         for (String p : path) {
             if (!(cur instanceof Map<?, ?> m)) {
@@ -53,7 +53,7 @@ final class Json {
         return cur;
     }
 
-    static String str(Object root, String... path) {
+    public static String str(Object root, String... path) {
         Object v = get(root, path);
         return v == null ? null : v.toString();
     }

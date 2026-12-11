@@ -126,6 +126,9 @@ public final class Rgct {
      */
     static final String FIELD = "<field>";
 
+    /** An element read from an array field right after the field is read ({@link Call#element}): {@code <element>name}. */
+    static final String ELEMENT = "<element>";
+
     private static String field(String owner, String name, String descriptor) {
         if (name == null || name.isBlank() || name.contains("<")) {
             throw new IllegalArgumentException("a field of " + owner + " needs its name");
@@ -288,6 +291,30 @@ public final class Rgct {
                 throw new IllegalArgumentException("this call already is encore(" + encore + ")");
             }
             return new Call(this, n);
+        }
+
+        /**
+         * The element read from this harvested array field, right after the field itself (since
+         * 1.21): in {@code this.values[i]}, the {@code [i]}. It acts as a call
+         * {@code T get(T[] array, int index)}, with no receiver, so {@code wrap} gets the array and
+         * the index and the read as {@code original}; {@code original.here().self()} is the instance.
+         * The element read is the first one after the field's, which is the field's own unless the
+         * index is itself read from an array. Mixin's {@code @At(value = "FIELD", args = "array=get")}.
+         *
+         * <pre>{@code
+         * .wrap(Rgct.harvest("net.minecraft.world.level.block.state.StateHolder", "propertyValues",
+         *         "[Ljava/lang/Comparable;").element(),
+         *       (Comparable<?>[] values, Integer i, Redirect.Call2<Comparable<?>[], Integer, Comparable<?>> original) -> ...)
+         * }</pre>
+         */
+        public Call element() {
+            if (shape != null || !name.startsWith(FIELD) || !descriptor.startsWith("()[")) {
+                throw new IllegalArgumentException("element() is for a harvested array field:"
+                        + " Rgct.harvest(owner, name, \"[I\").element(), not " + this);
+            }
+            String array = descriptor.substring(2);
+            Call c = new Call(owner, ELEMENT + name.substring(FIELD.length()), "(" + array + "I)" + array.substring(1), false);
+            return encore < 0 ? c : new Call(c, encore);
         }
 
         private Call(Object shape) {

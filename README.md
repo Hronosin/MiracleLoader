@@ -293,6 +293,8 @@ rgct.target("net.minecraft.world.entity.player.Player")
            (Float health, Here here) -> health + (float) here.local("absorbedDamage"))
 ```
 
+- **The object and the arguments** (since 1.21): `here.self()` is the object whose method makes the call (not in a static method, nor in a constructor, where it may not be made yet), and `here.arg(n)` the method's own argument `n`, counted from 0. A wrapper otherwise sees only the call's values; Mixin's handlers have them as `this` and as extra parameters.
+
 ### Layers: many mods, one method
 
 This is the part MiracleLoader exists for. Hooks don't change the game directly. **Every hook on a method sees the same snapshot**, the values as vanilla produced them, and only declares what it wants. Once all hooks have run, RGCT merges their effects by fixed rules and applies the result once:
@@ -456,6 +458,7 @@ rgct.target("net.minecraft.world.entity.LivingEntity")
 - **A read acts as a call `T get(owner)`, a write as `void put(owner, T)`** (no owner for a static field), so they go wherever a call goes: `modifyResult` changes what's harvested, `modifyArg(sow, 0, ...)` what's sown, `wrap`/`wrapVoid` get the access as `original`, `redirect` replaces it, `atCall`/`afterCall`/`interceptCall` hook right at it, with an nth, and locals work there too.
 - **Named by strings**: the class, the field, its type as a descriptor (`"I"`, `"Lnet/minecraft/world/phys/Vec3;"`). Reads and writes through a subclass match too. Baked like calls: on 1.21.11, `noJumpDelay` is `cx`.
 - **In the report**: `modifyResult  <- my-mod  [harvest net.minecraft.world.entity.LivingEntity.noJumpDelay:I]`.
+- **An element of an array field: `.element()`** (since 1.21). `Rgct.harvest(owner, "propertyValues", "[Ljava/lang/Comparable;").element()` is the `[i]` in `this.propertyValues[i]`: the element read right after the field. It acts as a call `T get(T[] array, int index)`, no receiver, so a `wrap` gets the array, the index and the read as `original` (and the object as `original.here().self()`). Mixin's `@At(value = "FIELD", args = "array=get")`, which FerriteCore needs. The element read is the first one after the field's: the field's own, unless the index is itself read from an array.
 
 ### Grafts: `graft`
 
@@ -484,6 +487,7 @@ rgct.target("net.minecraft.server.level.ServerPlayer")
 - **Safe in `transform()`**: the interface is read from its class file, so the game types it names aren't loaded.
 - **In the report and `miracle.lock`** like any patch (`<graft> graft <- jump-counter [+ Counted: jumps int]`). The same interface grafted twice onto one class, or one name in two grafts of a mod, stops the game; a default method the class already has is warned about (the class's wins, as Java has it). A graft changes no rule of the game, so it doesn't count toward "mods that change how you play".
 - On obfuscated versions the mod's interface is baked with the mod, so the types in it are translated like everything else.
+- **As it is: `graftAsIs`** (since 1.21), for interfaces a mod didn't write for MiracleLoader (OPWGB's translations): no `<mod id>$` rule, and it may extend other interfaces, whose methods the graft's defaults or the class must have (missing ones are warned about, unless a superclass has them, grafted or not).
 - **Where a field starts: `@AbOvo`**, Latin for "from the egg". Without it a graft's field starts at 0, false or null, as Java's do; with it, at what a default method of the graft returns, the egg:
 
 ```java
@@ -515,6 +519,7 @@ rgct.target("net.minecraft.world.entity.LivingEntity").graft(Jumpy.class);
 - **A limb is a graft's method** that makes no field of its own: a getter or setter reads or writes the class's field, a method limb calls the class's method (an override wins, as in Java). Private, protected and static ones too: a static one is reached through any object of the class.
 - **Written `"<class>#<member>"`**, the class being the one the graft goes on, which must declare the member itself. The field's type is the accessor's, exactly; a method's parameters and return type are the limb's own. Named after the mod, like every method of a graft.
 - **No limbo.** `miracle bake` checks every limb against every version it targets, like any reference, and on obfuscated ones translates it (`noJumpDelay` is `cx` on 1.21.11). At run time, a limb that reaches for something the class doesn't have (or a setter of a final field) is reported by name when the class loads: a dead limb, which throws `NoSuchFieldError` or `NoSuchMethodError` if anyone pulls it, saying whose and why.
+- **Named like one of the class's public methods** (an accessor `getXSize` and the class's own `getXSize()`): the class answers it itself, as under Mixin (since 1.21).
 - **In the report and `miracle.lock`**: `[+ Jumpy: limb noJumpDelay int, limb jumpOutOfFluid(D)V]`, `graft [...Jumpy: 0 field(s), 2 limb(s)]`. Fields and limbs can share a graft.
 - **A final field: `@Henshin`.** Japanese 変身, "transform!", as heroes shout it: on a limb's setter of a `final` field, the field loads without `final` and the limb sets it. Mixin's `@Mutable`. The report says `limb defaultFlySpeed float (henshin!)`, the lock `henshin`. A `static final` constant the game was compiled with (a number, a string) is already copied into its code: setting the field doesn't change those copies.
 
@@ -722,6 +727,37 @@ Limits, honestly:
 - References into libraries (Brigadier, DataFixerUpper...) aren't obfuscated and aren't checked. Game names hidden in your own strings (reflection) aren't translated; only RGCT targets are.
 - Official Mojang mappings only, for now.
 - Fallbacks compile against the primary version's libraries (Brigadier, DFU...), not the target version's; that has been fine so far.
+
+## OPWGB: Old Problems Will Go Back
+
+Fabric mods on MiracleLoader (since 1.21). Put `opwgb.jar` into `mods/` next to them, and a Fabric mod's jar (one with `fabric.mod.json` and no `miracle.mod.toml`) is translated into a MiracleLoader mod when the game starts, once: the translation waits in `.miracle/translated/` next to `mods/`, until the jar, OPWGB or the game changes.
+
+```
+mods/
+  opwgb.jar
+  ferritecore-9.0.0-fabric.jar      # as downloaded for Fabric
+```
+
+```
+[Miracle] OPWGB: translating ferritecore-9.0.0-fabric.jar (once; then it waits in .../.miracle/translated)
+[Miracle]   - FerriteCore (ferritecore 9.0.0)
+[OPWGB] ferritecore: 12 mixin(s) applied, 1 left out by the mod's own config (PalettedContainerMixin)
+```
+
+What a mixin becomes, everything through RGCT, so it's in the report and in `miracle.lock` like any mod's patch:
+
+- **A class mixin is a graft.** Its instance methods are a graft interface's default methods (`this` is the game's object); its own fields, the graft's fields (their first values are eggs, `@AbOvo`); its `@Shadow` fields and methods, limbs (`@Mutable` is `@Henshin`); what it `implements`, the game class implements. What's left of the mixin class is its static members.
+- **Its injections are hooks**, registered by the mod's entrypoint (OPWGB's) from a plan the translator wrote: `@Inject` at `HEAD`, `RETURN`, `TAIL` (a constructor's too) is `interceptHead`/`interceptReturn`, cancellable with a `CallbackInfo`; `@Overwrite`, said or not (a mixin method with a target method's name and descriptor replaces it, as in Mixin), is an `interceptHead` that always cancels; `@Redirect`, `@WrapOperation`, `@WrapWithCondition` are wraps, of calls, field reads and writes, and elements of array fields (`args = "array=get"`); `@ModifyArg`, `@ModifyExpressionValue` and `@ModifyReturnValue` are `modifyArg`, `modifyResult` and a return value set. Handlers that take the target method's arguments get them; `ordinal` is `encore`.
+- **An accessor mixin** (`@Accessor`, `@Invoker`) is grafted as it is, its methods made limbs.
+- **Config plugins run**, as under Mixin: `onLoad`, then `shouldApplyMixin` for each mixin. A mixin for another mod's class (an integration with a mod that isn't here) stays out.
+- **Fabric's entrypoints** (`main`, and `client` or `server` by side) run when the mods launch, before the game's main. OPWGB stands in for what of Fabric Loader and Mixin such mods call: `FabricLoader` (mods, config folder, side; every name is its own, as on 26.x), `CallbackInfo`, `Operation`, `IMixinConfigPlugin`, Mixin's service (asked whether a class exists).
+- **The signature goes** (the translated jar isn't what was signed); the rest of the jar stays as it was.
+
+**All or nothing.** A mod with anything the translator can't do yet isn't translated at all, and the game doesn't start, saying, for each such mod, what's in the way; half a mod is worse than none. Take it out of `mods/`, or wait. `miracle exhume` says the same without starting anything.
+
+Checked on Minecraft 26.3: **FerriteCore** runs on the client and on a dedicated server, and does what it's for: on one world, after GC, a server's heap holds 106.7 MB with it against 114.9 MB without, its 61,000 neighbor tables, 35,000 property arrays and 34,000 tables of tables replaced by FerriteCore's own maps. Of 30 popular Fabric mods, 2 translate whole today (FerriteCore, Placeholder API). What the others need most, in order: access wideners (17 of them), Fabric API (Miracle Embroidery's, not there yet), jars inside jars, `@Local`, `@Inject` at a call, static limbs. [docs/IDEAS.md](docs/IDEAS.md) has the order.
+
+Without OPWGB in `mods/`, a Fabric mod is skipped with a word saying what it is.
 
 ## MiracleToolChain
 
@@ -1153,6 +1189,7 @@ Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md]
 - [x] 1.18: fields: `Rgct.harvest` (reads) and `Rgct.sow` (writes), hooked like calls (the seventh step toward OPWGB)
 - [x] 1.19: `encore` (one time of a call), `@AbOvo` (where a graft's field starts), `@Henshin` (a limb setting a final field): the last pieces before OPWGB's translator
 - [x] 1.20: `miracle exhume`: OPWGB's reader, digging up Fabric mods to say what of them would come back (the first step of the translator)
+- [x] 1.21: **OPWGB**: Fabric mods in `mods/`, translated once into grafts and RGCT hooks, their config plugins and entrypoints run; FerriteCore runs on 26.3. RGCT: elements of array fields (`.element()`), `here.self()` and `here.arg(n)`, `graftAsIs`
 - [x] Windows: `build.cmd`, `miracle.cmd`, and one Java build for every OS; `miracle consecrate` installs into Prism anywhere
 - [x] MiracleToolChain specification ([docs/SPEC.md](docs/SPEC.md))
 

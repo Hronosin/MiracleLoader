@@ -135,7 +135,7 @@ public final class Build {
 
         // The icon goes into the loader's and the library's jars, and so does the gospel: a
         // dotfile here, the jar's ZIP comment (unzip -z) below.
-        for (String j : List.of("miracle-loader", "miracle-toolchain")) {
+        for (String j : List.of("miracle-loader", "miracle-toolchain", "opwgb")) {
             Path classes = OUT.resolve("classes").resolve(j);
             mkdirs(classes.resolve("META-INF/miracle"));
             Files.copy(Paths.get("docs/icon.png"), classes.resolve("icon.png"));
@@ -204,6 +204,11 @@ public final class Build {
         Path bind = OUT.resolve("apocrypha/apocrypha-bind.jar");
         buildJar(Paths.get("apocrypha/bind"), bind, null, null);
 
+        say("==> OPWGB (Old Problems Will Go Back: Fabric mods, translated)");
+        Path opwgb = OUT.resolve("opwgb.jar");
+        buildJar(Paths.get("opwgb"), opwgb, loaderJar.toString(), null);
+        preach(opwgb);
+
         realGame(loaderJar, cliJar, bakeJar);
 
         say("==> test mods");
@@ -222,7 +227,10 @@ public final class Build {
                 continue;
             }
             if (Files.isRegularFile(m.resolve("resources/fabric.mod.json"))) {
-                buildJar(m, testMods.resolve(name + ".jar"), api + SEP + mixinApi, null);
+                // Fabric's and Mixin's runtime classes are OPWGB's stand-ins; their annotations, the test stand-ins
+                debugInfo = true;
+                buildJar(m, testMods.resolve(name + ".jar"), api + SEP + opwgb + SEP + mixinApi, null);
+                debugInfo = false;
                 continue;
             }
             buildJar(m, testMods.resolve(name + ".jar"), api + SEP + cp(testMods.resolve("dep-lib.jar"),

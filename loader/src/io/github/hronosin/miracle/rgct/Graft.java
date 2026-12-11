@@ -373,6 +373,7 @@ final class Graft {
             boolean checked;
             final Map<String, AccessFlags> fields = new LinkedHashMap<>();    // "name:desc" -> flags, for limbs
             final Map<String, AccessFlags> methods = new LinkedHashMap<>();   // "name(desc)" -> flags
+            final java.util.Set<String> answered = new java.util.HashSet<>();  // limbs the class already has, as itself
 
             @Override
             public void accept(ClassBuilder builder, ClassElement element) {
@@ -417,6 +418,13 @@ final class Graft {
                         for (Slot s : g.slots()) {
                             if (s.method() ? sig.equals(s.name() + s.descriptor())
                                     : sig.equals(s.name() + "()" + s.descriptor()) || sig.equals(s.name() + "(" + s.descriptor() + ")V")) {
+                                if ((s.isLimb() || s.method()) && mm.flags().has(AccessFlag.PUBLIC)
+                                        && !mm.flags().has(AccessFlag.STATIC) && !mm.flags().has(AccessFlag.ABSTRACT)) {
+                                    // a limb named like the class's own public method (an accessor getXSize, and the
+                                    // class's getXSize): the class answers it itself, as under Mixin
+                                    answered.add(sig);
+                                    continue;
+                                }
                                 throw new IllegalStateException("RGCT: " + g.modId() + "'s graft " + g.simpleName() + " on "
                                         + className + " needs " + s.name() + ", which the class already has");
                             }
@@ -517,7 +525,7 @@ final class Graft {
                 }
                 boolean isStatic = f != null && f.has(AccessFlag.STATIC);
                 String why = dead;
-                if (s.getter()) {
+                if (s.getter() && !answered.contains(s.name() + "()" + s.descriptor())) {
                     builder.withMethodBody(s.name(), MethodTypeDesc.of(type), ClassFile.ACC_PUBLIC, cb -> {
                         if (why != null) {
                             die(cb, NO_FIELD, g, s, why);
@@ -528,7 +536,7 @@ final class Graft {
                         }
                     });
                 }
-                if (s.setter()) {
+                if (s.setter() && !answered.contains(s.name() + "(" + s.descriptor() + ")V")) {
                     String setWhy = why != null ? why : f.has(AccessFlag.FINAL) && !s.henshin()
                             ? "the field is final: a limb reads it, not sets it (unless it says @Henshin)" : null;
                     if (setWhy != null && why == null) {
@@ -551,6 +559,9 @@ final class Graft {
 
             /** A limb's call: the class's own method, as the class would call it. */
             private void limbMethod(ClassBuilder builder, Patch g, Slot s) {
+                if (answered.contains(s.name() + s.descriptor())) {
+                    return;
+                }
                 MethodTypeDesc type = MethodTypeDesc.ofDescriptor(s.descriptor());
                 AccessFlags f = methods.get(s.member() + s.descriptor());
                 String why = f == null ? (methods.keySet().stream().anyMatch(k -> k.startsWith(s.member() + "("))

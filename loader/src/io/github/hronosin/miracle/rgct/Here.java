@@ -74,6 +74,23 @@ public final class Here {
         return values[offset + i];
     }
 
+    /**
+     * The method's own argument {@code n} (from 0, {@code this} not counted) as it is here, boxed
+     * (since 1.21): for a wrapper, which otherwise sees only the call's values. Mixin's handlers
+     * take them after the call's own.
+     */
+    public Object arg(int n) {
+        int self = self(locals);
+        int seen = 0;
+        for (int i = 0; i < locals.params(); i++) {
+            if (i != self && seen++ == n) {
+                return values[offset + i];
+            }
+        }
+        throw new IllegalArgumentException(methodLabel + " has no argument " + n + " here. In scope: "
+                + String.join(", ", localNames()));
+    }
+
     /** Where {@code this} rides among the locals, or -1. */
     private static int self(HookContext.Locals locals) {
         for (int i = 0; i < locals.params(); i++) {

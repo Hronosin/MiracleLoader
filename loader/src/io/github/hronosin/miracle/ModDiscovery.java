@@ -51,6 +51,11 @@ final class ModDiscovery {
 
     /** Mods sorted by id, so load order never depends on the file system's mood. */
     static List<ModInfo> discover(Path modsDir) throws IOException, DiscoveryException {
+        return discover(modsDir, List.of());
+    }
+
+    /** {@link #discover(Path)}, with more jars than the folder's: other loaders' mods, translated ({@link Foreign}). */
+    static List<ModInfo> discover(Path modsDir, List<Path> more) throws IOException, DiscoveryException {
         if (!Files.isDirectory(modsDir)) {
             Log.info("No mods folder at " + modsDir.toAbsolutePath() + ", creating an empty one.");
             Files.createDirectories(modsDir);
@@ -63,6 +68,11 @@ final class ModDiscovery {
                     .filter(Files::isRegularFile)
                     .sorted()
                     .toList();
+        }
+        if (!more.isEmpty()) {
+            List<Path> all = new ArrayList<>(jars);
+            all.addAll(more);
+            jars = all;
         }
 
         List<ModInfo> mods = new ArrayList<>();
@@ -94,7 +104,9 @@ final class ModDiscovery {
         try (JarFile jf = new JarFile(jar.toFile())) {
             var entry = jf.getJarEntry(METADATA_FILE);
             if (entry == null) {
-                Log.warn(jar.getFileName() + " has no " + METADATA_FILE + ": not a Miracle mod, skipping.");
+                if (jf.getJarEntry(Foreign.FABRIC) == null) {      // a Fabric mod: Foreign has had its say
+                    Log.warn(jar.getFileName() + " has no " + METADATA_FILE + ": not a Miracle mod, skipping.");
+                }
                 return null;
             }
             try (InputStream in = jf.getInputStream(entry)) {
