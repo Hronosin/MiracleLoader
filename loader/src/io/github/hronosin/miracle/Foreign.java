@@ -32,6 +32,7 @@ final class Foreign {
     static final String FABRIC = "fabric.mod.json";
     static final String OPWGB = "opwgb";
     private static final String TRANSLATOR = "io.github.hronosin.miracle.opwgb.translate.Translator";
+    private static final String NESTED = "io.github.hronosin.miracle.opwgb.translate.Nested";
 
     private Foreign() {
     }
@@ -82,9 +83,18 @@ final class Foreign {
         Function<String, byte[]> game = name -> bytes(host, name);
         List<Path> out = new ArrayList<>();
         List<String> refused = new ArrayList<>();
-        Set<String> keep = new HashSet<>();
+        Set<String> keep = new HashSet<>(Set.of("nested"));
         Method translate = null;
         try (URLClassLoader isolated = new URLClassLoader(new URL[]{opwgb.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
+            // jar-in-jar: what the mods carry inside, let out; Fabric mods among them translated too
+            List<Path> nested = unpack(isolated, opwgb, foreign, cache.resolve("nested"));
+            for (Path jar : nested) {
+                if (isForeign(jar)) {
+                    foreign.add(jar);
+                } else {
+                    out.add(jar);              // a plain library: a library mod already
+                }
+            }
             for (Path jar : foreign) {
                 String base = jar.getFileName().toString().replaceFirst("\\.jar$", "");
                 String key = base + "-" + hash(Files.readAllBytes(jar)).substring(0, 12) + "-" + opwgbHash + "-" + gameId.replaceAll("[^A-Za-z0-9._-]", "_");
@@ -134,6 +144,22 @@ final class Foreign {
                     + String.join("\n  - ", refused));
         }
         return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Path> unpack(ClassLoader isolated, Path opwgb, List<Path> jars, Path dir) throws IOException {
+        Method unpack;
+        try {
+            unpack = Class.forName(NESTED, true, isolated).getMethod("unpack", List.class, Path.class);
+        } catch (ReflectiveOperationException e) {
+            return List.of();                   // an OPWGB from before jar-in-jar: it says so itself, mod by mod
+        }
+        try {
+            return (List<Path>) unpack.invoke(null, List.copyOf(jars), dir);
+        } catch (ReflectiveOperationException e) {
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            throw new MiracleFailure(opwgb.getFileName() + " failed letting out the jars inside the Fabric mods", cause);
+        }
     }
 
     /** A mod jar's id from its miracle.mod.toml, or null. */

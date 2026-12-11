@@ -48,7 +48,7 @@ final class Gameplay {
 
     /** {@code Class#method} if this line changes a rule of the game, else null. */
     static String changes(String line) {
-        if (!line.startsWith("net.minecraft.world.") || line.contains(" graft [")) {
+        if (!line.startsWith("net.minecraft.world.") || line.contains(" graft [") || line.contains(" sesame [")) {
             return null;    // a graft adds a mod's own fields: nothing of the game's changes
         }
         int open = line.indexOf('[');

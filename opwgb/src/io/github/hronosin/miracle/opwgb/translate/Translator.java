@@ -99,10 +99,6 @@ public final class Translator {
                 }
             }
         }
-        if (!dug.nested().isEmpty()) {
-            problems.add("it carries " + dug.nested().size() + " jar(s) inside (jar-in-jar: "
-                    + String.join(", ", dug.nested().stream().map(Dig.Jar::file).toList()) + "): not yet");
-        }
         Set<String> fabricApi = new TreeSet<>();
         Set<String> missing = new TreeSet<>();
         ClassLoader own = Translator.class.getClassLoader();
@@ -132,17 +128,23 @@ public final class Translator {
                 String side = String.valueOf(e.getKey());
                 for (Object v : Json.arr(e.getValue())) {
                     String value = v instanceof Map<?, ?> m ? String.valueOf(m.get("value")) : String.valueOf(v);
-                    if (!side.equals("main") && !side.equals("client") && !side.equals("server")) {
-                        if (side.equals("preLaunch")) {
-                            problems.add("a preLaunch entrypoint (" + value + "): not yet");
-                        }
-                        continue;               // another mod's (Mod Menu's, REI's...): nobody here calls it
-                    }
-                    if (value.contains("::")) {
-                        problems.add("a " + side + " entrypoint that's a method or field (" + value + "): not yet");
-                        continue;
-                    }
                     plan.add(String.join("\t", "entry", side, value));
+                }
+            }
+        }
+
+        // the access widener: what of the game it opens, and interfaces put on game classes
+        String awFile = Json.str(mod, "accessWidener");
+        if (awFile != null && entries.get(awFile) != null) {
+            io.github.hronosin.miracle.opwgb.read.Widener.Result w =
+                    io.github.hronosin.miracle.opwgb.read.Widener.read(new String(entries.get(awFile), StandardCharsets.UTF_8));
+            for (io.github.hronosin.miracle.opwgb.read.Widener.Line l : w.lines()) {
+                String cls = l.cls().replace('/', '.');
+                if (l.how().equals("inject")) {
+                    plan.add(String.join("\t", "inject-interface", cls, l.member().replace('/', '.')));
+                } else {
+                    plan.add(String.join("\t", "sesame", l.how(), cls, l.member() == null ? "-" : l.member(),
+                            l.desc() == null ? "-" : l.desc()));
                 }
             }
         }
@@ -201,6 +203,7 @@ public final class Translator {
             }
         });
         problems.addAll(mixins.problems);
+        plan.addAll(mixins.opens);
         plan.addAll(mixins.plan);
         if (!problems.isEmpty()) {
             return new Result(id, name, version, entries, problems.stream().distinct().toList());
@@ -214,6 +217,9 @@ public final class Translator {
             if (n.equals("META-INF/MANIFEST.MF") || n.startsWith("META-INF/") && n.indexOf('/', 9) < 0
                     && (n.endsWith(".SF") || n.endsWith(".RSA") || n.endsWith(".DSA") || n.endsWith(".EC") || n.startsWith("META-INF/SIG-"))) {
                 continue;                       // the signature: the jar isn't what was signed any more
+            }
+            if (n.startsWith("META-INF/jars/") && n.endsWith(".jar")) {
+                continue;                       // jar-in-jar: let out by the loader (Nested), each its own mod
             }
             out.put(n, mixins.classes.getOrDefault(n, e.getValue()));
         }

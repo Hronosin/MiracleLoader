@@ -893,7 +893,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.21.1 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.22.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -941,6 +941,8 @@ expect_not callsite "[callsite] never"
 expect callsite "hooks net.minecraft.client.main.Main#main @CALL net.minecraft.world.entity.player.Player.explode()V #5, but that method never makes that call that many times"
 expect callsite "@CALL net.minecraft.world.entity.player.Player.getScore()I #1 <- callsite-mod"
 expect callsite "intercept@CALL java.io.PrintStream.println(Ljava/lang/String;)V <- callsite-mod  [reads only]"
+expect callsite "[callsite] after println, going on"                    # interceptAfterCall
+expect callsite "intercept@AFTER_CALL java.io.PrintStream.println(Ljava/lang/String;)V <- callsite-mod"
 # in the order the game makes the calls: the intercept between print and println, the hook before the second getScore only
 out="$(grep "between print and println\|\[FakeMinecraft\] score=42\|before nobody's score\|nobody score=0" <<< "$out" | tr '\n' '|')"
 expect callsite-order "[callsite] between print and println, cancel=false|[FakeMinecraft] score=42|[callsite] before nobody's score, self=null|[FakeMinecraft] nobody score=0|"
@@ -950,6 +952,13 @@ expect_code callsite-cancel 0
 expect callsite-cancel "[callsite] between print and println, cancel=true"
 expect_not callsite-cancel " jumps"
 expect callsite-cancel "[FakeMinecraft] ticks=0"                        # cancelled before ticks++
+expect_not callsite-cancel "[callsite] after println"
+
+JAVA_OPTS="-Dcallsite.cancelAfter=true" run_with callsite-cancel-after "$T/callsite-mod.jar"
+expect_code callsite-cancel-after 0
+expect callsite-cancel-after " jumps"                                  # the println made, then cancelled
+expect callsite-cancel-after "[callsite] after println, cancelling"
+expect callsite-cancel-after "[FakeMinecraft] ticks=0"
 
 # --- wraps: stacked, void, by strings, private and super calls, around a redirect; modifyArg/Result -------
 run_with wrap "$T/wrap-mod.jar"
@@ -1119,21 +1128,22 @@ FIX="$ROOT/build/test-mods/fabric-fixture.jar"
 out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$FIX" 2>&1)"; code=$?
 expect_code exhume 0
 expect exhume "fixture 1.0.0 (fabric-fixture.jar), for Minecraft 26.3"
-expect exhume "3 mixin(s): 12 translate, 2 with a caveat, 6 not yet"
+expect exhume "3 mixin(s): 17 translate, 2 with a caveat, 2 not yet"
 expect exhume "ok    @Shadow field health: limb (field)"
-expect exhume "NOT   @Shadow field ticks: a static limb"
+expect exhume "ok    @Shadow field ticks: the target's static field, reached directly (opened by sesame if need be)"
 expect exhume "ok    @Inject@HEAD cancellable fixture\$jump [jumpFromGround]: interceptHead"
 expect exhume "ok    @Inject@TAIL fixture\$hurt [hurt]: interceptReturn (one return each)"
 expect exhume "redirect(Rgct.call(\"net.minecraft.world.entity.player.Player\", \"motd\", \"()Ljava/lang/String;\")), one mod per call"
 expect exhume "wrap(Rgct.harvest(\"net.minecraft.world.entity.player.Player\", \"health\", \"I\").encore(1))"
-expect exhume "NOT   @Inject@INVOKE fixture\$afterPrint [heal]: an intercept right after a call (shift AFTER)"
+expect exhume "ok    @Inject@INVOKE fixture\$afterPrint [heal]: interceptAfterCall(Rgct.call(\"java.io.PrintStream\", \"println\""
+expect exhume "NOT   @ModifyVariable@STORE fixture\$var [heal]: a local changed at @At(\"STORE\")"
 expect exhume "NOT   @Inject@HEAD fixture\$missing [nothingLikeThis]: the game's net.minecraft.world.entity.player.Player has no nothingLikeThis"
 expect exhume "ok*   @Inject@HEAD fixture\$optional [fromAnotherVersion]: optional (require = 0)"
 expect exhume "ok    implements [test/fabric/Duck]: graft: the target implements test.fabric.Duck"
 expect exhume "test.fabric.mixin.MainMixin (client) -> net.minecraft.client.main.Main"
 expect exhume "ok    mixin config plugin test.fabric.mixin.Plugin: run when the mod loads, choosing which mixins apply"
 expect exhume "Mixin itself: 1 class(es), OPWGB's own: IMixinConfigPlugin"
-expect exhume "NOT   access widener fixture.accesswidener"
+expect exhume "ok    access widener fixture.accesswidener: sesame: the game's classes and members opened as they load"
 expect exhume "Fabric API: event 1: Miracle Embroidery's"
 expect exhume "needs mods: sodium"
 expect exhume "verdict: not yet: the translator, RGCT or OPWGB's stand-ins need what's above"
@@ -1146,14 +1156,24 @@ expect_code opwgb-shelf 0
 expect opwgb-shelf "OPWGB: translating fabric-shelf.jar (once; then it waits in"
 expect opwgb-shelf "Shelf Mod (shelfmod 2.0.0)"
 expect opwgb-shelf "[shelfmod] plugin loaded for test.shelf.off: shelf true, lithium false"     # a config plugin, asking Mixin's service
-expect opwgb-shelf "[OPWGB] shelfmod: 3 mixin(s) applied, 1 left out by the mod's own config (OffMixin)"
+expect opwgb-shelf "[OPWGB] shelfmod: 5 mixin(s) applied, 1 left out by the mod's own config (OffMixin), 8 thing(s) of the game opened for it (its access widener, what its mixins reach)"
 expect opwgb-shelf "harvest net.minecraft.world.level.Shelf.items[]:Ljava/lang/String;"         # @At(args = "array=get")
 expect opwgb-shelf "limb owner String (henshin!)"                                               # @Accessor @Mutable
-expect opwgb-shelf "field\$reads int (ab ovo)"                                                  # @Unique with a first value
+expect opwgb-shelf "field\$ShelfMixin\$reads int (ab ovo)"                                                  # @Unique with a first value
 expect_not opwgb-shelf "OnMixin.Opwgb"                                                          # only static handlers: no graft
 expect opwgb-shelf "[shelfmod] initialized: config in config, loaded: true/false, version 2.0.0, names: net.minecraft.world.level.Shelf"
+expect opwgb-shelf "[shelfmod] preLaunch, before main"                                            # a preLaunch entrypoint, a method's
+expect opwgb-shelf "[shelfmod] metadata: by [Someone, Someone Else], https://example.invalid/shelf, [MIT], colors oak/dark, shelves 3"
+expect opwgb-shelf "[shelfmod] greeted by its own entrypoint"                                     # getEntrypoints of the mod's own key
+expect opwgb-shelf "[shelfmod] modmenu entrypoint of shelfmod: a NobodyCalls"                     # another mod's key: made when asked
+expect opwgb-shelf "[shelfmod] versions compare: true"
 expect opwgb-shelf "[shelfmod] a shelf for bob, reads start at 100"                             # @Inject at a constructor's TAIL
 expect opwgb-shelf "[shelfmod] accessor: weight 5, owner rob, duck 100"                         # accessor, invoker, duck interface
+expect opwgb-shelf "[shelfmod] static accessors: made 41, brand acme, a Pantry"                  # static @Accessor/@Invoker, constructor invoker
+expect opwgb-shelf "[shelfmod] widened: brand acme, secret honey (mutable)"                      # the access widener: public, not final
+expect opwgb-shelf "intercept@AFTER_CALL net.minecraft.world.level.Pantry.add(II)I"              # shift = AFTER
+expect opwgb-shelf "[shelfmod] pantry: after add, n 4, seen 8, open:2, made 42, brand acme, 2 doors"   # @Share, inherited, static @Shadows
+expect opwgb-shelf "[FakeMinecraft] pantry=y89 count=figs4/4/2 secret=jam"                        # @ModifyVariable, @Local, LocalRef, old-style capture
 # array element redirect, cancellable @Inject, @WrapOperation with a lambda, implicit overwrite, static @ModifyArg,
 # static @Redirect then @ModifyReturnValue
 expect opwgb-shelf "[FakeMinecraft] shelf=apple#0@alex,cake#2@alex weight=600 label=shelf of [alex+alex] sound=squeak x102 biggest=30 shout=ALEX4!"
@@ -1162,6 +1182,28 @@ rerun opwgb-shelf
 expect_code opwgb-shelf-again 0
 expect_not opwgb-shelf-again "OPWGB: translating"                                               # translated once
 expect opwgb-shelf-again "sound=squeak x102 biggest=30 shout=ALEX4!"
+
+# jar-in-jar: a Fabric mod carrying a Fabric mod and a plain library, let out as Fabric Loader would
+NEST="$ROOT/build/nest-src"
+rm -rf "$NEST" && mkdir -p "$NEST/outer/META-INF/jars" "$NEST/lib"
+cp "$T/fabric-shelf.jar" "$NEST/outer/META-INF/jars/fabric-shelf-2.0.0.jar"
+JARTOOL="${JAVA_HOME:+$JAVA_HOME/bin/}jar"
+(cd "$NEST/lib" && "$JARTOOL" xf "$ROOT/$T/dep-lib.jar" && rm -f miracle.mod.toml && "$JARTOOL" cfM "$NEST/outer/META-INF/jars/plain-lib-1.2.jar" .)
+printf '{"schemaVersion": 1, "id": "nestmod", "version": "1.0.0", "name": "Nest Mod", "jars": [{"file": "META-INF/jars/fabric-shelf-2.0.0.jar"}, {"file": "META-INF/jars/plain-lib-1.2.jar"}]}' \
+    > "$NEST/outer/fabric.mod.json"
+(cd "$NEST/outer" && "$JARTOOL" cfM "$NEST/fabric-nest.jar" .)
+run_with opwgb-nested "$ROOT/build/opwgb.jar" "$NEST/fabric-nest.jar"
+expect_code opwgb-nested 0
+expect opwgb-nested "OPWGB: translating fabric-nest.jar"
+expect opwgb-nested "OPWGB: translating shelfmod-"                                             # the Fabric mod inside, translated too
+expect opwgb-nested "Nest Mod (nestmod 1.0.0)"
+expect opwgb-nested "Shelf Mod (shelfmod 2.0.0)"
+expect opwgb-nested "plain-lib (plain-lib 1.2), a library"                                       # the plain one: a library mod as it is
+expect opwgb-nested "[FakeMinecraft] pantry=y89 count=figs4/4/2 secret=jam"
+run_with opwgb-nested-twice "$ROOT/build/opwgb.jar" "$NEST/fabric-nest.jar" "$T/fabric-shelf.jar"
+expect_code opwgb-nested-twice 0
+expect_not opwgb-nested-twice "OPWGB: translating shelfmod-"                                   # mods/ has it: not the one inside
+expect opwgb-nested-twice "Shelf Mod (shelfmod 2.0.0)"
 
 run_with opwgb-missing "$T/fabric-shelf.jar"
 expect_code opwgb-missing 0
@@ -1174,12 +1216,14 @@ expect_code opwgb-refused 1
 expect opwgb-refused "A Fabric mod can't come back yet (OPWGB's translator can't do everything they ask)"
 expect opwgb-refused "fabric-fixture.jar, for:"
 expect opwgb-refused "it needs Fabric API (event), which is Miracle Embroidery's to bring: not there yet"
-expect opwgb-refused "PlayerMixin: @Shadow field ticks: a static limb"
-expect opwgb-refused "access widener fixture.accesswidener"
+expect opwgb-refused "PlayerMixin: @ModifyVariable@STORE fixture\$var: a local changed at @At(\"STORE\")"
+expect opwgb-refused "PlayerMixin: @Inject fixture\$noSuchLocal: @Local int #4: not one such there. In scope: amount: int, before: int, after: int, note: String"
+expect_not opwgb-refused "access widener"
+expect_not opwgb-refused "PlayerMixin: @Inject fixture\$missing: the game's"                    # said once, by the reader                                                     # opened by sesame now
 rerun opwgb-refused
 expect_code opwgb-refused-again 1
 expect_not opwgb-refused-again "OPWGB: translating"                                             # the reasons are kept too
-expect opwgb-refused-again "PlayerMixin: @Shadow field ticks: a static limb"
+expect opwgb-refused-again "PlayerMixin: @ModifyVariable@STORE fixture\$var: a local changed at @At(\"STORE\")"
 
 # --- channels: a library's stable and experimental versions --------------------------------------
 run_with chan-stable "$T/chan-user.jar" "$T/chan-lib.jar"

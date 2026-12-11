@@ -581,6 +581,19 @@ public final class Rgct {
         }
     }
 
+    /**
+     * How {@link ClassTarget#sesame} opens: what Fabric's access wideners say as
+     * {@code accessible}, {@code extendable} and {@code mutable} (since 1.21).
+     */
+    public enum Sesame {
+        /** Public: anyone may name it. */
+        ACCESSIBLE,
+        /** A class: public and not final, to subclass. A method: protected at least and not final, to override. */
+        EXTENDABLE,
+        /** A field: not final, to set. */
+        MUTABLE
+    }
+
     /** Patches for one class. */
     public final class ClassTarget {
         private final String className;
@@ -638,6 +651,36 @@ public final class Rgct {
          */
         public ClassTarget graftAsIs(Class<?> iface) {
             registry.addGraft(className, modId, iface, false);
+            return this;
+        }
+
+        /**
+         * Open Sesame (since 1.21): the class, as it loads, opened as {@code how} says: made
+         * public ({@link Sesame#ACCESSIBLE}), or public and not final ({@link Sesame#EXTENDABLE}).
+         * What Fabric's access wideners do to the game before a mod compiles against it; here, when
+         * the class loads, so code calling into the opened class links. Changes no rule of the game.
+         */
+        public ClassTarget sesame(Sesame how) {
+            registry.addSesame(className, modId, how, null, null);
+            return this;
+        }
+
+        /**
+         * Open Sesame for a field: made public ({@link Sesame#ACCESSIBLE}), or not final
+         * ({@link Sesame#MUTABLE}, as {@code @Henshin} does for a limb's).
+         */
+        public ClassTarget sesame(Sesame how, String field) {
+            registry.addSesame(className, modId, how, field, null);
+            return this;
+        }
+
+        /**
+         * Open Sesame for a method, by name and descriptor: made public ({@link Sesame#ACCESSIBLE};
+         * a private one is made final too, so nothing that overrode nothing starts overriding), or
+         * overridable ({@link Sesame#EXTENDABLE}: protected at least, and not final).
+         */
+        public ClassTarget sesame(Sesame how, String method, String descriptor) {
+            registry.addSesame(className, modId, how, method, descriptor);
             return this;
         }
 
@@ -762,6 +805,23 @@ public final class Rgct {
         /** {@link #interceptCall(Call, ContextHook)} at the {@code nth} such call only, counting from 0. */
         public MethodTarget interceptCall(Call call, int nth, ContextHook hook) {
             registry.addCallHook(owner.className, modId, name, descriptor, TransformRegistry.Where.INTERCEPT_CALL, call, nth, hook, priority);
+            return this;
+        }
+
+        /**
+         * {@link #interceptCall}, right after every {@code call} this method makes, once it has
+         * returned (since 1.22): the hook sees the method's arguments and locals as they are by
+         * then, may change them, and may cancel the method there. What the call returned isn't the
+         * hook's: change it with {@link #modifyResult}. Mixin's {@code @Inject} with
+         * {@code shift = AFTER}.
+         */
+        public MethodTarget interceptAfterCall(Call call, ContextHook hook) {
+            return interceptAfterCall(call, -1, hook);
+        }
+
+        /** {@link #interceptAfterCall(Call, ContextHook)} at the {@code nth} such call only, counting from 0. */
+        public MethodTarget interceptAfterCall(Call call, int nth, ContextHook hook) {
+            registry.addCallHook(owner.className, modId, name, descriptor, TransformRegistry.Where.INTERCEPT_AFTER_CALL, call, nth, hook, priority);
             return this;
         }
 

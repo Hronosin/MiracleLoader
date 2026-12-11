@@ -30,6 +30,12 @@ public final class Loader implements FabricLoader {
     };
 
     private final Map<String, ModContainer> containers = new ConcurrentHashMap<>();
+    private final List<Entry> entries = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final Map<String, Object> made = new ConcurrentHashMap<>();
+
+    /** One entrypoint of a translated mod's fabric.mod.json: {@code key} (main, client, modmenu...) and what it names. */
+    record Entry(String modId, String key, String value, ClassLoader loader) {
+    }
 
     private Loader() {
     }
@@ -92,6 +98,110 @@ public final class Loader implements FabricLoader {
         return new String[0];
     }
 
+    /** A translated mod's entrypoint, from its plan, for {@link #getEntrypoints} to make when asked. */
+    void entry(String modId, String key, String value, ClassLoader loader) {
+        entries.add(new Entry(modId, key, value, loader));
+    }
+
+    @Override
+    public <T> List<T> getEntrypoints(String key, Class<T> type) {
+        List<T> out = new ArrayList<>();
+        getEntrypointContainers(key, type).forEach(c -> out.add(c.getEntrypoint()));
+        return out;
+    }
+
+    @Override
+    public <T> List<net.fabricmc.loader.api.entrypoint.EntrypointContainer<T>> getEntrypointContainers(String key, Class<T> type) {
+        List<net.fabricmc.loader.api.entrypoint.EntrypointContainer<T>> out = new ArrayList<>();
+        for (Entry e : entries) {
+            if (!e.key().equals(key)) {
+                continue;
+            }
+            T instance;
+            try {
+                instance = make(e, type);
+            } catch (RuntimeException | LinkageError ex) {
+                throw new net.fabricmc.loader.api.EntrypointException(key, e.modId(), ex);
+            }
+            ModContainer provider = getModContainer(e.modId()).orElse(null);
+            out.add(new net.fabricmc.loader.api.entrypoint.EntrypointContainer<>() {
+                @Override
+                public T getEntrypoint() {
+                    return instance;
+                }
+
+                @Override
+                public ModContainer getProvider() {
+                    return provider;
+                }
+
+                @Override
+                public String getDefinition() {
+                    return e.value();
+                }
+            });
+        }
+        return out;
+    }
+
+    /**
+     * An entrypoint as Fabric makes it: a class's instance (one per class and mod, whatever keys
+     * name it), a static field's value, or a method as {@code type} (a static one, or one of the
+     * class's instance).
+     */
+    <T> T make(Entry e, Class<T> type) {
+        String value = e.value();
+        int sep = value.indexOf("::");
+        String cls = sep < 0 ? value : value.substring(0, sep);
+        try {
+            Class<?> c = Class.forName(cls, true, e.loader());
+            if (sep < 0) {
+                return type.cast(instance(e.modId(), c));
+            }
+            String member = value.substring(sep + 2);
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (f.getName().equals(member) && java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                    f.setAccessible(true);
+                    return type.cast(f.get(null));
+                }
+            }
+            java.lang.reflect.Method found = null;
+            for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
+                if (m.getName().equals(member) && !m.isSynthetic()) {
+                    if (found != null) {
+                        throw new IllegalStateException(value + ": more than one method of that name");
+                    }
+                    found = m;
+                }
+            }
+            if (found == null) {
+                throw new IllegalStateException(value + ": no such field or method");
+            }
+            found.setAccessible(true);
+            java.lang.invoke.MethodHandle h = java.lang.invoke.MethodHandles.lookup().unreflect(found);
+            if (!java.lang.reflect.Modifier.isStatic(found.getModifiers())) {
+                h = h.bindTo(instance(e.modId(), c));
+            }
+            return java.lang.invoke.MethodHandleProxies.asInterfaceInstance(type, h);
+        } catch (ReflectiveOperationException ex) {
+            throw new IllegalStateException("OPWGB: " + e.modId() + "'s " + e.key() + " entrypoint " + value + " can't be made", ex);
+        }
+    }
+
+    private Object instance(String modId, Class<?> c) throws ReflectiveOperationException {
+        Object o = made.get(modId + "/" + c.getName());
+        if (o == null) {
+            var ctor = c.getDeclaredConstructor();
+            ctor.setAccessible(true);
+            o = ctor.newInstance();
+            Object had = made.putIfAbsent(modId + "/" + c.getName(), o);
+            if (had != null) {
+                o = had;
+            }
+        }
+        return o;
+    }
+
     private ModContainer container(Mods.Mod m) {
         return containers.computeIfAbsent(m.id(), k -> new Container(m));
     }
@@ -132,6 +242,7 @@ public final class Loader implements FabricLoader {
     private static final class Container implements ModContainer, ModMetadata {
         private final Mods.Mod mod;
         private volatile List<Path> roots;
+        private volatile Object fabric;          // its fabric.mod.json, if it's a translated Fabric mod; else an empty map
 
         Container(Mods.Mod mod) {
             this.mod = mod;
@@ -155,9 +266,67 @@ public final class Loader implements FabricLoader {
             return roots;
         }
 
+        /** The mod's fabric.mod.json, read once; an empty map for a MiracleLoader mod. */
+        private Object json() {
+            if (fabric == null) {
+                Object read = Map.of();
+                for (Path root : getRootPaths()) {
+                    Path p = root.resolve("fabric.mod.json");
+                    if (Files.isRegularFile(p)) {
+                        try {
+                            read = io.github.hronosin.miracle.opwgb.read.Json.parse(Files.readString(p));
+                        } catch (IOException | RuntimeException e) {
+                            // what it says stays unsaid: the rest of the mod is as good
+                        }
+                    }
+                }
+                fabric = read;
+            }
+            return fabric;
+        }
+
+        private Object get(String key) {
+            return io.github.hronosin.miracle.opwgb.read.Json.get(json(), key);
+        }
+
         @Override
         public String getType() {
             return "fabric";
+        }
+
+        @Override
+        public java.util.Collection<String> getProvides() {
+            return Meta.strings(get("provides"));
+        }
+
+        @Override
+        public net.fabricmc.loader.api.metadata.ModEnvironment getEnvironment() {
+            return Meta.environment(get("environment"));
+        }
+
+        @Override
+        public java.util.Collection<net.fabricmc.loader.api.metadata.Person> getAuthors() {
+            return Meta.people(get("authors"));
+        }
+
+        @Override
+        public java.util.Collection<net.fabricmc.loader.api.metadata.Person> getContributors() {
+            return Meta.people(get("contributors"));
+        }
+
+        @Override
+        public net.fabricmc.loader.api.metadata.ContactInformation getContact() {
+            return Meta.contact(get("contact"));
+        }
+
+        @Override
+        public java.util.Collection<String> getLicense() {
+            return Meta.strings(get("license"));
+        }
+
+        @Override
+        public Optional<String> getIconPath(int size) {
+            return Meta.icon(get("icon"), size);
         }
 
         @Override
@@ -167,7 +336,7 @@ public final class Loader implements FabricLoader {
 
         @Override
         public Version getVersion() {
-            return new Ver(mod.version());
+            return Versions.of(mod.version());
         }
 
         @Override
@@ -177,12 +346,12 @@ public final class Loader implements FabricLoader {
 
         @Override
         public String getDescription() {
-            return "";
+            return get("description") instanceof String s ? s : "";
         }
 
         @Override
         public Map<String, CustomValue> getCustomValues() {
-            return Map.of();
+            return Meta.custom(get("custom"));
         }
     }
 }

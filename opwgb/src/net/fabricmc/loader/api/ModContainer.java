@@ -26,6 +26,37 @@ public interface ModContainer {
         return Optional.empty();
     }
 
+    default net.fabricmc.loader.api.metadata.ModOrigin getOrigin() {
+        List<Path> paths = getRootPaths();
+        return new net.fabricmc.loader.api.metadata.ModOrigin() {
+            @Override
+            public Kind getKind() {
+                return Kind.UNKNOWN;
+            }
+
+            @Override
+            public List<Path> getPaths() {
+                throw new UnsupportedOperationException("not a path: " + paths);
+            }
+
+            @Override
+            public String getParentModId() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public String getParentSubLocation() {
+                throw new UnsupportedOperationException();
+            }
+        };
+    }
+
+    /** {@link #findPath}, or where it would be. */
+    @Deprecated
+    default Path getPath(String file) {
+        return findPath(file).orElse(getRootPath().resolve(file));
+    }
+
     default Optional<ModContainer> getContainingMod() {
         return Optional.empty();
     }

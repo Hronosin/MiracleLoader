@@ -46,7 +46,8 @@ public final class TransformRegistry {
 
     enum Where {
         HEAD("@HEAD"), RETURN("@RETURN"), INTERCEPT_HEAD("intercept@HEAD"), INTERCEPT_RETURN("intercept@RETURN"),
-        CALL("@CALL"), AFTER_CALL("@AFTER_CALL"), INTERCEPT_CALL("intercept@CALL");
+        CALL("@CALL"), AFTER_CALL("@AFTER_CALL"), INTERCEPT_CALL("intercept@CALL"),
+        INTERCEPT_AFTER_CALL("intercept@AFTER_CALL");
 
         final String label;
 
@@ -60,7 +61,7 @@ public final class TransformRegistry {
         }
 
         boolean atCall() {
-            return this == CALL || this == AFTER_CALL || this == INTERCEPT_CALL;
+            return this == CALL || this == AFTER_CALL || this == INTERCEPT_CALL || this == INTERCEPT_AFTER_CALL;
         }
     }
 
@@ -176,6 +177,7 @@ public final class TransformRegistry {
         final List<RawPatch> raws = new ArrayList<>();
         final List<RawBytesPatch> rawBytes = new ArrayList<>();
         final List<Graft.Patch> grafts = new ArrayList<>();
+        final List<Sesames.Patch> sesames = new ArrayList<>();
     }
 
     /**
@@ -292,9 +294,10 @@ public final class TransformRegistry {
         String at = className + "#" + method + (descriptor == null ? "" : descriptor) + " " + where.label + " " + member.label()
                 + (nth >= 0 ? " #" + nth : "");
         int id = HookDispatch.register(modId, at, hook, priority);
-        Set<EffectScan.Kind> effects = where == Where.INTERCEPT_CALL ? EffectScan.scan(hook) : null;
+        boolean intercept = where == Where.INTERCEPT_CALL || where == Where.INTERCEPT_AFTER_CALL;
+        Set<EffectScan.Kind> effects = intercept ? EffectScan.scan(hook) : null;
         patchesFor(className).hooks.add(new HookPatch(modId, method, descriptor, where, id, priority, effects, member, nth,
-                where == Where.INTERCEPT_CALL && EffectScan.readsLocals(hook)));
+                intercept && EffectScan.readsLocals(hook)));
     }
 
     synchronized void addRedirect(String className, String modId, String method, String descriptor,
@@ -463,6 +466,24 @@ public final class TransformRegistry {
         addGraft(className, modId, iface, true);
     }
 
+    /** Opens the class, or a member of it, when it loads ({@link Rgct.ClassTarget#sesame}). */
+    synchronized void addSesame(String className, String modId, Rgct.Sesame how, String member, String desc) {
+        checkOpen();
+        if (how == Rgct.Sesame.MUTABLE && (member == null || desc != null)) {
+            throw new IllegalArgumentException("mod '" + modId + "': MUTABLE is for a field (it drops final), not "
+                    + (member == null ? "the class " : "the method ") + className + (member == null ? "" : "#" + member));
+        }
+        if (how == Rgct.Sesame.EXTENDABLE && member != null && desc == null) {
+            throw new IllegalArgumentException("mod '" + modId + "': EXTENDABLE is for the class or a method, not the field "
+                    + className + "#" + member + " (MUTABLE drops a field's final)");
+        }
+        if (desc != null && !desc.startsWith("(")) {
+            throw new IllegalArgumentException("mod '" + modId + "': opening " + className + "#" + member
+                    + " needs a method descriptor, like (I)V, not " + desc);
+        }
+        patchesFor(className).sesames.add(new Sesames.Patch(modId, how, member, desc));
+    }
+
     /** {@code strict}: the graft follows RGCT's naming rules; false only for translated mods (OPWGB). */
     synchronized void addGraft(String className, String modId, Class<?> iface, boolean strict) {
         checkOpen();
@@ -603,6 +624,9 @@ public final class TransformRegistry {
             for (Graft.Patch g : e.getValue().grafts) {
                 lines.add(String.format("    %-28s %-17s <- %s  [+ %s]", "<graft>", "graft", g.modId(), g.what()));
             }
+            for (Sesames.Patch o : e.getValue().sesames) {
+                lines.add(String.format("    %-28s %-17s <- %s  [%s]", "<sesame>", "opens", o.modId(), o.label()));
+            }
             for (RawPatch r : e.getValue().raws) {
                 lines.add(String.format("    %-28s %-17s <- %s (raw: you're on your own)", "<whole class>", "", r.modId()));
             }
@@ -647,6 +671,9 @@ public final class TransformRegistry {
                         .merge(cls + " graft [" + g.iface().replace('/', '.') + ": " + g.fields() + " field(s)"
                                 + (g.limbs() > 0 ? ", " + g.limbs() + " limb(s)" : "")
                                 + (g.slots().stream().anyMatch(Graft.Slot::henshin) ? ", henshin" : "") + "]", 1, Integer::sum);
+            }
+            for (Sesames.Patch o : e.getValue().sesames) {
+                counted.computeIfAbsent(o.modId(), k -> new TreeMap<>()).merge(cls + " sesame [" + o.label() + "]", 1, Integer::sum);
             }
             for (RawPatch r : e.getValue().raws) {
                 counted.computeIfAbsent(r.modId(), k -> new TreeMap<>()).merge(cls + " raw [whole class]", 1, Integer::sum);
@@ -768,6 +795,9 @@ public final class TransformRegistry {
         if (!patches.grafts.isEmpty()) {
             transform = transform.andThen(Graft.apply(className, inheriting(className, patches.grafts, resolverLoader)));
         }
+        if (!patches.sesames.isEmpty()) {
+            transform = transform.andThen(Sesames.apply(className, patches.sesames));
+        }
         for (RawPatch raw : patches.raws) {
             Log.warn("RGCT: mod '" + raw.modId() + "' raw-patches " + className
                     + ". If it breaks, that one is to blame.");
@@ -775,9 +805,9 @@ public final class TransformRegistry {
         }
 
         byte[] out = patches.hooks.isEmpty() && redirects.isEmpty() && patches.wraps.isEmpty() && patches.raws.isEmpty()
-                && patches.grafts.isEmpty() ? bytes : cf.transformClass(model, transform);
+                && patches.grafts.isEmpty() && patches.sesames.isEmpty() ? bytes : cf.transformClass(model, transform);
         if (patches.hooks.isEmpty() && patches.redirects.isEmpty() && patches.wraps.isEmpty() && patches.raws.isEmpty()
-                && patches.grafts.isEmpty()
+                && patches.grafts.isEmpty() && patches.sesames.isEmpty()
                 && patches.rawBytes.isEmpty() && fromMacros.stream().allMatch(r -> calls.get(r)[0] <= 0)) {
             return bytes;   // the pool named the call, but no code makes it (a method handle, say)
         }
@@ -928,7 +958,7 @@ public final class TransformRegistry {
     }
 
     /** The hooks at one call (with one nth) in one method: observers before and after, and an intercept site. */
-    record AtCall(CallScan.Member call, int nth, List<HookPatch> patches, int[] before, int[] after, int site) {
+    record AtCall(CallScan.Member call, int nth, List<HookPatch> patches, int[] before, int[] after, int site, int afterSite) {
     }
 
     private static ClassTransform hookTransform(String className, List<HookPatch> hooks, List<RedirectPatch> redirects,
@@ -995,7 +1025,7 @@ public final class TransformRegistry {
     /** This method's hooks at calls, grouped by call and nth; intercepts at one call share a site, as at the head. */
     private static List<AtCall> atCalls(MethodShape shape, Map<Where, List<HookPatch>> found) {
         Map<String, List<HookPatch>> groups = new LinkedHashMap<>();
-        for (Where w : List.of(Where.CALL, Where.AFTER_CALL, Where.INTERCEPT_CALL)) {
+        for (Where w : List.of(Where.CALL, Where.AFTER_CALL, Where.INTERCEPT_CALL, Where.INTERCEPT_AFTER_CALL)) {
             for (HookPatch h : found.getOrDefault(w, List.of())) {
                 groups.computeIfAbsent(h.call().kind() + " " + h.call().label() + " #" + h.nth(), k -> new ArrayList<>()).add(h);
             }
@@ -1006,7 +1036,8 @@ public final class TransformRegistry {
             out.add(new AtCall(g.get(0).call(), g.get(0).nth(), g,
                     ids(g.stream().filter(h -> h.where() == Where.CALL).toList()),
                     ids(g.stream().filter(h -> h.where() == Where.AFTER_CALL).toList()),
-                    site(shape, intercepts, true)));
+                    site(shape, intercepts, true),
+                    site(shape, g.stream().filter(h -> h.where() == Where.INTERCEPT_AFTER_CALL).toList(), true)));
         }
         return out;
     }
@@ -1311,6 +1342,9 @@ public final class TransformRegistry {
                 for (AtCall a : here) {
                     for (int id : a.after()) {
                         emitFire(b, id, selfAvailableAtHead());
+                    }
+                    if (a.afterSite() >= 0) {
+                        emitIntercept(b, a.afterSite(), selfAvailableAtHead());    // what the call left stays below
                     }
                 }
                 return;

@@ -11,6 +11,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import com.llamalad7.mixinextras.sugar.Local;
 import test.fabric.Duck;
 
 /** Something of every verdict: what translates, what with a caveat, what not yet. */
@@ -51,6 +53,10 @@ public abstract class PlayerMixin implements Duck {
 
     @Inject(method = "heal", at = @At(value = "INVOKE", target = "Ljava/io/PrintStream;println(Ljava/lang/String;)V", shift = At.Shift.AFTER))
     private void fixture$afterPrint(int amount, CallbackInfo ci) {
+    }
+
+    @Inject(method = "heal", at = @At(value = "INVOKE", target = "Ljava/io/PrintStream;println(Ljava/lang/String;)V", ordinal = 0))
+    private void fixture$noSuchLocal(int amount, CallbackInfoReturnable<Integer> cir, @Local(ordinal = 4) int nope) {
     }
 
     @ModifyVariable(method = "heal", at = @At("STORE"))

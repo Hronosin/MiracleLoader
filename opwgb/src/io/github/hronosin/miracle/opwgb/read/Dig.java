@@ -88,13 +88,24 @@ public final class Dig {
             "net/fabricmc/loader/api/metadata/ModMetadata", "net/fabricmc/loader/api/metadata/CustomValue",
             "net/fabricmc/loader/api/metadata/CustomValue$CvType", "net/fabricmc/loader/api/metadata/CustomValue$CvObject",
             "net/fabricmc/loader/api/metadata/CustomValue$CvArray",
+            "net/fabricmc/loader/api/entrypoint/EntrypointContainer", "net/fabricmc/loader/api/entrypoint/PreLaunchEntrypoint",
+            "net/fabricmc/loader/api/EntrypointException", "net/fabricmc/loader/api/SemanticVersion",
+            "net/fabricmc/loader/api/VersionParsingException", "net/fabricmc/loader/api/metadata/ModOrigin",
+            "net/fabricmc/loader/api/metadata/ModOrigin$Kind", "net/fabricmc/loader/api/metadata/Person",
+            "net/fabricmc/loader/api/metadata/ContactInformation", "net/fabricmc/loader/api/metadata/ModEnvironment",
+            "com/llamalad7/mixinextras/MixinExtrasBootstrap",
             "org/spongepowered/asm/mixin/injection/callback/CallbackInfo",
             "org/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable",
             "org/spongepowered/asm/mixin/injection/callback/CancellationException",
             "org/spongepowered/asm/mixin/extensibility/IMixinConfigPlugin", "org/spongepowered/asm/mixin/extensibility/IMixinInfo",
             "org/spongepowered/asm/service/MixinService", "org/spongepowered/asm/service/IMixinService",
             "org/spongepowered/asm/service/IClassBytecodeProvider",
-            "com/llamalad7/mixinextras/injector/wrapoperation/Operation");
+            "com/llamalad7/mixinextras/injector/wrapoperation/Operation",
+            "com/llamalad7/mixinextras/sugar/ref/LocalRef", "com/llamalad7/mixinextras/sugar/ref/LocalBooleanRef",
+            "com/llamalad7/mixinextras/sugar/ref/LocalByteRef", "com/llamalad7/mixinextras/sugar/ref/LocalCharRef",
+            "com/llamalad7/mixinextras/sugar/ref/LocalShortRef", "com/llamalad7/mixinextras/sugar/ref/LocalIntRef",
+            "com/llamalad7/mixinextras/sugar/ref/LocalLongRef", "com/llamalad7/mixinextras/sugar/ref/LocalFloatRef",
+            "com/llamalad7/mixinextras/sugar/ref/LocalDoubleRef");
 
     public static final String MIXIN = "Lorg/spongepowered/asm/mixin/";
     public static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/";
@@ -166,16 +177,21 @@ public final class Dig {
         int aw = 0;
         String awFile = Json.str(mod, "accessWidener");
         if (awFile != null && entries.get(awFile) != null) {
-            for (String line : new String(entries.get(awFile), StandardCharsets.UTF_8).split("\n")) {
-                String l = line.strip();
-                if (!l.isEmpty() && !l.startsWith("#") && !l.startsWith("accessWidener") && !l.startsWith("classTweaker")) {
-                    aw++;
+            Widener.Result w = Widener.read(new String(entries.get(awFile), StandardCharsets.UTF_8));
+            aw = w.lines().size();
+            if (w.problems().isEmpty()) {
+                if (aw > 0) {
+                    issues.add(new Item("access widener", awFile, aw + " line(s)", Verdict.OK,
+                            "sesame: the game's classes and members opened as they load"
+                                    + (w.lines().stream().anyMatch(x -> x.how().equals("inject")) ? "; injected interfaces grafted" : "")));
+                }
+            } else {
+                for (String p : w.problems()) {
+                    issues.add(new Item("access widener", awFile, "", Verdict.NEEDS, p));
                 }
             }
-        }
-        if (aw > 0) {
-            issues.add(new Item("access widener", awFile, aw + " line(s)", Verdict.NEEDS,
-                    "an access widener: game classes and members made public or not final for the mod"));
+        } else if (awFile != null) {
+            issues.add(new Item("access widener", awFile, "", Verdict.NEEDS, "fabric.mod.json names it, but the jar hasn't got it"));
         }
         List<Jar> nested = new ArrayList<>();
         for (Map.Entry<String, byte[]> e : entries.entrySet()) {
@@ -275,8 +291,8 @@ public final class Dig {
         if (!accessor) {
             String sup = cm.superclass().map(ClassEntry::asInternalName).orElse("java/lang/Object");
             if (!sup.equals("java/lang/Object")) {
-                items.add(new Item("extends", "", sup, Verdict.CAVEAT,
-                        "extends " + sup.replace('/', '.') + " to reach inherited members: those calls go to the target"));
+                items.add(new Item("extends", "", sup, Verdict.OK,
+                        "extends " + sup.replace('/', '.') + " to reach inherited members: reached directly (opened by sesame if need be)"));
             }
             for (ClassEntry i : cm.interfaces()) {
                 items.add(new Item("implements", "", i.asInternalName(), Verdict.OK,
@@ -289,7 +305,7 @@ public final class Dig {
             String fname = f.fieldName().stringValue();
             boolean isStatic = f.flags().has(AccessFlag.STATIC);
             if (find(fa, MIXIN + "Shadow;") != null) {
-                items.add(isStatic ? new Item("@Shadow field", fname, "", Verdict.NEEDS, "a static limb")
+                items.add(isStatic ? new Item("@Shadow field", fname, "", Verdict.OK, "the target's static field, reached directly (opened by sesame if need be)")
                         : new Item("@Shadow field", fname, "", Verdict.OK, "limb (field)"));
             } else if (isStatic) {
                 items.add(new Item("static field", fname, "", Verdict.OK, "stays in the mixin class"));
@@ -314,12 +330,12 @@ public final class Dig {
             superCalls(m, self, items);
             Annotation a;
             if ((a = find(ma, MIXIN + "Shadow;")) != null) {
-                items.add(new Item("@Shadow method", mname, "", isStatic ? Verdict.NEEDS : Verdict.OK,
-                        isStatic ? "a static limb" : "limb (method)"));
+                items.add(new Item("@Shadow method", mname, "", Verdict.OK,
+                        isStatic ? "the target's static method, called directly (opened by sesame if need be)" : "limb (method)"));
             } else if ((a = find(ma, MIXIN + "gen/Accessor;")) != null || (a = find(ma, MIXIN + "gen/Invoker;")) != null) {
                 String kind = a.className().stringValue().endsWith("Accessor;") ? "@Accessor" : "@Invoker";
                 items.add(new Item(kind, mname, strings(element(a, "value")).stream().findFirst().orElse(""),
-                        isStatic ? Verdict.NEEDS : Verdict.OK, isStatic ? "a static limb" : "limb"));
+                        Verdict.OK, isStatic ? "the access itself, in its body (the member opened by sesame if need be)" : "limb"));
             } else if (find(ma, MIXIN + "Overwrite;") != null) {
                 items.add(new Item("@Overwrite", mname, mname + mdesc, Verdict.OK,
                         "interceptHead, always cancelled with the overwrite's own result"));
@@ -420,7 +436,7 @@ public final class Dig {
             if (meth.startsWith("/")) {
                 return new Item(what, handler, target, Verdict.NEEDS, "a pattern target (/regex/)");
             }
-            if (meth.contains("*") && !meth.equals("<init>*")) {
+            if (meth.contains("*") && !meth.equals("<init>*") && !meth.matches("[^*]+\\*")) {    // name*: every overload, fine
                 return new Item(what, handler, target, Verdict.NEEDS, "a wildcard target (" + meth + ")");
             }
         }
@@ -429,6 +445,12 @@ public final class Dig {
             what += " x" + methods.size();
         }
         String missing = missingMethod(methods, game, targets);
+        if (missing != null && methods.size() > 1 && methods.stream().anyMatch(x -> missingMethod(List.of(x), game, targets) == null)) {
+            // Mixin's require counts what's injected in all of them: some there will do
+            String some = missing.replace(": another version's mixin?", "");
+            missing = null;
+            what += " (" + some.substring(some.lastIndexOf(' ') + 1) + "... left out)";
+        }
         if (missing != null) {
             int require = intValue(element(a, "require"), -1);
             if ((require < 0 ? defaultRequire : require) == 0) {
@@ -440,22 +462,19 @@ public final class Dig {
         if (slice) {
             return new Item(what, handler, target, Verdict.NEEDS, "a slice: only part of the method");
         }
-        if (locals) {
-            return new Item(what, handler, target, Verdict.NEEDS, "old-style local capture (LocalCapture): every local, by position");
+        if (locals && !kind.equals("@Inject")) {
+            return new Item(what, handler, target, Verdict.NEEDS, "old-style local capture (LocalCapture) on a " + kind);
         }
-        if (sugarLocals) {
-            return new Item(what, handler, target, Verdict.NEEDS, "@Local parameters (RGCT has them; the translator doesn't yet)");
-        }
-        String here = sugarLocals ? ", locals by here" : "";
+        String here = sugarLocals || locals ? ", locals by name" : "";
         return switch (kind) {
             case "@Inject" -> switch (atValue) {
                 case "HEAD" -> ok(what, handler, target, "interceptHead" + here);
                 case "RETURN" -> ok(what, handler, target, "interceptReturn" + here);
                 case "TAIL" -> tail(what, handler, target, methods, game, targets, here);
-                case "INVOKE", "FIELD" -> shift.equals("AFTER") || shift.equals("BY")
-                        ? needs(what, handler, target, "an intercept right after a call (shift " + shift + ")")
-                        : call == null ? needs(what, handler, target, "a target it can't read: " + atTarget)
-                        : needs(what, handler, target, "@Inject at a call (RGCT's interceptCall; the translator doesn't yet)");
+                case "INVOKE", "FIELD" -> call == null || call.endsWith(".element()") ? needs(what, handler, target, "a target it can't read: " + atTarget)
+                        : shift.equals("BY") ? needs(what, handler, target, "an intercept some instructions off a call (shift BY)")
+                        : shift.equals("AFTER") ? ok(what, handler, target, "interceptAfterCall(" + call + enc + ")" + here)
+                        : ok(what, handler, target, "interceptCall(" + call + enc + ")" + here);
                 default -> needs(what, handler, target, "@At(\"" + atValue + "\")");
             };
             case "@Redirect" -> call == null ? needs(what, handler, target, at == null ? "no @At" : "@At(\"" + atValue + "\")")
@@ -469,7 +488,14 @@ public final class Dig {
             case "@ModifyExpressionValue" -> call == null ? needs(what, handler, target, "@At(\"" + atValue + "\")")
                     : ok(what, handler, target, "modifyResult(" + call + enc + ")" + here);
             case "@ModifyReturnValue" -> ok(what, handler, target, "interceptReturn, setting the return value" + here);
-            case "@ModifyVariable" -> needs(what, handler, target, "a local changed at a spot (setLocal at that spot)");
+            case "@ModifyVariable" -> switch (atValue) {
+                case "HEAD" -> ok(what, handler, target, "interceptHead, setting it" + here);
+                case "INVOKE", "FIELD" -> call == null || call.endsWith(".element()") || shift.equals("BY")
+                        ? needs(what, handler, target, "a target it can't read: " + atTarget)
+                        : ok(what, handler, target, (shift.equals("AFTER") ? "interceptAfterCall(" : "interceptCall(") + call + enc
+                        + "), setting it" + here);
+                default -> needs(what, handler, target, "a local changed at @At(\"" + atValue + "\")");
+            };
             case "@ModifyArgs" -> needs(what, handler, target, "all of a call's arguments at once (Args)");
             case "@ModifyConstant" -> needs(what, handler, target, "a constant in the code");
             case "@ModifyReceiver" -> needs(what, handler, target, "a call's receiver changed");

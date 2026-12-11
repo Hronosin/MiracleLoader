@@ -26,6 +26,11 @@ final class Game {
         this.game = game;
     }
 
+    /** Whether a class is the mod's own (in its jar), not the game's. */
+    boolean inJar(String internal) {
+        return jar.containsKey(internal + ".class");
+    }
+
     /** Whether the game's classes are known at all: without them, nothing is checked against the game. */
     boolean known() {
         return game != null;
@@ -115,6 +120,60 @@ final class Game {
             Optional<Boolean> deeper = inInterfaces(i.asInternalName(), name, desc);
             if (deeper.isPresent()) {
                 return deeper;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Where a member is declared: the class, whether it's an interface, and the member's flags. */
+    record Found(String owner, boolean isInterface, int flags) {
+        boolean isPublic() {
+            return (flags & 0x0001) != 0;
+        }
+    }
+
+    /** The class declaring a method, as a call through {@code owner} finds it: superclasses, then interfaces. */
+    Optional<Found> declaring(String owner, String name, String desc) {
+        for (String c = owner; c != null; c = superOf(c)) {
+            Optional<MethodModel> m = method(c, name, desc);
+            if (m.isPresent()) {
+                return Optional.of(new Found(c, isInterface(c), m.get().flags().flagsMask()));
+            }
+        }
+        for (String c = owner; c != null; c = superOf(c)) {
+            Optional<Found> f = declaringIn(c, name, desc);
+            if (f.isPresent()) {
+                return f;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Optional<Found> declaringIn(String cls, String name, String desc) {
+        Optional<ClassModel> cm = get(cls);
+        if (cm.isEmpty()) {
+            return Optional.empty();
+        }
+        for (ClassEntry i : cm.get().interfaces()) {
+            String in = i.asInternalName();
+            Optional<MethodModel> m = method(in, name, desc);
+            if (m.isPresent()) {
+                return Optional.of(new Found(in, true, m.get().flags().flagsMask()));
+            }
+            Optional<Found> deeper = declaringIn(in, name, desc);
+            if (deeper.isPresent()) {
+                return deeper;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The class declaring a field, as code naming it through {@code owner} finds it. */
+    Optional<Found> declaringField(String owner, String name) {
+        for (String c = owner; c != null; c = superOf(c)) {
+            Optional<FieldModel> f = field(c, name);
+            if (f.isPresent()) {
+                return Optional.of(new Found(c, isInterface(c), f.get().flags().flagsMask()));
             }
         }
         return Optional.empty();

@@ -12,4 +12,12 @@ public @interface ModifyVariable {
     String[] method() default {};
 
     At at();
+
+    int ordinal() default -1;
+
+    int index() default -1;
+
+    String[] name() default {};
+
+    boolean argsOnly() default false;
 }

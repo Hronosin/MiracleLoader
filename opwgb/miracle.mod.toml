@@ -1,9 +1,9 @@
 id = "opwgb"
 name = "OPWGB: Old Problems Will Go Back"
-version = "1.0.0"
+version = "1.1.0"
 authors = ["Hronosin"]
 icon = "icon.png"
 # A library: MiracleLoader finds its translator here for Fabric mods in mods/, and each mod it
 # translates runs on its entrypoint, its Fabric Loader and its Mixin stand-ins.
 library = true
-depends = ["miracle>=1.21.0"]
+depends = ["miracle>=1.22.0"]

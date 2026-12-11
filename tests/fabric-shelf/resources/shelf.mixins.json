@@ -2,6 +2,13 @@
   "required": true,
   "package": "test.shelf.mixin",
   "compatibilityLevel": "JAVA_25",
-  "mixins": ["ShelfMixin", "ShelfAccess"],
-  "injectors": {"defaultRequire": 1}
+  "mixins": [
+    "ShelfMixin",
+    "ShelfAccess",
+    "PantryMixin",
+    "PantryAccess"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
 }

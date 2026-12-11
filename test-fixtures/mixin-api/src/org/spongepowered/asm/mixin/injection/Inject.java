@@ -16,4 +16,6 @@ public @interface Inject {
     boolean cancellable() default false;
 
     int require() default -1;
+
+    org.spongepowered.asm.mixin.injection.callback.LocalCapture locals() default org.spongepowered.asm.mixin.injection.callback.LocalCapture.NO_CAPTURE;
 }

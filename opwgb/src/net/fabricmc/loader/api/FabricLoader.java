@@ -35,4 +35,19 @@ public interface FabricLoader {
     Object getGameInstance();
 
     String[] getLaunchArguments(boolean sanitize);
+
+    /** Every mod's entrypoints for {@code key} (fabric.mod.json's "entrypoints"), made as {@code type}. */
+    <T> java.util.List<T> getEntrypoints(String key, Class<T> type);
+
+    <T> java.util.List<net.fabricmc.loader.api.entrypoint.EntrypointContainer<T>> getEntrypointContainers(String key, Class<T> type);
+
+    default <T> void invokeEntrypoints(String key, Class<T> type, java.util.function.Consumer<? super T> invoker) {
+        for (var c : getEntrypointContainers(key, type)) {
+            try {
+                invoker.accept(c.getEntrypoint());
+            } catch (Throwable t) {
+                throw new EntrypointException(key, c.getProvider().getMetadata().getId(), t);
+            }
+        }
+    }
 }

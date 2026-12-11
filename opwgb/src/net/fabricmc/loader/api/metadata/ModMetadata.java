@@ -25,4 +25,32 @@ public interface ModMetadata {
     default CustomValue getCustomValue(String key) {
         return getCustomValues().get(key);
     }
+
+    default java.util.Collection<String> getProvides() {
+        return java.util.List.of();
+    }
+
+    default ModEnvironment getEnvironment() {
+        return ModEnvironment.UNIVERSAL;
+    }
+
+    default java.util.Collection<Person> getAuthors() {
+        return java.util.List.of();
+    }
+
+    default java.util.Collection<Person> getContributors() {
+        return java.util.List.of();
+    }
+
+    default ContactInformation getContact() {
+        return ContactInformation.EMPTY;
+    }
+
+    default java.util.Collection<String> getLicense() {
+        return java.util.List.of();
+    }
+
+    default java.util.Optional<String> getIconPath(int size) {
+        return java.util.Optional.empty();
+    }
 }

@@ -11,6 +11,7 @@ import io.github.hronosin.miracle.rgct.Rgct;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.loader.api.entrypoint.PreLaunchEntrypoint;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -69,6 +70,7 @@ public final class Translated implements MiracleMod {
         Rgct.ClassTarget target = null;
         String mixin = null;
         int applied = 0;
+        int opened = 0;
         List<String> skipped = new ArrayList<>();
         for (String line : lines) {
             if (line.isBlank() || line.startsWith("#")) {
@@ -76,7 +78,23 @@ public final class Translated implements MiracleMod {
             }
             String[] f = line.split("\t", -1);
             switch (f[0]) {
-                case "entry" -> entrypoints.add(f);
+                case "entry" -> {
+                    entrypoints.add(f);
+                    Loader.INSTANCE.entry(id, f[1], f[2], loader);           // every key: for getEntrypoints
+                }
+                case "sesame" -> {
+                    Rgct.Sesame how = Rgct.Sesame.valueOf(f[1].toUpperCase(java.util.Locale.ROOT));
+                    Rgct.ClassTarget t = rgct.target(f[2]);
+                    if (f[3].equals("-")) {
+                        t.sesame(how);
+                    } else if (f[4].equals("-")) {
+                        t.sesame(how, f[3]);
+                    } else {
+                        t.sesame(how, f[3], f[4]);
+                    }
+                    opened++;
+                }
+                case "inject-interface" -> rgct.target(f[1]).graftAsIs(load(f[2], loader));
                 case "config" -> {
                     String pkg = f[2];
                     plugin = f[3].equals("-") ? null : plugins.computeIfAbsent(f[3], p -> plugin(p, pkg, loader));
@@ -85,6 +103,7 @@ public final class Translated implements MiracleMod {
                     mixin = f[1];
                     String side = f[2];
                     String cls = f[3];
+                    targetClass = cls;
                     boolean sideOk = side.equals("common") || side.equals("client") == client;
                     boolean apply = sideOk && (plugin == null || plugin.shouldApplyMixin(cls, mixin));
                     target = apply ? rgct.target(cls) : null;
@@ -102,6 +121,11 @@ public final class Translated implements MiracleMod {
                         inject(target, f, loader, mixin);
                     }
                 }
+                case "variable" -> {
+                    if (target != null) {
+                        variable(target, f, loader, mixin);
+                    }
+                }
                 case "overwrite" -> {
                     if (target != null) {
                         overwrite(target, f, loader, mixin);
@@ -116,29 +140,33 @@ public final class Translated implements MiracleMod {
                         + "', which this OPWGB doesn't know: translated by a newer one? Delete .miracle/translated to translate again.");
             }
         }
+        shareFrames.forEach((frame, m) -> m.interceptReturn(ctx -> Shares.exit(frame)));     // after the handlers
         System.out.println("[OPWGB] " + id + ": " + applied + " mixin(s) applied"
-                + (skipped.isEmpty() ? "" : ", " + skipped.size() + " left out by the mod's own config (" + String.join(", ", skipped) + ")"));
+                + (skipped.isEmpty() ? "" : ", " + skipped.size() + " left out by the mod's own config (" + String.join(", ", skipped) + ")")
+                + (opened == 0 ? "" : ", " + opened + " thing(s) of the game opened for it (its access widener, what its mixins reach)"));
     }
 
     @Override
     public void onLaunch() {
         ClassLoader loader = Translated.class.getClassLoader();
         boolean client = Mods.game().client();
-        for (String[] e : entrypoints) {
-            String side = e[1];
-            if (side.equals("client") && !client || side.equals("server") && client) {
-                continue;
-            }
-            Object o;
-            try {
-                o = Class.forName(e[2], true, loader).getDeclaredConstructor().newInstance();
-            } catch (ReflectiveOperationException ex) {
-                throw new IllegalStateException("OPWGB: " + id + "'s " + side + " entrypoint " + e[2] + " can't be made", ex);
-            }
-            switch (side) {
-                case "main" -> ((ModInitializer) o).onInitialize();
-                case "client" -> ((ClientModInitializer) o).onInitializeClient();
-                default -> ((DedicatedServerModInitializer) o).onInitializeServer();
+        // as Fabric runs them: preLaunch first, then main, then the side's own
+        for (String side : List.of("preLaunch", "main", client ? "client" : "server")) {
+            for (String[] e : entrypoints) {
+                if (!e[1].equals(side)) {
+                    continue;
+                }
+                Loader.Entry entry = new Loader.Entry(id, side, e[2], loader);
+                try {
+                    switch (side) {
+                        case "preLaunch" -> Loader.INSTANCE.make(entry, PreLaunchEntrypoint.class).onPreLaunch();
+                        case "main" -> Loader.INSTANCE.make(entry, ModInitializer.class).onInitialize();
+                        case "client" -> Loader.INSTANCE.make(entry, ClientModInitializer.class).onInitializeClient();
+                        default -> Loader.INSTANCE.make(entry, DedicatedServerModInitializer.class).onInitializeServer();
+                    }
+                } catch (ClassCastException ex) {
+                    throw new IllegalStateException("OPWGB: " + id + "'s " + side + " entrypoint " + e[2] + " isn't one", ex);
+                }
             }
         }
     }
@@ -170,28 +198,67 @@ public final class Translated implements MiracleMod {
         return desc.equals("*") ? target.method(name) : target.method(name, desc);
     }
 
-    // --- @Inject: inject  method desc head|return  owner name desc self  cancellable -----------------
+    // --- @Inject: inject  method desc where  owner name desc self  cancellable require  callKind owner name desc nth  locals
+    //     where: head, return, call (right before it), aftercall (right after it)
 
-    private static void inject(Rgct.ClassTarget target, String[] f, ClassLoader loader, String mixin) {
+    private void inject(Rgct.ClassTarget target, String[] f, ClassLoader loader, String mixin) {
         String name = f[1];
-        boolean head = f[3].equals("head");
+        String where = f[3];
+        boolean atReturn = where.equals("return");
         Handler h = new Handler(f[4], f[5], f[6], f[7].equals("1"), loader, mixin + "." + f[5]);
         boolean cancellable = f[8].equals("1");
-        boolean cir = f[6].endsWith("Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V");
-        int taken = h.params() - 1;
-        ContextHook hook = ctx -> inject(ctx, h, name, head, cancellable, cir, taken);
-        if (head) {
-            method(target, name, f[2]).interceptHead(hook);
-        } else {
-            method(target, name, f[2]).interceptReturn(hook);
+        boolean cir = f[6].contains("Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;");
+        Sugar[] sugar = sugar(f.length > 15 ? f[15] : "-", target, name, f[2]);
+        int taken = ciIndex(f[6]);         // what follows the CallbackInfo is the sugar's: locals
+        if (taken < 0) {
+            throw new IllegalStateException("OPWGB: " + h + ": no CallbackInfo");
+        }
+        ContextHook hook = sugar.length == 0
+                ? ctx -> inject(ctx, h, name, atReturn, cancellable, cir, taken, NONE)
+                : ctx -> injectSugared(ctx, h, name, atReturn, cancellable, cir, taken, sugar);
+        at(method(target, name, f[2]), where, f, hook);
+    }
+
+    /** Where the hook goes: {@code f}'s where, and its call (fields 10 to 14). */
+    private static void at(Rgct.MethodTarget m, String where, String[] f, ContextHook hook) {
+        switch (where) {
+            case "head" -> m.interceptHead(hook);
+            case "return" -> m.interceptReturn(hook);
+            case "call" -> m.interceptCall(call(f[10], f[11], f[12], f[13]), Integer.parseInt(f[14]), hook);
+            case "aftercall" -> m.interceptAfterCall(call(f[10], f[11], f[12], f[13]), Integer.parseInt(f[14]), hook);
+            default -> throw new IllegalStateException("OPWGB: an injection at '" + where + "', which this OPWGB doesn't know");
         }
     }
 
-    private static void inject(HookContext ctx, Handler h, String name, boolean head, boolean cancellable, boolean cir,
-                               int taken) {
-        CallbackInfo ci = cir ? new CallbackInfoReturnable<>(name, cancellable, head ? null : ctx.returnValue())
+    /** The CallbackInfo's place among a handler's parameters. */
+    private static int ciIndex(String desc) {
+        var t = java.lang.constant.MethodTypeDesc.ofDescriptor(desc);
+        for (int i = 0; i < t.parameterCount(); i++) {
+            String d = t.parameterType(i).descriptorString();
+            if (d.startsWith("Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo")) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static final Object[] NONE = {};
+
+    private static void injectSugared(HookContext ctx, Handler h, String name, boolean atReturn, boolean cancellable, boolean cir,
+                                      int taken, Sugar[] sugar) {
+        Object[] extra = fetch(ctx, sugar);
+        inject(ctx, h, name, atReturn, cancellable, cir, taken, extra);
+        if (!atReturn) {
+            store(ctx, sugar, extra);
+        }
+    }
+
+    /** The handler: the object, {@code taken} of the method's arguments, the CallbackInfo, then {@code extra} (its locals). */
+    private static void inject(HookContext ctx, Handler h, String name, boolean atReturn, boolean cancellable, boolean cir,
+                               int taken, Object[] extra) {
+        CallbackInfo ci = cir ? new CallbackInfoReturnable<>(name, cancellable, atReturn ? ctx.returnValue() : null)
                 : new CallbackInfo(name, cancellable);
-        Object[] v = new Object[(h.self ? 1 : 0) + taken + 1];
+        Object[] v = new Object[(h.self ? 1 : 0) + taken + 1 + extra.length];
         int i = 0;
         if (h.self) {
             v[i++] = ctx.self();
@@ -199,19 +266,150 @@ public final class Translated implements MiracleMod {
         for (int k = 0; k < taken; k++) {
             v[i++] = ctx.arg(k);
         }
-        v[i] = ci;
+        v[i++] = ci;
+        for (Object x : extra) {
+            v[i++] = x;
+        }
         h.call(v);
         if (ci.isCancelled()) {
             if (!cir) {
-                if (head) {
+                if (!atReturn) {
                     ctx.cancel();
                 }
-            } else if (head) {
+            } else if (!atReturn) {
                 ctx.cancel(((CallbackInfoReturnable<?>) ci).getReturnValue());
             } else {
                 ctx.setReturnValue(((CallbackInfoReturnable<?>) ci).getReturnValue());
             }
         }
+    }
+
+    // --- @Local: a handler's values from the method's locals ------------------------------------------
+
+    /**
+     * One {@code @Local}: an argument ({@code arg} from 0) or a local by name; in a {@code LocalRef}
+     * unless {@code kind} is {@code v}. Or a {@code @Share}: {@code name} is what it's shared as,
+     * {@code frame} the method whose call it lasts for.
+     */
+    record Sugar(String kind, int arg, String name, String frame) {
+        static Sugar one(String tok, String frame) {
+            int colon = tok.indexOf(':');
+            String kind = tok.substring(0, colon);
+            String where = tok.substring(colon + 1);
+            return switch (where.charAt(0)) {
+                case 'a' -> new Sugar(kind, Integer.parseInt(where.substring(1)), null, null);
+                case 's' -> new Sugar(kind, -1, where.substring(1), frame);
+                default -> new Sugar(kind, -1, where.substring(1), null);
+            };
+        }
+
+        boolean shared() {
+            return frame != null;
+        }
+    }
+
+    private String targetClass;                                         // the current mixin line's
+    private final Map<String, Rgct.MethodTarget> shareFrames = new java.util.LinkedHashMap<>();
+
+    /** A handler's locals, from the plan; a method with {@code @Share}s gets its frame: made at its head, gone at its returns. */
+    private Sugar[] sugar(String spec, Rgct.ClassTarget target, String name, String desc) {
+        if (spec.equals("-")) {
+            return new Sugar[0];
+        }
+        String frame = targetClass + "#" + name + desc;
+        String[] toks = spec.split(",");
+        Sugar[] out = new Sugar[toks.length];
+        for (int i = 0; i < toks.length; i++) {
+            out[i] = Sugar.one(toks[i], frame);
+            if (out[i].shared() && !shareFrames.containsKey(frame)) {
+                Rgct.MethodTarget m = method(target, name, desc);
+                m.interceptHead(ctx -> Shares.enter(frame));    // before the handlers that share: registered first
+                shareFrames.put(frame, m);
+            }
+        }
+        return out;
+    }
+
+    private static Object[] fetch(HookContext ctx, Sugar[] sugar) {
+        Object[] out = new Object[sugar.length];
+        for (int i = 0; i < sugar.length; i++) {
+            Sugar s = sugar[i];
+            if (s.shared()) {
+                out[i] = Shares.cell(s.frame(), s.name(), s.kind());
+                continue;
+            }
+            Object v = s.arg() >= 0 ? ctx.arg(s.arg()) : ctx.local(s.name());
+            out[i] = s.kind().equals("v") ? v : Refs.of(s.kind(), v);
+        }
+        return out;
+    }
+
+    /** What the handler set in its LocalRefs, back into the method. */
+    private static void store(HookContext ctx, Sugar[] sugar, Object[] values) {
+        for (int i = 0; i < sugar.length; i++) {
+            if (values[i] instanceof Refs.Cell c && c.set && !sugar[i].shared()) {
+                if (sugar[i].arg() >= 0) {
+                    ctx.setArg(sugar[i].arg(), c.value);
+                } else {
+                    ctx.setLocal(sugar[i].name(), c.value);
+                }
+            }
+        }
+    }
+
+    private static Object[] fetch(Here here, Sugar[] sugar) {
+        Object[] out = new Object[sugar.length];
+        for (int i = 0; i < sugar.length; i++) {
+            Sugar s = sugar[i];
+            if (s.shared()) {
+                out[i] = Shares.cell(s.frame(), s.name(), s.kind());
+                continue;
+            }
+            Object v = s.arg() >= 0 ? here.arg(s.arg()) : here.local(s.name());
+            out[i] = s.kind().equals("v") ? v : Refs.of(s.kind(), v);
+        }
+        return out;
+    }
+
+    private static void store(Here here, Sugar[] sugar, Object[] values) {
+        for (int i = 0; i < sugar.length; i++) {
+            if (values[i] instanceof Refs.Cell c && c.set && !sugar[i].shared()) {
+                here.setLocal(sugar[i].name(), c.value);       // the translator let no LocalRef to an argument into a wrap
+            }
+        }
+    }
+
+    // --- @ModifyVariable: variable  method desc where  owner name desc self  var require  callKind owner name desc nth  locals
+
+    private void variable(Rgct.ClassTarget target, String[] f, ClassLoader loader, String mixin) {
+        Handler h = new Handler(f[4], f[5], f[6], f[7].equals("1"), loader, mixin + "." + f[5]);
+        Sugar var = Sugar.one(f[8], null);
+        Sugar[] sugar = sugar(f[15], target, f[1], f[2]);
+        int taken = h.params() - 1 - sugar.length;
+        at(method(target, f[1], f[2]), f[3], f, ctx -> variable(ctx, h, var, taken, sugar));
+    }
+
+    private static void variable(HookContext ctx, Handler h, Sugar var, int taken, Sugar[] sugar) {
+        Object[] extra = sugar.length == 0 ? NONE : fetch(ctx, sugar);
+        Object[] v = new Object[(h.self ? 1 : 0) + 1 + taken + extra.length];
+        int i = 0;
+        if (h.self) {
+            v[i++] = ctx.self();
+        }
+        v[i++] = var.arg() >= 0 ? ctx.arg(var.arg()) : ctx.local(var.name());
+        for (int k = 0; k < taken; k++) {
+            v[i++] = ctx.arg(k);
+        }
+        for (Object x : extra) {
+            v[i++] = x;
+        }
+        Object r = h.call(v);
+        if (var.arg() >= 0) {
+            ctx.setArg(var.arg(), r);
+        } else {
+            ctx.setLocal(var.name(), r);
+        }
+        store(ctx, sugar, extra);
     }
 
     // --- @Overwrite: overwrite  method desc  owner name desc self ------------------------------------
@@ -240,21 +438,20 @@ public final class Translated implements MiracleMod {
 
     // --- wraps: wrap  method desc  kind  callKind owner name desc encore values void arg  owner name desc self
 
-    private static void wrap(Rgct.ClassTarget target, String[] f, ClassLoader loader, String mixin) {
+    private void wrap(Rgct.ClassTarget target, String[] f, ClassLoader loader, String mixin) {
         String kind = f[3];
         Handler h = new Handler(f[12], f[13], f[14], f[15].equals("1"), loader, mixin + "." + f[13]);
+        Sugar[] sugar = sugar(f.length > 16 ? f[16] : "-", target, f[1], f[2]);
         Rgct.MethodTarget m = method(target, f[1], f[2]);
         if (kind.equals("returnvalue")) {
-            m.interceptReturn(ctx -> ctx.setReturnValue(h.self ? h.call(ctx.self(), ctx.returnValue()) : h.call(ctx.returnValue())));
+            if (sugar.length == 0) {
+                m.interceptReturn(ctx -> ctx.setReturnValue(h.self ? h.call(ctx.self(), ctx.returnValue()) : h.call(ctx.returnValue())));
+            } else {
+                m.interceptReturn(ctx -> returnValue(ctx, h, sugar));
+            }
             return;
         }
-        Rgct.Call call = switch (f[4]) {
-            case "call" -> Rgct.call(f[5], f[6], f[7]);
-            case "harvest" -> Rgct.harvest(f[5], f[6], f[7]);
-            case "sow" -> Rgct.sow(f[5], f[6], f[7]);
-            case "element" -> Rgct.harvest(f[5], f[6], f[7]).element();
-            default -> throw new IllegalStateException("OPWGB: unknown call kind " + f[4]);
-        };
+        Rgct.Call call = call(f[4], f[5], f[6], f[7]);
         int encore = Integer.parseInt(f[8]);
         if (encore >= 0) {
             call = call.encore(encore);
@@ -264,8 +461,8 @@ public final class Translated implements MiracleMod {
         int arg = Integer.parseInt(f[11]);
         switch (kind) {
             case "modifyarg", "expression" -> {
-                int extra = h.params() - 1;
-                MethodHandle body = MethodHandles.insertArguments(MODIFY, 0, h, extra);
+                int extra = h.params() - 1 - sugar.length;
+                MethodHandle body = MethodHandles.insertArguments(MODIFY, 0, h, extra, sugar);
                 Redirect.ModifyHere<?> change = MethodHandleProxies.asInterfaceInstance(Redirect.ModifyHere.class, body);
                 if (kind.equals("modifyarg")) {
                     m.modifyArg(call, arg, change);
@@ -274,8 +471,8 @@ public final class Translated implements MiracleMod {
                 }
             }
             default -> {
-                int extra = h.params() - n - (kind.equals("operation") ? 1 : 0);
-                MethodHandle body = MethodHandles.insertArguments(WRAP, 0, kind, h, n, extra, isVoid)
+                int extra = h.params() - n - (kind.equals("operation") ? 1 : 0) - sugar.length;
+                MethodHandle body = MethodHandles.insertArguments(WRAP, 0, kind, h, n, extra, isVoid, sugar)
                         .asCollector(Object[].class, n + 1);
                 try {
                     Class<?> shape = Class.forName(Redirect.class.getName() + "$" + (isVoid ? "WrapDo" : "WrapCall") + n);
@@ -290,6 +487,30 @@ public final class Translated implements MiracleMod {
         }
     }
 
+    private static void returnValue(HookContext ctx, Handler h, Sugar[] sugar) {
+        Object[] extra = fetch(ctx, sugar);
+        Object[] v = new Object[(h.self ? 1 : 0) + 1 + extra.length];
+        int i = 0;
+        if (h.self) {
+            v[i++] = ctx.self();
+        }
+        v[i++] = ctx.returnValue();
+        for (Object x : extra) {
+            v[i++] = x;
+        }
+        ctx.setReturnValue(h.call(v));
+    }
+
+    private static Rgct.Call call(String kind, String owner, String name, String desc) {
+        return switch (kind) {
+            case "call" -> Rgct.call(owner, name, desc);
+            case "harvest" -> Rgct.harvest(owner, name, desc);
+            case "sow" -> Rgct.sow(owner, name, desc);
+            case "element" -> Rgct.harvest(owner, name, desc).element();
+            default -> throw new IllegalStateException("OPWGB: unknown call kind " + kind);
+        };
+    }
+
     private static final MethodHandle WRAP;
     private static final MethodHandle MODIFY;
 
@@ -297,9 +518,9 @@ public final class Translated implements MiracleMod {
         try {
             MethodHandles.Lookup l = MethodHandles.lookup();
             WRAP = l.findStatic(Translated.class, "wrap", MethodType.methodType(Object.class, String.class, Handler.class,
-                    int.class, int.class, boolean.class, Object[].class));
+                    int.class, int.class, boolean.class, Sugar[].class, Object[].class));
             MODIFY = l.findStatic(Translated.class, "modify", MethodType.methodType(Object.class, Handler.class, int.class,
-                    Object.class, Here.class));
+                    Sugar[].class, Object.class, Here.class));
         } catch (ReflectiveOperationException e) {
             throw new ExceptionInInitializerError(e);
         }
@@ -307,10 +528,11 @@ public final class Translated implements MiracleMod {
 
     /** A wrapper: the call's values, then its original. What it returns goes back to the method. */
     @SuppressWarnings("unused")
-    private static Object wrap(String kind, Handler h, int n, int extra, boolean isVoid, Object[] all) {
+    private static Object wrap(String kind, Handler h, int n, int extra, boolean isVoid, Sugar[] sugar, Object[] all) {
         Object original = all[n];
-        Here here = h.self || extra > 0 ? here(original) : null;
-        Object[] v = new Object[(h.self ? 1 : 0) + n + (kind.equals("operation") ? 1 : 0) + extra];
+        Here here = h.self || extra > 0 || sugar.length > 0 ? here(original) : null;
+        Object[] locals = sugar.length == 0 ? NONE : fetch(here, sugar);
+        Object[] v = new Object[(h.self ? 1 : 0) + n + (kind.equals("operation") ? 1 : 0) + extra + locals.length];
         int i = 0;
         if (h.self) {
             v[i++] = here.self();
@@ -324,19 +546,27 @@ public final class Translated implements MiracleMod {
         for (int k = 0; k < extra; k++) {
             v[i++] = here.arg(k);
         }
+        for (Object x : locals) {
+            v[i++] = x;
+        }
         if (kind.equals("condition")) {
-            if (Boolean.TRUE.equals(h.call(v))) {
+            boolean go = Boolean.TRUE.equals(h.call(v));
+            store(here, sugar, locals);
+            if (go) {
                 original(original, isVoid, java.util.Arrays.copyOf(all, n));
             }
             return null;
         }
-        return h.call(v);
+        Object r = h.call(v);
+        store(here, sugar, locals);
+        return r;
     }
 
     /** A change of one value: the value, and where it is. */
     @SuppressWarnings("unused")
-    private static Object modify(Handler h, int extra, Object value, Here here) {
-        Object[] v = new Object[(h.self ? 1 : 0) + 1 + extra];
+    private static Object modify(Handler h, int extra, Sugar[] sugar, Object value, Here here) {
+        Object[] locals = sugar.length == 0 ? NONE : fetch(here, sugar);
+        Object[] v = new Object[(h.self ? 1 : 0) + 1 + extra + locals.length];
         int i = 0;
         if (h.self) {
             v[i++] = here.self();
@@ -345,7 +575,12 @@ public final class Translated implements MiracleMod {
         for (int k = 0; k < extra; k++) {
             v[i++] = here.arg(k);
         }
-        return h.call(v);
+        for (Object x : locals) {
+            v[i++] = x;
+        }
+        Object r = h.call(v);
+        store(here, sugar, locals);
+        return r;
     }
 
     private static Here here(Object original) {

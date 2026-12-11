@@ -84,6 +84,66 @@ final class Mixins {
     final List<String> problems = new ArrayList<>();
     /** The mixin classes rebuilt (by internal name): their instance members are gone, so nothing else may name them. */
     final Map<String, Set<String>> gone = new LinkedHashMap<>();
+    /** What of the game the translated code needs opened (sesame lines of the plan), whatever mixins apply. */
+    final Set<String> opens = new java.util.LinkedHashSet<>();
+
+    /** The game's class, opened if code outside its package can't name it. */
+    private void openClass(String cls) {
+        if (game.known() && !game.inJar(cls) && game.get(cls).isPresent() && !game.isPublic(cls)) {
+            opens.add(String.join("\t", "sesame", "accessible", dots(cls), "-", "-"));
+        }
+    }
+
+    /** A game member, opened if it isn't public ({@code desc} null for a field). */
+    private void open(Game.Found f, String name, String desc) {
+        if (game.inJar(f.owner())) {
+            return;
+        }
+        openClass(f.owner());
+        if (!f.isPublic()) {
+            opens.add(String.join("\t", "sesame", "accessible", dots(f.owner()), name, desc == null ? "-" : desc));
+        }
+    }
+
+    /**
+     * What translated code reaches of the game that isn't public, opened: under Mixin that code
+     * was the target's own, in its package (and a subclass of what it extends); here it's a graft
+     * of the mod's package. The JDK's stays as it is.
+     */
+    private void reaches(byte[] bytes) {
+        if (!game.known()) {
+            return;
+        }
+        for (PoolEntry pe : ClassFile.of().parse(bytes).constantPool()) {
+            switch (pe) {
+                case FieldRefEntry f when ours(f.owner().asInternalName()) ->
+                        game.declaringField(f.owner().asInternalName(), f.name().stringValue())
+                                .ifPresent(d -> open(d, f.name().stringValue(), null));
+                case MemberRefEntry m when ours(m.owner().asInternalName()) ->
+                        game.declaring(m.owner().asInternalName(), m.name().stringValue(), m.type().stringValue())
+                                .ifPresent(d -> open(d, m.name().stringValue(), m.type().stringValue()));
+                case ClassEntry c -> {
+                    String n = c.asInternalName().replaceFirst("^\\[+L?", "").replaceFirst(";$", "");
+                    if (ours(n)) {
+                        openClass(n);
+                    }
+                }
+                default -> {
+                }
+            }
+        }
+    }
+
+    /** Whether a class is one a sesame can open: not the JDK's, not an array. */
+    private static boolean ours(String internal) {
+        return !internal.startsWith("[") && !internal.startsWith("java/") && !internal.startsWith("javax/")
+                && !internal.startsWith("jdk/") && !internal.startsWith("sun/") && !internal.startsWith("com/sun/");
+    }
+
+    /** A game field made settable (its final dropped). */
+    private void mutable(String owner, String name) {
+        opens.add(String.join("\t", "sesame", "mutable", dots(owner), name, "-"));
+    }
 
     Mixins(Game game, String modId, Set<String> grafts) {
         this.game = game;
@@ -120,7 +180,11 @@ final class Mixins {
         }
         String t = targets.getFirst();
         List<String> wrong = new ArrayList<>();
-        byte[] out = ClassFile.of().transformClass(cm, (cb, e) -> {
+        byte[] out = cf.transformClass(cm, (cb, e) -> {
+            if (e instanceof MethodModel m && m.flags().has(AccessFlag.STATIC) && !m.methodName().equalsString("<clinit>")) {
+                staticAccessor(cb, m, t, wrong);
+                return;
+            }
             if (!(e instanceof MethodModel m) || !m.flags().has(AccessFlag.ABSTRACT)) {
                 cb.with(e);
                 return;
@@ -168,21 +232,123 @@ final class Mixins {
                 mb.with(RuntimeVisibleAnnotationsAttribute.of(visible));
             });
         });
-        for (MethodModel m : cm.methods()) {
-            if (m.flags().has(AccessFlag.STATIC) && !m.methodName().equalsString("<clinit>")) {
-                List<Annotation> ma = Dig.annotations(m.findAttribute(Attributes.runtimeInvisibleAnnotations()),
-                        m.findAttribute(Attributes.runtimeVisibleAnnotations()));
-                if (Dig.find(ma, MIXIN + "gen/Accessor;") != null || Dig.find(ma, MIXIN + "gen/Invoker;") != null) {
-                    wrong.add(m.methodName().stringValue() + ": a static accessor or invoker (a static limb)");
-                }
-            }
-        }
         if (!wrong.isEmpty()) {
             wrong.forEach(w -> problem(name, w));
             return;
         }
         classes.put(name + ".class", out);
         plan.add(String.join("\t", "mixin", dots(name), side, dots(t), dots(name)));
+    }
+
+    /**
+     * A static {@code @Accessor} or {@code @Invoker} (a constructor's too): its body (Mixin's
+     * stand-in that throws) becomes the access itself, the member opened if need be. Any other
+     * static method stays as it is.
+     */
+    private void staticAccessor(java.lang.classfile.ClassBuilder cb, MethodModel m, String t, List<String> wrong) {
+        List<Annotation> ma = Dig.annotations(m.findAttribute(Attributes.runtimeInvisibleAnnotations()),
+                m.findAttribute(Attributes.runtimeVisibleAnnotations()));
+        Annotation acc = Dig.find(ma, MIXIN + "gen/Accessor;");
+        Annotation inv = Dig.find(ma, MIXIN + "gen/Invoker;");
+        if (acc == null && inv == null) {
+            cb.with(m);
+            return;
+        }
+        String mname = m.methodName().stringValue();
+        MethodTypeDesc type = m.methodTypeSymbol();
+        ClassDesc owner = ClassDesc.ofInternalName(t);
+        java.util.function.Consumer<CodeBuilder> body;
+        if (acc != null) {
+            String field = Dig.strings(Dig.element(acc, "value")).stream().findFirst().orElse("");
+            if (field.isEmpty()) {
+                field = accessorField(t, mname);
+            }
+            Optional<Game.Found> d = field == null || !game.known() ? Optional.empty() : game.declaringField(t, field);
+            if (field == null || game.known() && d.isEmpty()) {
+                wrong.add("@Accessor " + mname + ": no static field of " + dots(t) + " by that name");
+                cb.with(m);
+                return;
+            }
+            String f = field;
+            d.ifPresent(x -> open(x, f, null));
+            boolean set = type.parameterCount() == 1;
+            if (set && d.isPresent() && (d.get().flags() & ClassFile.ACC_FINAL) != 0) {
+                if (Dig.find(ma, MIXIN + "Mutable;") == null) {
+                    wrong.add("@Accessor " + mname + ": sets the final " + f + " without @Mutable");
+                }
+                mutable(d.get().owner(), f);
+            }
+            ClassDesc fieldOwner = d.map(x -> ClassDesc.ofInternalName(x.owner())).orElse(owner);
+            body = set
+                    ? b -> {
+                        b.loadLocal(TypeKind.from(type.parameterType(0)), 0);
+                        b.putstatic(fieldOwner, f, type.parameterType(0));
+                        b.return_();
+                    }
+                    : b -> {
+                        b.getstatic(fieldOwner, f, type.returnType());
+                        b.return_(TypeKind.from(type.returnType()));
+                    };
+        } else {
+            String method = Dig.strings(Dig.element(inv, "value")).stream().findFirst().orElse("");
+            if (method.isEmpty()) {
+                method = decap(mname.replaceFirst("^(call|invoke|new|create)", ""));
+                if (type.returnType().equals(owner) && game.known() && game.method(t, method, type.descriptorString()).isEmpty()) {
+                    method = "<init>";            // Mixin: an invoker returning the target, named for no method, is a constructor's
+                }
+            }
+            if (method.equals("<init>")) {
+                MethodTypeDesc ctor = MethodTypeDesc.of(ConstantDescs.CD_void, type.parameterList().toArray(ClassDesc[]::new));
+                Optional<java.lang.classfile.MethodModel> c = game.known() ? game.method(t, "<init>", ctor.descriptorString()) : Optional.empty();
+                if (game.known() && c.isEmpty()) {
+                    wrong.add("@Invoker " + mname + ": " + dots(t) + " has no constructor " + ctor.descriptorString());
+                    cb.with(m);
+                    return;
+                }
+                c.ifPresent(x -> open(new Game.Found(t, false, x.flags().flagsMask()), "<init>", ctor.descriptorString()));
+                openClass(t);
+                body = b -> {
+                    b.new_(owner);
+                    b.dup();
+                    int slot = 0;
+                    for (ClassDesc pt : type.parameterList()) {
+                        b.loadLocal(TypeKind.from(pt), slot);
+                        slot += TypeKind.from(pt).slotSize();
+                    }
+                    b.invokespecial(owner, "<init>", ctor);
+                    b.return_(TypeKind.REFERENCE);
+                };
+            } else {
+                String mm = method;
+                Optional<Game.Found> d = game.known() ? game.declaring(t, mm, type.descriptorString()) : Optional.empty();
+                if (game.known() && d.isEmpty()) {
+                    wrong.add("@Invoker " + mname + ": " + dots(t) + " has no static " + mm + type.descriptorString());
+                    cb.with(m);
+                    return;
+                }
+                d.ifPresent(x -> open(x, mm, type.descriptorString()));
+                ClassDesc methodOwner = d.map(x -> ClassDesc.ofInternalName(x.owner())).orElse(owner);
+                boolean itf = d.map(Game.Found::isInterface).orElse(false);
+                body = b -> {
+                    int slot = 0;
+                    for (ClassDesc pt : type.parameterList()) {
+                        b.loadLocal(TypeKind.from(pt), slot);
+                        slot += TypeKind.from(pt).slotSize();
+                    }
+                    b.invokestatic(methodOwner, mm, type, itf);
+                    b.return_(TypeKind.from(type.returnType()));
+                };
+            }
+        }
+        java.util.function.Consumer<CodeBuilder> code = body;
+        cb.withMethod(m.methodName(), m.methodType(), m.flags().flagsMask(), mb -> {
+            for (MethodElement me : m) {
+                if (!(me instanceof CodeModel) && !(me instanceof AccessFlags)) {
+                    mb.with(me);
+                }
+            }
+            mb.withCode(code);
+        });
     }
 
     /** {@code getFoo}, {@code isFoo}, {@code setFoo}: the field {@code foo} (or {@code Foo}), as the target has it. */
@@ -215,15 +381,22 @@ final class Mixins {
         final List<MethodModel> instance = new ArrayList<>();
         final List<MethodModel> statics = new ArrayList<>();
         final List<MethodModel> ctors = new ArrayList<>();
+        final Set<String> staticKeys = new HashSet<>();                    // the mixin's own static methods
+        String superName = "java/lang/Object";                             // what the mixin extends
+        final List<String> interfaces = new ArrayList<>();                 // what it implements
         final Set<String> declared = new HashSet<>();                      // instance name+desc
         final Set<String> ducks = new HashSet<>();                         // name+desc the mixin's interfaces want
     }
 
     void classMixin(String name, byte[] bytes, String side, List<String> targets, int defaultRequire) {
         ClassModel cm = ClassFile.of().parse(bytes);
+        tag = name.substring(name.lastIndexOf('/') + 1).replace('$', '_');
+        targetCount = targets.size();
         Parts p = parts(name, cm);
         int problemsBefore = problems.size();
         List<String> lines = new ArrayList<>();
+        List<String> grafts = new ArrayList<>();
+        List<String> grafted = new ArrayList<>();                       // their targets
         for (int i = 0; i < targets.size(); i++) {
             String t = targets.get(i);
             String g = graftName(name, i, targets.size());
@@ -246,14 +419,19 @@ final class Mixins {
             byte[] graft = empty ? null : graft(name, cm, p, t, g, renamed);
             if (graft != null) {
                 classes.put(g + ".class", graft);
+                reaches(graft);
+                grafts.add(g);
+                grafted.add(t);
             }
         }
         if (problems.size() > problemsBefore) {
             return;
         }
-        byte[] husk = husk(name, cm, p);
+        byte[] husk = husk(name, cm, p, grafts.size() == 1 ? grafts.getFirst() : null, grafts.size() == 1 ? grafted.getFirst() : null,
+                renames(p));
         if (husk != null) {
             classes.put(name + ".class", husk);
+            reaches(husk);
             plan.addAll(lines);
             Set<String> instanceMembers = new HashSet<>(p.declared);
             p.ownFields.keySet().forEach(f -> instanceMembers.add(f + ":"));
@@ -264,6 +442,7 @@ final class Mixins {
 
     private Parts parts(String name, ClassModel cm) {
         Parts p = new Parts();
+        p.superName = cm.superclass().map(ClassEntry::asInternalName).orElse("java/lang/Object");
         for (FieldModel f : cm.fields()) {
             List<Annotation> fa = Dig.annotations(f.findAttribute(Attributes.runtimeInvisibleAnnotations()),
                     f.findAttribute(Attributes.runtimeVisibleAnnotations()));
@@ -306,6 +485,7 @@ final class Mixins {
                 }
             } else if (isStatic || mname.equals("<clinit>")) {
                 p.statics.add(m);
+                p.staticKeys.add(key);
             } else {
                 p.instance.add(m);
                 p.declared.add(key);
@@ -313,6 +493,7 @@ final class Mixins {
         }
         for (ClassEntry i : cm.interfaces()) {
             ducks(i.asInternalName(), p.ducks, new HashSet<>());
+            p.interfaces.add(i.asInternalName());
         }
         // which shadow fields are written: those get a setter limb
         for (MethodModel m : cm.methods()) {
@@ -342,25 +523,33 @@ final class Mixins {
         });
     }
 
-    /** Each instance method's name in the graft: the mod's prefix, but for what a duck interface asks for. */
+    /** Each instance method's name in the graft: the mod's prefix and the mixin's name, but for what a duck interface asks for. */
     private Map<String, String> renames(Parts p) {
         Map<String, String> out = new LinkedHashMap<>();
         for (MethodModel m : p.instance) {
             String n = m.methodName().stringValue();
             String key = n + m.methodType().stringValue();
-            out.put(key, p.ducks.contains(key) || n.startsWith(prefix) ? n : prefix + n);
+            // the mixin's own name in it: two mixins of one target may each have a method of one name (Mixin renames handlers too)
+            out.put(key, p.ducks.contains(key) ? n : prefix + tag + "$" + n);
         }
         return out;
     }
 
-    /** A mixin field's accessors in the graft: never the name of one of its methods (a duck's getter may be the field's name). */
+    /**
+     * A mixin field's accessors in the graft: never the name of one of its methods (a duck's getter
+     * may be the field's name), and the mixin's own (two mixins' fields of one name are two fields,
+     * as under Mixin; RGCT takes a mod's one name for one field).
+     */
     private String accessorName(String field) {
-        return prefix + "field$" + (field.startsWith(prefix) ? field.substring(prefix.length()) : field);
+        return prefix + "field$" + tag + "$" + (field.startsWith(prefix) ? field.substring(prefix.length()) : field);
     }
 
     private String limbName(String member) {
-        return prefix + "limb$" + member;
+        return prefix + "limb$" + tag + "$" + member;
     }
+
+    private String tag = "";      // the class mixin being translated: its simple name
+    private int targetCount;      // and how many targets it has
 
     /** {@code LM;} as {@code LG;}: the mixin's type, wherever it's named, is the graft's. */
     private static String map(String desc, String m, String g) {
@@ -378,7 +567,8 @@ final class Mixins {
     // --- the graft interface ----------------------------------------------------------------------------
 
     private byte[] graft(String m, ClassModel cm, Parts p, String t, String g, Map<String, String> renamed) {
-        String view = game.known() ? game.publicView(t) : t;
+        String view = t;
+        openClass(t);
         List<ClassDesc> ducks = cm.interfaces().stream().map(ClassEntry::asSymbol).toList();
         List<String> wrong = new ArrayList<>();
         Map<String, List<CodeElement>> eggs = eggs(m, p);
@@ -495,10 +685,13 @@ final class Mixins {
                 }
                 case FieldInstruction fi -> b.with(fi);
                 case TypeCheckInstruction tc when tc.type().asInternalName().equals(m) -> {
+                    // the target's own class where it's known: what it inherits is reached on that
+                    // (an interface won't do for invokevirtual); the graft's methods take it as well
+                    ClassDesc to = view.equals("java/lang/Object") ? gd : viewDesc;
                     if (tc.opcode() == Opcode.CHECKCAST) {
-                        b.checkcast(gd);
+                        b.checkcast(to);
                     } else {
-                        b.instanceOf(gd);
+                        b.instanceOf(to);
                     }
                 }
                 case NewReferenceArrayInstruction na when na.componentType().asInternalName().equals(m) -> b.anewarray(gd);
@@ -521,31 +714,57 @@ final class Mixins {
             b.invokeinterface(gd, limbName(f), get ? MethodTypeDesc.of(type) : MethodTypeDesc.of(ConstantDescs.CD_void, type));
         } else if (p.ownFields.containsKey(f)) {
             b.invokeinterface(gd, accessorName(f), get ? MethodTypeDesc.of(type) : MethodTypeDesc.of(ConstantDescs.CD_void, type));
-        } else if (p.shadowFieldTarget.containsKey(f)) {   // a static @Shadow: the target's, if anyone may name it
-            String real = p.shadowFieldTarget.get(f);
-            String owner = staticOwner(p, f, real);
-            if (owner == null) {
-                wrong.add("reaches the target's static field " + real + ", which isn't public (a static limb)");
-                b.with(fi);
-            } else {
-                b.fieldAccess(fi.opcode(), ClassDesc.ofInternalName(owner), real, type);
-            }
-        } else if (p.staticFields.contains(f)) {
+        } else if (!staticShadowField(b, fi, p, type, wrong) && !p.staticFields.contains(f)) {
+            inheritedField(b, fi, m, p, type, wrong);
+        } else if (p.staticFields.contains(f) && !p.shadowFieldTarget.containsKey(f)) {
             b.with(fi);                                       // the mixin's own static field: it stays in the mixin class
-        } else {
-            wrong.add("reaches a field " + f + " the mixin doesn't declare (inherited?)");
-            b.with(fi);
         }
+    }
+
+    /** A static {@code @Shadow} field: the target's own, opened if need be. False if {@code fi} isn't one. */
+    private boolean staticShadowField(CodeBuilder b, FieldInstruction fi, Parts p, ClassDesc type, List<String> wrong) {
+        String f = fi.name().stringValue();
+        if (p.shadowFields.containsKey(f) || !p.shadowFieldTarget.containsKey(f)) {
+            return false;
+        }
+        String real = p.shadowFieldTarget.get(f);
+        Optional<Game.Found> d = game.known() ? game.declaringField(target, real) : Optional.of(new Game.Found(target, false, 1));
+        if (d.isEmpty()) {
+            wrong.add("reaches the target's static field " + real + ", which the game's " + dots(target) + " hasn't got");
+            b.with(fi);
+            return true;
+        }
+        open(d.get(), real, null);
+        boolean put = fi.opcode() == Opcode.PUTSTATIC || fi.opcode() == Opcode.PUTFIELD;
+        if (put && (d.get().flags() & ClassFile.ACC_FINAL) != 0) {
+            if (!p.mutable.contains(f)) {
+                wrong.add("sets the target's final static field " + real + " without @Mutable");
+            }
+            mutable(d.get().owner(), real);
+        }
+        b.fieldAccess(fi.opcode(), ClassDesc.ofInternalName(d.get().owner()), real, type);
+        return true;
+    }
+
+    /** A field the mixin doesn't declare: its superclass's (which the target inherits), opened if need be. */
+    private void inheritedField(CodeBuilder b, FieldInstruction fi, String m, Parts p, ClassDesc type, List<String> wrong) {
+        String f = fi.name().stringValue();
+        if (game.inJar(p.superName)) {
+            wrong.add("reaches " + f + " of the mixin's superclass " + dots(p.superName) + ", another of the mod's classes: not yet");
+            b.with(fi);
+            return;
+        }
+        Optional<Game.Found> d = game.declaringField(p.superName, f);
+        if (d.isEmpty()) {
+            wrong.add("reaches a field " + f + " that neither the mixin nor what it extends declares");
+            b.with(fi);
+            return;
+        }
+        open(d.get(), f, null);
+        b.fieldAccess(fi.opcode(), ClassDesc.ofInternalName(d.get().owner()), f, type);
     }
 
     private String target;   // the target of the graft being built, for static shadows
-
-    private String staticOwner(Parts p, String field, String real) {
-        if (target == null || !game.known()) {
-            return target;
-        }
-        return game.field(target, real).filter(f -> f.flags().has(AccessFlag.PUBLIC)).isPresent() && game.isPublic(target) ? target : null;
-    }
 
     private void invoke(CodeBuilder b, InvokeInstruction ii, String m, Parts p, String g, ClassDesc gd,
                         Map<String, String> renamed, List<String> wrong) {
@@ -553,16 +772,12 @@ final class Mixins {
         String key = name + ii.type().stringValue();
         MethodTypeDesc type = map(ii.typeSymbol(), m, g);
         if (ii.opcode() == Opcode.INVOKESTATIC) {
-            if (p.staticShadowMethods.contains(key)) {
-                String real = p.shadowMethods.get(key);
-                boolean ok = target != null && (!game.known() || game.isPublic(target)
-                        && game.method(target, real, ii.type().stringValue()).filter(x -> x.flags().has(AccessFlag.PUBLIC)).isPresent());
-                if (!ok) {
-                    wrong.add("calls the target's static method " + real + ", which isn't public (a static limb)");
+            if (!staticShadowCall(b, ii, p, type, wrong)) {
+                if (p.staticKeys.contains(key)) {
+                    b.invokestatic(ii.owner().asSymbol(), name, type, ii.isInterface());
+                } else {
+                    inheritedCall(b, ii, p, type, wrong);
                 }
-                b.invokestatic(ClassDesc.ofInternalName(target == null ? m : target), real, type);
-            } else {
-                b.invokestatic(ii.owner().asSymbol(), name, type, ii.isInterface());
             }
             return;
         }
@@ -574,9 +789,74 @@ final class Mixins {
             wrong.add("calls super." + name + "(): a graft's method can't");
             b.with(ii);
         } else {
-            wrong.add("calls " + name + ", which the mixin inherits: not yet");
-            b.with(ii);
+            inheritedCall(b, ii, p, type, wrong);
         }
+    }
+
+    /** A call of a static {@code @Shadow} method: the target's own, opened if need be. False if it isn't one. */
+    private boolean staticShadowCall(CodeBuilder b, InvokeInstruction ii, Parts p, MethodTypeDesc type, List<String> wrong) {
+        String key = ii.name().stringValue() + ii.type().stringValue();
+        if (!p.staticShadowMethods.contains(key)) {
+            return false;
+        }
+        String real = p.shadowMethods.get(key);
+        String desc = ii.type().stringValue();
+        Optional<Game.Found> d = game.known() ? game.declaring(target, real, desc) : Optional.of(new Game.Found(target, false, 1));
+        if (d.isEmpty()) {
+            wrong.add("calls the target's static method " + real + desc + ", which the game's " + dots(target) + " hasn't got");
+            b.with(ii);
+            return true;
+        }
+        open(d.get(), real, desc);
+        b.invokestatic(ClassDesc.ofInternalName(d.get().owner()), real, type, d.get().isInterface());
+        return true;
+    }
+
+    /**
+     * A method the mixin calls on itself but doesn't declare: an interface's it implements (a
+     * duck's), else its superclass's (which the target inherits), opened if need be.
+     */
+    private void inheritedCall(CodeBuilder b, InvokeInstruction ii, Parts p, MethodTypeDesc type, List<String> wrong) {
+        String name = ii.name().stringValue();
+        String desc = ii.type().stringValue();
+        boolean isStatic = ii.opcode() == Opcode.INVOKESTATIC;
+        if (!isStatic && p.ducks.contains(name + desc)) {
+            Optional<Game.Found> d = game.declaring(ownInterfaceOwner(p, name, desc), name, desc);
+            if (d.isPresent()) {
+                b.invokeinterface(ClassDesc.ofInternalName(d.get().owner()), name, type);
+                return;
+            }
+        }
+        if (game.inJar(p.superName)) {
+            wrong.add("calls " + name + " of the mixin's superclass " + dots(p.superName) + ", another of the mod's classes: not yet");
+            b.with(ii);
+            return;
+        }
+        Optional<Game.Found> d = game.declaring(p.superName, name, desc);
+        if (d.isEmpty()) {
+            wrong.add("calls " + name + desc + ", which neither the mixin nor what it extends declares");
+            b.with(ii);
+            return;
+        }
+        open(d.get(), name, desc);
+        ClassDesc owner = ClassDesc.ofInternalName(d.get().owner());
+        if (isStatic) {
+            b.invokestatic(owner, name, type, d.get().isInterface());
+        } else if (d.get().isInterface()) {
+            b.invokeinterface(owner, name, type);
+        } else {
+            b.invokevirtual(owner, name, type);
+        }
+    }
+
+    /** The first of the mixin's interfaces (searched as the class would) that has the method, for a duck call. */
+    private String ownInterfaceOwner(Parts p, String name, String desc) {
+        for (String i : p.interfaces) {
+            if (game.declaring(i, name, desc).isPresent()) {
+                return i;
+            }
+        }
+        return p.interfaces.isEmpty() ? "java/lang/Object" : p.interfaces.getFirst();
     }
 
     private void indy(CodeBuilder b, InvokeDynamicInstruction indy, String m, Parts p, String g, Map<String, String> renamed,
@@ -586,12 +866,36 @@ final class Mixins {
             if (a instanceof DirectMethodHandleDesc h && h.owner().descriptorString().equals("L" + m + ";")) {
                 String key = h.methodName() + h.lookupDescriptor();
                 switch (h.kind()) {
-                    case STATIC, INTERFACE_STATIC -> args.add(MethodHandleDesc.ofMethod(DirectMethodHandleDesc.Kind.STATIC,
-                            ClassDesc.ofInternalName(m), h.methodName(), map(h.invocationType(), m, g)));
+                    case STATIC, INTERFACE_STATIC -> {
+                        if (p.staticKeys.contains(key)) {
+                            args.add(MethodHandleDesc.ofMethod(DirectMethodHandleDesc.Kind.STATIC,
+                                    ClassDesc.ofInternalName(m), h.methodName(), map(h.invocationType(), m, g)));
+                        } else {
+                            String real = p.staticShadowMethods.contains(key) ? p.shadowMethods.get(key) : h.methodName();
+                            Optional<Game.Found> d = game.declaring(p.staticShadowMethods.contains(key) ? target : p.superName,
+                                    real, h.lookupDescriptor());
+                            if (d.isEmpty()) {
+                                wrong.add("a method reference to " + h.methodName() + ", which nothing declares");
+                                args.add(a);
+                            } else {
+                                open(d.get(), real, h.lookupDescriptor());
+                                args.add(MethodHandleDesc.ofMethod(d.get().isInterface() ? DirectMethodHandleDesc.Kind.INTERFACE_STATIC
+                                        : DirectMethodHandleDesc.Kind.STATIC, ClassDesc.ofInternalName(d.get().owner()), real,
+                                        MethodTypeDesc.ofDescriptor(h.lookupDescriptor())));
+                            }
+                        }
+                    }
                     case VIRTUAL, SPECIAL, INTERFACE_VIRTUAL, INTERFACE_SPECIAL -> {
                         String to = p.shadowMethods.containsKey(key) ? limbName(h.methodName()) : renamed.get(key);
-                        if (to == null) {
-                            wrong.add("a method reference to " + h.methodName() + ", which the mixin inherits: not yet");
+                        Optional<Game.Found> d = to != null || game.inJar(p.superName) ? Optional.empty()
+                                : game.declaring(p.superName, h.methodName(), h.lookupDescriptor());
+                        if (to == null && d.isPresent()) {
+                            open(d.get(), h.methodName(), h.lookupDescriptor());
+                            args.add(MethodHandleDesc.ofMethod(d.get().isInterface() ? DirectMethodHandleDesc.Kind.INTERFACE_VIRTUAL
+                                    : DirectMethodHandleDesc.Kind.VIRTUAL, ClassDesc.ofInternalName(d.get().owner()), h.methodName(),
+                                    MethodTypeDesc.ofDescriptor(h.lookupDescriptor())));
+                        } else if (to == null) {
+                            wrong.add("a method reference to " + h.methodName() + ", which the mixin inherits from another of the mod's classes: not yet");
                             args.add(a);
                         } else {
                             args.add(MethodHandleDesc.ofMethod(DirectMethodHandleDesc.Kind.INTERFACE_VIRTUAL,
@@ -686,19 +990,34 @@ final class Mixins {
 
     // --- what's left of the mixin class ------------------------------------------------------------
 
-    private byte[] husk(String m, ClassModel cm, Parts p) {
+    /**
+     * The mixin class as it stays: its statics only. Static code that reaches an instance's
+     * members (a mixin's {@code ((HopperMixin) hopper).cooldown}) goes through the graft, if
+     * there's one graft ({@code sole}) for it to mean.
+     */
+    private byte[] husk(String m, ClassModel cm, Parts p, String sole, String soleTarget, Map<String, String> renamed) {
         List<String> wrong = new ArrayList<>();
+        Set<String> instanceReaching = new HashSet<>();
         for (MethodModel s : p.statics) {
+            String key = s.methodName().stringValue() + s.methodType().stringValue();
             s.code().ifPresent(code -> {
                 for (CodeElement e : code) {
+                    String what = null;
                     if (e instanceof FieldInstruction fi && fi.owner().asInternalName().equals(m)
-                            && (p.ownFields.containsKey(fi.name().stringValue()) || p.shadowFields.containsKey(fi.name().stringValue())
-                                || p.shadowFieldTarget.containsKey(fi.name().stringValue()))) {
-                        wrong.add("static " + s.methodName() + " reaches the instance's field or a @Shadow " + fi.name());
+                            && (p.ownFields.containsKey(fi.name().stringValue()) || p.shadowFields.containsKey(fi.name().stringValue()))) {
+                        what = "static " + s.methodName() + " reaches the instance's field or a @Shadow " + fi.name();
                     } else if (e instanceof InvokeInstruction ii && ii.owner().asInternalName().equals(m)
+                            && ii.opcode() != Opcode.INVOKESTATIC
                             && (p.declared.contains(ii.name().stringValue() + ii.type().stringValue())
-                                || p.shadowMethods.containsKey(ii.name().stringValue() + ii.type().stringValue()))) {
-                        wrong.add("static " + s.methodName() + " calls the instance's " + ii.name());
+                                || p.shadowMethods.containsKey(ii.name().stringValue() + ii.type().stringValue())
+                                || p.ducks.contains(ii.name().stringValue() + ii.type().stringValue()))) {
+                        what = "static " + s.methodName() + " calls the instance's " + ii.name();
+                    }
+                    if (what != null) {
+                        instanceReaching.add(key);
+                        if (sole == null) {
+                            wrong.add(what + ": the mixin has more than one target, so which one's?");
+                        }
                     }
                 }
             });
@@ -707,9 +1026,11 @@ final class Mixins {
             wrong.forEach(w -> problem(m, w));
             return null;
         }
+        // with one graft, the mixin's type wherever static code names it is the graft's
+        String g = sole == null ? m : sole;
         Set<String> statics = new HashSet<>();
         p.statics.forEach(s -> statics.add(s.methodName().stringValue() + s.methodType().stringValue()));
-        return ClassFile.of().transformClass(cm, (cb, e) -> {
+        byte[] out = cf.transformClass(cm, (cb, e) -> {
             switch (e) {
                 case AccessFlags f -> cb.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_SUPER | ClassFile.ACC_ABSTRACT);
                 case java.lang.classfile.Superclass s -> cb.withSuperclass(ConstantDescs.CD_Object);
@@ -728,10 +1049,41 @@ final class Mixins {
                     }
                 }
                 case MethodModel mm -> {
-                    if (statics.contains(mm.methodName().stringValue() + mm.methodType().stringValue())) {
-                        cb.withMethod(mm.methodName(), mm.methodType(), mm.methodName().equalsString("<clinit>")
+                    String key = mm.methodName().stringValue() + mm.methodType().stringValue();
+                    if (statics.contains(key)) {
+                        boolean reaches = mm.code().map(c -> reachesOut(c, m, p)).orElse(false);
+                        boolean throughGraft = sole != null && (instanceReaching.contains(key) || mm.methodType().stringValue().contains("L" + m + ";")
+                                || mm.code().map(c -> namesMixin(c, m)).orElse(false));
+                        cb.withMethod(mm.methodName().stringValue(), map(mm.methodTypeSymbol(), m, g), mm.methodName().equalsString("<clinit>")
                                 ? mm.flags().flagsMask() : publicize(mm.flags().flagsMask()), mb -> mm.forEach(me -> {
-                            if (!(me instanceof AccessFlags)) {
+                            if (me instanceof CodeModel code && throughGraft) {
+                                mb.transformCode(code, body(m, p, g, soleTarget, renamed, wrong, false));
+                            } else if (me instanceof CodeModel code && reaches) {
+                                mb.transformCode(code, (b, ce) -> {
+                                    switch (ce) {
+                                        case FieldInstruction fi when fi.owner().asInternalName().equals(m) -> {
+                                            if (!staticShadowField(b, fi, p, fi.typeSymbol(), wrong)) {
+                                                if (p.staticFields.contains(fi.name().stringValue())) {
+                                                    b.with(fi);
+                                                } else {
+                                                    inheritedField(b, fi, m, p, fi.typeSymbol(), wrong);
+                                                }
+                                            }
+                                        }
+                                        case InvokeInstruction ii when ii.owner().asInternalName().equals(m)
+                                                && ii.opcode() == Opcode.INVOKESTATIC -> {
+                                            if (!staticShadowCall(b, ii, p, ii.typeSymbol(), wrong)) {
+                                                if (p.staticKeys.contains(ii.name().stringValue() + ii.type().stringValue())) {
+                                                    b.with(ii);
+                                                } else {
+                                                    inheritedCall(b, ii, p, ii.typeSymbol(), wrong);
+                                                }
+                                            }
+                                        }
+                                        default -> b.with(ce);
+                                    }
+                                });
+                            } else if (!(me instanceof AccessFlags)) {
                                 mb.with(me);
                             }
                         }));
@@ -740,6 +1092,41 @@ final class Mixins {
                 default -> cb.with(e);
             }
         });
+        if (!wrong.isEmpty()) {
+            wrong.forEach(w -> problem(m, w));
+            return null;
+        }
+        return out;
+    }
+
+    /** Whether code names the mixin's type itself: a cast to it, an instanceof, a call with it in the descriptor. */
+    private static boolean namesMixin(CodeModel code, String m) {
+        String l = "L" + m + ";";
+        for (CodeElement e : code) {
+            if (e instanceof TypeCheckInstruction tc && tc.type().asInternalName().equals(m)
+                    || e instanceof InvokeInstruction ii && ii.type().stringValue().contains(l)
+                    || e instanceof FieldInstruction fi && fi.type().stringValue().contains(l)
+                    || e instanceof InvokeDynamicInstruction indy && indy.type().stringValue().contains(l)
+                    || e instanceof NewReferenceArrayInstruction na && na.componentType().asInternalName().equals(m)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether static code of the mixin names what isn't the mixin's own: static @Shadows, what it inherits. */
+    private static boolean reachesOut(CodeModel code, String m, Parts p) {
+        for (CodeElement e : code) {
+            if (e instanceof FieldInstruction fi && fi.owner().asInternalName().equals(m)
+                    && (p.shadowFieldTarget.containsKey(fi.name().stringValue()) || !p.staticFields.contains(fi.name().stringValue()))) {
+                return true;
+            }
+            if (e instanceof InvokeInstruction ii && ii.owner().asInternalName().equals(m) && ii.opcode() == Opcode.INVOKESTATIC
+                    && !p.staticKeys.contains(ii.name().stringValue() + ii.type().stringValue())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static int publicize(int flags) {
@@ -794,6 +1181,20 @@ final class Mixins {
     private record Sel(String name, String desc) {
     }
 
+    /** Whether a handler could be for this overload: static where it is, and taking all its arguments or none. */
+    private boolean fits(String t, Sel s, boolean instance, MethodTypeDesc h, int params) {
+        MethodModel tm = game.method(t, s.name(), s.desc()).orElse(null);
+        if (tm == null || instance && tm.flags().has(AccessFlag.STATIC)) {
+            return false;
+        }
+        MethodTypeDesc tt = tm.methodTypeSymbol();
+        int k = 0;
+        while (k < Math.min(tt.parameterCount(), params) && h.parameterType(k).equals(tt.parameterType(k))) {
+            k++;
+        }
+        return k == 0 || k == tt.parameterCount();
+    }
+
     /** A target method as an injection names it, as the game has it: each overload, or the name alone without the game. */
     private List<Sel> select(String t, String selector) {
         String s = selector;
@@ -823,8 +1224,7 @@ final class Mixins {
         String c = a.className().stringValue();
         String kind = c.substring(c.lastIndexOf('/') + 1, c.length() - 1);
         String what = "@" + kind + " " + mm.methodName();
-        if (Dig.element(a, "slice") != null || Dig.hasLocalParams(mm)
-                || !Dig.enumValue(Dig.element(a, "locals")).isEmpty() && !Dig.enumValue(Dig.element(a, "locals")).equals("NO_CAPTURE")) {
+        if (Dig.element(a, "slice") != null) {
             return;                     // the reader said why already
         }
         Annotation at = null;
@@ -836,6 +1236,7 @@ final class Mixins {
         }
         String atValue = at == null ? "" : Dig.strings(Dig.element(at, "value")).stream().findFirst().orElse("");
         String atTarget = at == null ? "" : Dig.strings(Dig.element(at, "target")).stream().findFirst().orElse("");
+        String shift = at == null ? "" : Dig.enumValue(Dig.element(at, "shift"));
         int ordinal = at == null ? -1 : Dig.intValue(Dig.element(at, "ordinal"), -1);
         int opcode = at == null ? -1 : Dig.intValue(Dig.element(at, "opcode"), -1);
         List<String> args = at == null ? List.of() : Dig.strings(Dig.element(at, "args"));
@@ -844,54 +1245,133 @@ final class Mixins {
             require = defaultRequire;
         }
         boolean cancellable = Dig.boolValue(Dig.element(a, "cancellable"));
+        boolean capture = !Dig.enumValue(Dig.element(a, "locals")).isEmpty() && !Dig.enumValue(Dig.element(a, "locals")).equals("NO_CAPTURE");
         MethodTypeDesc h = MethodTypeDesc.ofDescriptor(hdesc);
-        int params = h.parameterCount();
+        List<Sugar> sugar = sugar(m, what, mm);
+        if (sugar == null) {
+            return;
+        }
+        if (sugar.stream().anyMatch(x -> x.share() == null) && !game.known()) {
+            problem(m, what + ": @Local needs the game's classes, to see its locals");
+            return;
+        }
+        int params = h.parameterCount() - sugar.size();    // the handler's own, @Locals aside
         List<Sel> sels = new ArrayList<>();
-        for (String sel : Dig.strings(Dig.element(a, "method"))) {
+        List<String> selectors = Dig.strings(Dig.element(a, "method"));
+        List<String> none = new ArrayList<>();
+        for (String sel : selectors) {
             List<Sel> found = select(t, sel);
             if (found.isEmpty()) {
-                if (require > 0) {
-                    problem(m, what + ": the game's " + dots(t) + " has no " + sel);
-                }
+                none.add(sel);
                 continue;
+            }
+            if (found.size() > 1 && !sel.contains("(") && !sel.endsWith("*")) {
+                // a bare name means one method, as Mixin takes it: the overload the handler fits, else the first
+                List<Sel> fit = found.stream().filter(x -> fits(t, x, self.equals("1"), h, params)).toList();
+                found = List.of(fit.size() == 1 ? fit.getFirst() : found.getFirst());
             }
             sels.addAll(found);
         }
+        if (sels.isEmpty() && require > 0 && !none.isEmpty() && targetCount > 1) {      // of one target, the reader said it
+            // Mixin's require counts what's injected in all the methods named: none there is a problem, some is fine
+            problem(m, what + ": the game's " + dots(t) + " has no " + String.join(", ", none));
+        }
         for (Sel s : sels) {
             int targetParams = s.desc().equals("*") ? Integer.MAX_VALUE : MethodTypeDesc.ofDescriptor(s.desc()).parameterCount();
-            if (game.known() && self.equals("1") && game.method(t, s.name(), s.desc()).map(x -> x.flags().has(AccessFlag.STATIC)).orElse(false)) {
+            MethodModel tm = game.known() ? game.method(t, s.name(), s.desc()).orElse(null) : null;
+            if (tm != null && self.equals("1") && tm.flags().has(AccessFlag.STATIC)) {
                 problem(m, what + ": a non-static handler for the static " + s.name());
                 continue;
             }
             switch (kind) {
-                case "Inject" -> {
+                case "Inject", "ModifyVariable" -> {
+                    boolean inject = kind.equals("Inject");
+                    Call call = null;
                     String where = switch (atValue) {
                         case "HEAD" -> "head";
                         case "RETURN", "TAIL" -> "return";
+                        case "INVOKE", "FIELD" -> {
+                            call = call(atValue, atTarget, opcode, args);
+                            yield call == null || call.kind().equals("element") ? null
+                                    : shift.isEmpty() || shift.equals("BEFORE") ? "call" : shift.equals("AFTER") ? "aftercall" : null;
+                        }
                         default -> null;
                     };
                     if (where == null) {
                         continue;                       // the reader said why
                     }
-                    String last = params == 0 ? "" : h.parameterType(params - 1).descriptorString();
-                    if (!last.equals("L" + CI + ";") && !last.equals("L" + CIR + ";")) {
-                        problem(m, what + ": its last parameter isn't a CallbackInfo");
+                    List<Integer> spots = spots(tm, where, call, ordinal);
+                    if (spots != null && spots.isEmpty()) {
+                        if (require > 0) {
+                            problem(m, what + ": the game's " + dots(t) + "." + s.name() + " has no "
+                                    + (call == null ? "return" : call.name() + (ordinal >= 0 ? " #" + ordinal : "")));
+                        }
                         continue;
                     }
-                    if (params != 1 && params - 1 != targetParams) {
-                        problem(m, what + ": takes " + (params - 1) + " of the method's " + targetParams + " arguments");
+                    int taken;
+                    String var = "-";
+                    int captured = 0;
+                    if (inject) {
+                        int ci = -1;
+                        for (int i = 0; i < params && ci < 0; i++) {
+                            String d = h.parameterType(i).descriptorString();
+                            if (d.equals("L" + CI + ";") || d.equals("L" + CIR + ";")) {
+                                ci = i;
+                            }
+                        }
+                        if (ci < 0 || ci != params - 1 && !capture) {
+                            problem(m, what + ": its last parameter isn't a CallbackInfo");
+                            continue;
+                        }
+                        taken = ci;
+                        captured = params - ci - 1;
+                    } else {
+                        if (where.equals("return")) {
+                            problem(m, what + ": a local changed at a return, where it's about to vanish");
+                            continue;
+                        }
+                        if (params < 1 || !h.returnType().equals(h.parameterType(0))) {
+                            problem(m, what + ": takes and returns the value it changes, and doesn't");
+                            continue;
+                        }
+                        Frames.Ask ask = new Frames.Ask(h.parameterType(0).descriptorString(), Dig.intValue(Dig.element(a, "ordinal"), -1),
+                                Dig.intValue(Dig.element(a, "index"), -1), Dig.strings(Dig.element(a, "name")),
+                                Dig.boolValue(Dig.element(a, "argsOnly")));
+                        var = resolve(m, what, tm, spots, List.of(new Sugar("v", ask, -1)));
+                        if (var == null) {
+                            continue;
+                        }
+                        taken = params - 1;
+                    }
+                    if (taken != 0 && taken != targetParams) {
+                        problem(m, what + ": takes " + taken + " of the method's " + targetParams + " arguments");
                         continue;
                     }
-                    lines.add(String.join("\t", "inject", s.name(), s.desc(), where, owner, hname, hdesc, self,
-                            cancellable ? "1" : "0", String.valueOf(require)));
+                    List<Sugar> all = new ArrayList<>();
+                    for (int k = 0; k < captured; k++) {
+                        all.add(new Sugar("v", new Frames.Ask(h.parameterType(params - captured + k).descriptorString(), -1, -1, List.of(), false), k));
+                    }
+                    all.addAll(sugar);
+                    String locals = resolve(m, what, tm, spots, all);
+                    if (locals == null) {
+                        continue;
+                    }
+                    lines.add(String.join("\t", inject ? "inject" : "variable", s.name(), s.desc(), where, owner, hname, hdesc, self,
+                            inject ? (cancellable ? "1" : "0") : var, String.valueOf(require),
+                            call == null ? "-" : call.kind(), call == null ? "-" : dots(call.owner()), call == null ? "-" : call.name(),
+                            call == null ? "-" : call.desc(), String.valueOf(ordinal), locals));
                 }
                 case "ModifyReturnValue" -> {
                     if (params != 1) {
                         problem(m, what + ": takes " + params + " values, not the one returned");
                         continue;
                     }
+                    String locals = resolve(m, what, tm, spots(tm, "return", null, -1), sugar);
+                    if (locals == null) {
+                        continue;
+                    }
                     lines.add(String.join("\t", "wrap", s.name(), s.desc(), "returnvalue", "-", "-", "-", "-", "-1", "0", "0", "-1",
-                            owner, hname, hdesc, self));
+                            owner, hname, hdesc, self, locals));
                 }
                 case "Redirect", "WrapOperation", "WrapWithCondition", "ModifyArg", "ModifyExpressionValue" -> {
                     Call call = call(atValue, atTarget, opcode, args);
@@ -947,15 +1427,228 @@ final class Mixins {
                         problem(m, what + ": value " + n + " isn't the Operation");
                         continue;
                     }
+                    String locals = "-";
+                    if (!sugar.isEmpty()) {
+                        if (call.kind().equals("element")) {
+                            problem(m, what + ": @Local at an array's element: not yet");
+                            continue;
+                        }
+                        locals = resolve(m, what, tm, spots(tm, "call", call, ordinal), sugar);
+                        if (locals == null) {
+                            continue;
+                        }
+                        if (!locals.equals("-")) {
+                            for (String tok : locals.split(",")) {
+                                if (!tok.startsWith("v:") && tok.startsWith("a", tok.indexOf(':') + 1)) {
+                                    problem(m, what + ": a LocalRef to one of the method's arguments, which a wrap can't set");
+                                    locals = null;
+                                    break;
+                                }
+                            }
+                            if (locals == null) {
+                                continue;
+                            }
+                        }
+                    }
                     lines.add(String.join("\t", "wrap", s.name(), s.desc(), k, call.kind(), dots(call.owner()), call.name(), call.desc(),
                             String.valueOf(ordinal), String.valueOf(n), call.isVoid() ? "1" : "0", String.valueOf(index),
-                            owner, hname, hdesc, self));
+                            owner, hname, hdesc, self, locals));
                 }
                 default -> {
                     // the reader said why
                 }
             }
         }
+    }
+
+    // --- locals: @Local, @ModifyVariable, old-style capture -------------------------------------------------
+
+    /**
+     * A handler parameter Mixin fills from the method's locals: {@code kind} is {@code v} for the
+     * value itself, else the {@code LocalRef} it comes in; {@code ask} says which, or
+     * {@code captured} is its place among the body's locals (old-style capture), or {@code share}
+     * names the value its handlers share ({@code @Share}).
+     */
+    private record Sugar(String kind, Frames.Ask ask, int captured, String share) {
+        Sugar(String kind, Frames.Ask ask, int captured) {
+            this(kind, ask, captured, null);
+        }
+    }
+
+    private static final String REF = "Lcom/llamalad7/mixinextras/sugar/ref/";
+
+    /** The handler's trailing {@code @Local} (and {@code @Share}) parameters; null (and a problem) when one can't be read. */
+    private List<Sugar> sugar(String m, String what, MethodModel mm) {
+        List<List<Annotation>> pa = new ArrayList<>();
+        MethodTypeDesc type = mm.methodTypeSymbol();
+        for (int i = 0; i < type.parameterCount(); i++) {
+            pa.add(new ArrayList<>());
+        }
+        mm.findAttribute(Attributes.runtimeInvisibleParameterAnnotations()).ifPresent(x -> add(pa, x.parameterAnnotations()));
+        mm.findAttribute(Attributes.runtimeVisibleParameterAnnotations()).ifPresent(x -> add(pa, x.parameterAnnotations()));
+        List<Sugar> out = new ArrayList<>();
+        for (int i = 0; i < type.parameterCount(); i++) {
+            Annotation local = Dig.find(pa.get(i), Dig.EXTRAS + "sugar/Local;");
+            Annotation share = Dig.find(pa.get(i), Dig.EXTRAS + "sugar/Share;");
+            if (Dig.find(pa.get(i), Dig.EXTRAS + "sugar/Cancellable;") != null) {
+                problem(m, what + ": @Cancellable, the CallbackInfo of a wrap: not yet");
+                return null;
+            }
+            if (share != null) {
+                String d = type.parameterType(i).descriptorString();
+                if (!d.startsWith(REF)) {
+                    problem(m, what + ": @Share on a " + ClassDesc.ofDescriptor(d).displayName() + ", not a LocalRef");
+                    return null;
+                }
+                String kind = d.substring(REF.length(), d.length() - 1);
+                String ns = Dig.strings(Dig.element(share, "namespace")).stream().findFirst().orElse(dots(m));
+                String name = Dig.strings(Dig.element(share, "value")).stream().findFirst().orElse("");
+                out.add(new Sugar(kind, null, -1, ns + "/" + name));
+                continue;
+            }
+            if (local == null) {
+                if (!out.isEmpty()) {
+                    problem(m, what + ": a parameter after its @Locals that isn't one");
+                    return null;
+                }
+                continue;
+            }
+            String d = type.parameterType(i).descriptorString();
+            String kind = "v";
+            if (d.startsWith(REF)) {
+                kind = d.substring(REF.length(), d.length() - 1);
+                d = switch (kind) {
+                    case "LocalBooleanRef" -> "Z";
+                    case "LocalByteRef" -> "B";
+                    case "LocalCharRef" -> "C";
+                    case "LocalShortRef" -> "S";
+                    case "LocalIntRef" -> "I";
+                    case "LocalLongRef" -> "J";
+                    case "LocalFloatRef" -> "F";
+                    case "LocalDoubleRef" -> "D";
+                    case "LocalRef" -> refType(mm, i);
+                    default -> null;
+                };
+                if (d == null) {
+                    problem(m, what + ": a " + kind + " whose type OPWGB can't tell");
+                    return null;
+                }
+            }
+            out.add(new Sugar(kind, new Frames.Ask(d, Dig.intValue(Dig.element(local, "ordinal"), -1),
+                    Dig.intValue(Dig.element(local, "index"), -1), Dig.strings(Dig.element(local, "name")),
+                    Dig.boolValue(Dig.element(local, "argsOnly"))), -1));
+        }
+        return out;
+    }
+
+    private static void add(List<List<Annotation>> to, List<List<Annotation>> from) {
+        // the attribute may stop at the last parameter it annotates
+        for (int i = 0; i < from.size() && i < to.size(); i++) {
+            to.get(i).addAll(from.get(i));
+        }
+    }
+
+    /** {@code LocalRef<T>}'s {@code T}, erased, from the handler's generic signature; null if it can't be told. */
+    private static String refType(MethodModel mm, int param) {
+        return mm.findAttribute(Attributes.signature()).map(sa -> {
+            var sig = sa.asMethodSignature();
+            if (param >= sig.arguments().size() || !(sig.arguments().get(param) instanceof java.lang.classfile.Signature.ClassTypeSig ref)
+                    || ref.typeArgs().size() != 1 || !(ref.typeArgs().getFirst() instanceof java.lang.classfile.Signature.TypeArg.Bounded b)) {
+                return null;
+            }
+            return switch (b.boundType()) {
+                case java.lang.classfile.Signature.ClassTypeSig ct -> ct.classDesc().descriptorString();
+                case java.lang.classfile.Signature.ArrayTypeSig at -> erase(at.signatureString());
+                default -> null;
+            };
+        }).orElse(null);
+    }
+
+    /** A signature without its type arguments: a descriptor, unless it names a type variable. */
+    private static String erase(String sig) {
+        StringBuilder sb = new StringBuilder();
+        int depth = 0;
+        for (char ch : sig.toCharArray()) {
+            if (ch == '<') {
+                depth++;
+            } else if (ch == '>') {
+                depth--;
+            } else if (depth == 0) {
+                sb.append(ch);
+            }
+        }
+        String out = sb.toString();
+        return out.contains("T") && out.replaceAll("L[^;]*;", "").contains("T") ? null : out;
+    }
+
+    /** Where an injection lands in {@code tm}: indexes of its code elements. Null without the game. */
+    private static List<Integer> spots(MethodModel tm, String where, Call call, int ordinal) {
+        if (tm == null || tm.code().isEmpty()) {
+            return null;
+        }
+        return switch (where) {
+            case "head" -> Frames.head();
+            case "return" -> Frames.returns(tm);
+            default -> Frames.calls(tm, call.kind(), call.owner(), call.name(), call.desc(), ordinal);
+        };
+    }
+
+    /**
+     * The plan's word for {@code wants}: one {@code kind:token} each, comma-separated, or {@code -};
+     * the same at every spot, or it's a problem (and null).
+     */
+    private String resolve(String m, String what, MethodModel tm, List<Integer> spots, List<Sugar> wants) {
+        if (wants.isEmpty()) {
+            return "-";
+        }
+        if (wants.stream().allMatch(w -> w.share() != null)) {
+            spots = List.of(0);         // shares need no frame: any spot says the same
+        } else if (spots == null) {
+            problem(m, what + ": @Local needs the game's method, to see its locals");
+            return null;
+        }
+        String agreed = null;
+        for (int spot : spots) {
+            List<Frames.Var> frame = wants.stream().allMatch(w -> w.share() != null) ? List.of() : Frames.at(tm, spot);
+            if (frame == null) {
+                problem(m, what + ": the game's method has no local variable table, so its locals have no names");
+                return null;
+            }
+            List<String> toks = new ArrayList<>();
+            for (Sugar w : wants) {
+                Frames.Var v;
+                if (w.share() != null) {
+                    toks.add(w.kind() + ":s" + w.share());
+                    continue;
+                }
+                if (w.captured() >= 0) {
+                    List<Frames.Var> body = Frames.bodyLocals(frame);
+                    v = w.captured() < body.size() ? body.get(w.captured()) : null;
+                    if (v != null && !v.desc().equals(w.ask().desc())) {
+                        problem(m, what + ": captures local " + w.captured() + " as " + ClassDesc.ofDescriptor(w.ask().desc()).displayName()
+                                + ", where the game has " + v.name() + ": " + ClassDesc.ofDescriptor(v.desc()).displayName());
+                        return null;
+                    }
+                } else {
+                    v = Frames.pick(frame, w.ask());
+                }
+                if (v == null) {
+                    problem(m, what + ": " + (w.captured() >= 0 ? "local " + w.captured() : "@Local " + w.ask().label())
+                            + ": not one such there. In scope: " + String.join(", ", frame.stream()
+                            .map(x -> x.name() + ": " + ClassDesc.ofDescriptor(x.desc()).displayName()).toList()));
+                    return null;
+                }
+                toks.add(w.kind() + ":" + v.token());
+            }
+            String here = String.join(",", toks);
+            if (agreed == null) {
+                agreed = here;
+            } else if (!agreed.equals(here)) {
+                problem(m, what + ": its locals are " + agreed + " at one spot and " + here + " at another");
+                return null;
+            }
+        }
+        return agreed == null ? "-" : agreed;
     }
 
     /** A call (or field access) as an injection's {@code @At} names it. */
