@@ -1,6 +1,6 @@
 id = "opwgb"
 name = "OPWGB: Old Problems Will Go Back"
-version = "1.4.0"
+version = "1.4.1"
 authors = ["Hronosin"]
 icon = "icon.png"
 # A library: MiracleLoader finds its translator here for Fabric mods in mods/, and each mod it

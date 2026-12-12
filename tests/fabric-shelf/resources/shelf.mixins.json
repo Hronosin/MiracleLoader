@@ -6,7 +6,8 @@
     "ShelfMixin",
     "ShelfAccess",
     "PantryMixin",
-    "PantryAccess"
+    "PantryAccess",
+    "TwinMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -439,16 +439,20 @@ final class Mixins {
 
     void classMixin(String name, byte[] bytes, String side, List<String> targets, int defaultRequire) {
         ClassModel cm = ClassFile.of().parse(bytes);
-        tag = name.substring(name.lastIndexOf('/') + 1).replace('$', '_');
+        String baseTag = name.substring(name.lastIndexOf('/') + 1).replace('$', '_');
+        tag = baseTag;
         targetCount = targets.size();
         Parts p = parts(name, cm);
         int problemsBefore = problems.size();
         List<String> lines = new ArrayList<>();
         List<String> grafts = new ArrayList<>();
         List<String> grafted = new ArrayList<>();                       // their targets
+        List<String> graftedTags = new ArrayList<>();                   // and the names they were made with
         for (int i = 0; i < targets.size(); i++) {
             String t = targets.get(i);
             String g = graftName(name, i, targets.size());
+            // a graft's own names, each target's: a class extending two of them would get both
+            tag = baseTag + (targets.size() > 1 ? String.valueOf(i + 1) : "");
             if (game.known() && game.get(t).isEmpty()) {
                 if (t.startsWith("net/minecraft/") || t.startsWith("com/mojang/")) {
                     problem(name, "the game has no " + dots(t));
@@ -476,7 +480,11 @@ final class Mixins {
                 reaches(graft);
                 grafts.add(g);
                 grafted.add(t);
+                graftedTags.add(tag);
             }
+        }
+        if (grafts.size() == 1) {
+            tag = graftedTags.getFirst();       // the husk reaches into that one graft
         }
         if (problems.size() > problemsBefore) {
             return;

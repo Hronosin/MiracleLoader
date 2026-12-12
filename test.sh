@@ -894,7 +894,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.25.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.25.1 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1214,7 +1214,7 @@ expect_code opwgb-shelf 0
 expect opwgb-shelf "OPWGB: translating fabric-shelf.jar (once; then it waits in"
 expect opwgb-shelf "Shelf Mod (shelfmod 2.0.0)"
 expect opwgb-shelf "[shelfmod] plugin loaded for test.shelf.off: shelf true, lithium false"     # a config plugin, asking Mixin's service
-expect opwgb-shelf "[OPWGB] shelfmod: 5 mixin(s) applied, 1 left out by the mod's own config (OffMixin), 8 thing(s) of the game opened for it (its access widener, what its mixins reach)"
+expect opwgb-shelf "[OPWGB] shelfmod: 7 mixin(s) applied, 1 left out by the mod's own config (OffMixin), 8 thing(s) of the game opened for it (its access widener, what its mixins reach)"
 expect opwgb-shelf "harvest net.minecraft.world.level.Shelf.items[]:Ljava/lang/String;"         # @At(args = "array=get")
 expect opwgb-shelf "limb owner String (henshin!)"                                               # @Accessor @Mutable
 expect opwgb-shelf "field\$ShelfMixin\$reads int (ab ovo)"                                                  # @Unique with a first value
@@ -1235,6 +1235,8 @@ expect opwgb-shelf "super limb label()Ljava/lang/String;"
 expect opwgb-shelf "[FakeMinecraft] pantry=y1232 count=[figs4/4/2] secret=jamjam"                # @ModifyVariable, @Local, LocalRef, old-style capture, constants (x3, +2), @ModifyArgs (x10); @WrapMethod around them
 expect opwgb-shelf "stock(I)Ljava/lang/String;   modifyResult      <- shelfmod  [constant 1:I]"      # @ModifyConstant
 expect opwgb-shelf "[FakeMinecraft] pantry bag=FIGS~! box=crate:box"                               # @At("NEW"): wrapped, redirected; @ModifyReceiver
+expect opwgb-shelf "[shelfmod] twin: a Shelf labelled"                                            # one mixin, two targets,
+expect opwgb-shelf "[shelfmod] twin: a Pantry labelled"                                           # a field each (EntityCulling's case)
 expect opwgb-shelf "[shelfmod] pantry: add's result kept, total 32"                              # INVOKE_ASSIGN: after the store
 expect opwgb-shelf "[shelfmod] pantry: before the room's sum, n 3"                               # MixinExtras expressions: before a sum,
 expect opwgb-shelf "[FakeMinecraft] pantry shelf=jar1106<#3>"                                      # @(a field) in it, after a store, a lambda; @ModifyVariable at STORE
