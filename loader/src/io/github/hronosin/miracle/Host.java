@@ -25,4 +25,16 @@ interface Host {
 
     /** True if the class was already loaded, so patches for it can no longer apply. */
     boolean isAlreadyLoaded(String className);
+
+    /**
+     * Who is at work right now, before the patches are in (a mod's entrypoint class being made, its
+     * {@code transform()}), so a class loaded too early can be blamed on someone; null once they're in.
+     */
+    default void atWork(String who) {
+    }
+
+    /** Who was at work when the class was loaded, or null when nobody was said to be (since 1.24). */
+    default String loadedDuring(String className) {
+        return null;
+    }
 }

@@ -432,6 +432,7 @@ final class Mixins {
         final List<String> interfaces = new ArrayList<>();                 // what it implements
         final Set<String> declared = new HashSet<>();                      // instance name+desc
         final Set<String> ducks = new HashSet<>();                         // name+desc the mixin's interfaces want
+        final Map<String, String> superCalls = new LinkedHashMap<>();      // super limb name+desc -> the method's name
     }
 
     void classMixin(String name, byte[] bytes, String side, List<String> targets, int defaultRequire) {
@@ -623,6 +624,7 @@ final class Mixins {
         List<ClassDesc> ducks = cm.interfaces().stream().filter(i -> !byName(i.asInternalName())).map(ClassEntry::asSymbol).toList();
         List<String> wrong = new ArrayList<>();
         Map<String, List<CodeElement>> eggs = eggs(m, p);
+        p.superCalls.clear();                                              // this target's
         byte[] out;
         try {
             out = cf.build(ClassDesc.ofInternalName(g), cb -> {
@@ -698,6 +700,14 @@ final class Mixins {
                     cb.withMethod(renamed.get(key), map(mm.methodTypeSymbol(), m, g), flags,
                             mb -> mb.transformCode(code, body(m, p, g, view, renamed, wrong, true)));
                 }
+                // what the code calls of super: super limbs
+                for (var e : p.superCalls.entrySet()) {
+                    String key = e.getKey();
+                    Annotation limb = Annotation.of(ClassDesc.ofDescriptor(LIMB), AnnotationElement.ofString("superMethod",
+                            dots(t) + "#" + e.getValue()));
+                    cb.withMethod(key.substring(0, key.indexOf('(')), MethodTypeDesc.ofDescriptor(key.substring(key.indexOf('('))),
+                            ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, mb -> mb.with(RuntimeVisibleAnnotationsAttribute.of(limb)));
+                }
             });
         } catch (IllegalArgumentException | IllegalStateException e) {
             problem(m, "the graft for " + dots(t) + " can't be built: " + e.getMessage());
@@ -728,6 +738,19 @@ final class Mixins {
                 }
                 case FieldInstruction fi when fi.owner().asInternalName().equals(m) -> field(b, fi, m, p, g, gd, wrong);
                 case InvokeInstruction ii when ii.owner().asInternalName().equals(m) -> invoke(b, ii, m, p, g, gd, renamed, wrong);
+                case InvokeInstruction ii when instance && ii.opcode() == Opcode.INVOKESPECIAL && !ii.name().equalsString("<init>") -> {
+                    // super.name(...): a super limb, which the class makes, past its own override
+                    String name = ii.name().stringValue();
+                    MethodTypeDesc t = map(ii.typeSymbol(), m, g);
+                    if (ii.isInterface()) {
+                        wrong.add("calls " + dots(ii.owner().asInternalName()) + ".super." + name + "(), an interface's default: not yet");
+                        b.with(ii);
+                    } else {
+                        String limb = prefix + "super$" + tag + "$" + name;
+                        p.superCalls.put(limb + t.descriptorString(), name);
+                        b.invokeinterface(gd, limb, t);
+                    }
+                }
                 case InvokeInstruction ii -> {
                     String desc = ii.type().stringValue();
                     if (desc.contains("L" + m + ";")) {
@@ -1427,6 +1450,58 @@ final class Mixins {
                     lines.add(String.join("\t", "wrap", s.name(), s.desc(), "returnvalue", "-", "-", "-", "-", "-1", "0", "0", "-1",
                             owner, hname, hdesc, self, locals));
                 }
+                case "ModifyConstant" -> {
+                    if (!sugar.isEmpty()) {
+                        problem(m, what + ": @Local at a constant: not yet");
+                        continue;
+                    }
+                    for (AnnotationValue v : Dig.values(Dig.element(a, "constant"))) {
+                        Annotation cc = v instanceof AnnotationValue.OfAnnotation an ? an.annotation() : null;
+                        String[] k = cc == null ? null : Dig.constant(cc);
+                        if (k == null) {
+                            continue;                   // the reader said why
+                        }
+                        if (params < 1 || !h.parameterType(0).descriptorString().equals(k[0])
+                                || !h.returnType().descriptorString().equals(k[0])) {
+                            problem(m, what + ": takes and returns the constant's " + ClassDesc.ofDescriptor(k[0]).displayName()
+                                    + ", and doesn't");
+                            continue;
+                        }
+                        if (params - 1 > targetParams) {
+                            problem(m, what + ": takes " + params + " values, which doesn't fit the constant and the method's "
+                                    + targetParams);
+                            continue;
+                        }
+                        int ord = Dig.intValue(Dig.element(cc, "ordinal"), -1);
+                        lines.add(String.join("\t", "wrap", s.name(), s.desc(), "expression", "constant", "-", k[1], k[0],
+                                String.valueOf(ord), "0", "0", "-1", owner, hname, hdesc, self, "-"));
+                    }
+                }
+                case "WrapMethod" -> {
+                    if (s.desc().equals("*")) {
+                        problem(m, what + ": which " + s.name() + "? The game's classes tell, and they aren't here");
+                        continue;
+                    }
+                    MethodTypeDesc td = MethodTypeDesc.ofDescriptor(s.desc());
+                    if (params != td.parameterCount() + 1
+                            || !h.parameterType(params - 1).descriptorString().equals("L" + OPERATION + ";")) {
+                        problem(m, what + ": takes the method's " + td.parameterCount() + " arguments and an Operation, and doesn't");
+                        continue;
+                    }
+                    if (!sugar.isEmpty()) {
+                        problem(m, what + ": @Local or @Share in a @WrapMethod: not yet");
+                        continue;
+                    }
+                    boolean isStatic = tm != null ? tm.flags().has(AccessFlag.STATIC) : self.equals("0");
+                    int n = td.parameterCount() + (isStatic ? 0 : 1);
+                    if (n > 9) {
+                        problem(m, what + ": a method of " + n + " values (RGCT's wraps go to 9)");
+                        continue;
+                    }
+                    lines.add(String.join("\t", "wrap", s.name(), s.desc(), "method", "-", "-", "-", "-", "-1", String.valueOf(n),
+                            td.returnType().equals(ConstantDescs.CD_void) ? "1" : "0", isStatic ? "0" : "1",
+                            owner, hname, hdesc, self, "-"));
+                }
                 case "Redirect", "WrapOperation", "WrapWithCondition", "ModifyArg", "ModifyExpressionValue" -> {
                     Call call = call(atValue, atTarget, opcode, args);
                     if (call == null) {
@@ -1439,6 +1514,23 @@ final class Mixins {
                         case "ModifyArg" -> "modifyarg";
                         default -> "expression";
                     };
+                    if (call.kind().equals("new")) {
+                        if (k.equals("condition") || k.equals("modifyarg")) {
+                            problem(m, what + ": at a new: not yet");
+                            continue;
+                        }
+                        if (call.desc().equals("?")) {
+                            call = constructor(call.owner(), h, k.equals("operation") ? 1 : 0, k.equals("expression"), targetParams);
+                            if (call == null) {
+                                problem(m, what + ": which of " + dots(Dig.newTarget(atTarget, args)[0]) + "'s constructors? The handler doesn't say");
+                                continue;
+                            }
+                        }
+                    }
+                    if (call.kind().equals("constant") && (k.equals("redirect") || k.equals("modifyarg") || !sugar.isEmpty())) {
+                        problem(m, what + ": " + (sugar.isEmpty() ? "a constant can't be redirected" : "@Local at a constant") + ": not yet");
+                        continue;
+                    }
                     int n = call.values();
                     int extra = switch (k) {
                         case "redirect", "condition" -> params - n;
@@ -1709,7 +1801,52 @@ final class Mixins {
     private record Call(String kind, String owner, String name, String desc, int values, boolean isVoid) {
     }
 
+    /**
+     * The constructor of {@code owner} a handler at a bare {@code @At("NEW")} means: the first whose
+     * arguments the handler's start with ({@code operation}: then an Operation; for a changed result,
+     * the object itself), the rest no more than the target method's.
+     */
+    private Call constructor(String owner, MethodTypeDesc h, int operation, boolean result, int targetParams) {
+        if (!game.known()) {
+            return null;
+        }
+        for (MethodModel c : game.get(owner).map(ClassModel::methods).orElse(List.of())) {
+            if (!c.methodName().equalsString("<init>")) {
+                continue;
+            }
+            MethodTypeDesc t = c.methodTypeSymbol();
+            int n = result ? 1 : t.parameterCount();
+            if (h.parameterCount() < n + operation || h.parameterCount() - n - operation > targetParams) {
+                continue;
+            }
+            boolean fits = true;
+            for (int i = 0; i < t.parameterCount() && !result; i++) {
+                fits &= h.parameterType(i).equals(t.parameterType(i));
+            }
+            if (result && !h.parameterType(0).descriptorString().equals("L" + owner + ";")) {
+                fits = false;
+            }
+            if (fits) {
+                return new Call("new", owner, "<init>", t.descriptorString(), t.parameterCount(), false);
+            }
+        }
+        return null;
+    }
+
     private Call call(String atValue, String atTarget, int opcode, List<String> args) {
+        if (atValue.equals("CONSTANT")) {
+            String[] c = Dig.constantArgs(args);
+            return c == null ? null : new Call("constant", "-", c[1], c[0], 0, false);
+        }
+        if (atValue.equals("NEW")) {
+            String[] n = Dig.newTarget(atTarget, args);
+            if (n == null) {
+                return null;
+            }
+            // without the constructor's descriptor, the injection's case picks it by the handler
+            return new Call("new", n[0], "<init>", n[1] == null ? "?" : n[1],
+                    n[1] == null ? -1 : MethodTypeDesc.ofDescriptor(n[1]).parameterCount(), false);
+        }
         if (!atTarget.startsWith("L") || !atTarget.contains(";")) {
             return null;
         }

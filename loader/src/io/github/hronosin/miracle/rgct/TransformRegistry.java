@@ -2,6 +2,7 @@ package io.github.hronosin.miracle.rgct;
 
 import io.github.hronosin.miracle.Log;
 
+import java.lang.classfile.AccessFlags;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassHierarchyResolver;
 import java.lang.classfile.ClassModel;
@@ -164,6 +165,24 @@ public final class TransformRegistry {
         }
     }
 
+    /**
+     * A whole method a mod wraps (since 1.24): the body moves into a private static method of its
+     * own, the method calls it, and that call is wrapped as {@link WrapPatch}es are.
+     */
+    record MethodWrap(String modId, String method, String descriptor, Wraps.Layer layer) {
+        String label() {
+            return method + descriptor;
+        }
+
+        /** Where the body goes: a name no class has, one per method name (overloads differ by descriptor). */
+        String body() {
+            return BODY + method;
+        }
+    }
+
+    /** The prefix of a wrapped method's body ({@link MethodWrap}). */
+    static final String BODY = "rgct$wrapped$";
+
     record RawPatch(String modId, ClassTransform transform) {
     }
 
@@ -174,6 +193,7 @@ public final class TransformRegistry {
         final List<HookPatch> hooks = new ArrayList<>();
         final List<RedirectPatch> redirects = new ArrayList<>();
         final List<WrapPatch> wraps = new ArrayList<>();
+        final List<MethodWrap> methodWraps = new ArrayList<>();
         final List<RawPatch> raws = new ArrayList<>();
         final List<RawBytesPatch> rawBytes = new ArrayList<>();
         final List<Graft.Patch> grafts = new ArrayList<>();
@@ -364,10 +384,11 @@ public final class TransformRegistry {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(who + e.getMessage().replace("the call to redirect", "the call"), e);
         }
-        if (member.isNew()) {
-            throw new IllegalArgumentException(who + member.label() + " is a new: redirect it (Foo::new) instead");
-        }
         MethodTypeDesc type = MethodTypeDesc.ofDescriptor(member.desc());
+        if (member.isNew()) {
+            // a new (since 1.24) acts as a call that takes the constructor's arguments and returns the object
+            type = type.changeReturnType(ClassDesc.ofInternalName(member.owner()));
+        }
         boolean returnsVoid = type.returnType().equals(ConstantDescs.CD_void);
         if (returnsVoid && (kind == Wraps.Kind.WRAP || kind == Wraps.Kind.MODIFY_RESULT)) {
             throw new IllegalArgumentException(who + member.label() + " returns nothing"
@@ -387,6 +408,34 @@ public final class TransformRegistry {
         boolean sets = (here || wrap) && reads && EffectScan.setsLocals(fn);
         patchesFor(className).wraps.add(new WrapPatch(modId, method, descriptor, member,
                 new Wraps.Layer(modId, at, fn, kind, arg, here, reads, sets)));
+    }
+
+    /**
+     * A whole method wrapped (since 1.24): {@code fn} is a {@code Redirect.WrapCall<n>} (or
+     * {@code WrapDo<n>} for a void method) over the method's values, its object first when it has one.
+     */
+    synchronized void addMethodWrap(String className, String modId, String method, String descriptor, Object fn) {
+        checkOpen();
+        String who = "mod '" + modId + "', wrapMethod of " + className + "#" + method + ": ";
+        if (fn == null) {
+            throw new IllegalArgumentException(who + "the wrapper is null");
+        }
+        if (method == null || method.isBlank()) {
+            throw new IllegalArgumentException("method name is empty");
+        }
+        if (method.startsWith("<")) {
+            throw new IllegalArgumentException(who + "a constructor or a static initializer can't be wrapped whole"
+                    + " (its body can't move into another method): hook its head or its returns instead");
+        }
+        if (descriptor == null) {
+            throw new IllegalArgumentException(who + "a whole method is one method: name its descriptor too");
+        }
+        MethodTypeDesc type = MethodTypeDesc.ofDescriptor(descriptor);
+        Wraps.Kind kind = type.returnType().equals(ConstantDescs.CD_void) ? Wraps.Kind.WRAP_VOID : Wraps.Kind.WRAP;
+        String at = className + "#" + method + descriptor + " wrapMethod";
+        boolean reads = EffectScan.readsLocals(fn);
+        patchesFor(className).methodWraps.add(new MethodWrap(modId, method, descriptor,
+                new Wraps.Layer(modId, at, fn, kind, -1, false, reads, reads && EffectScan.setsLocals(fn))));
     }
 
     /** A macro's packages: named, and outside what never passes through RGCT. */
@@ -574,6 +623,10 @@ public final class TransformRegistry {
         p.hooks.forEach(h -> { if (!mods.contains(h.modId())) mods.add(h.modId()); });
         p.redirects.forEach(r -> { if (!mods.contains(r.modId())) mods.add(r.modId()); });
         p.wraps.forEach(w -> { if (!mods.contains(w.modId())) mods.add(w.modId()); });
+        p.methodWraps.forEach(w -> { if (!mods.contains(w.modId())) mods.add(w.modId()); });
+        p.grafts.forEach(g -> { if (!mods.contains(g.modId())) mods.add(g.modId()); });
+        p.sesames.forEach(o -> { if (!mods.contains(o.modId())) mods.add(o.modId()); });
+        p.implemented.forEach(i -> { if (!mods.contains(i.modId())) mods.add(i.modId()); });
         p.raws.forEach(r -> { if (!mods.contains(r.modId())) mods.add(r.modId()); });
         p.rawBytes.forEach(r -> { if (!mods.contains(r.modId())) mods.add(r.modId()); });
         return mods;
@@ -630,6 +683,11 @@ public final class TransformRegistry {
                 String label = nice == null ? w.label() : w.label() + " (" + nice + ")";
                 lines.add(String.format("    %-28s %-17s <- %s  [%s]", label, w.what(), w.modId(), w.call().label()));
             }
+            for (MethodWrap w : e.getValue().methodWraps) {
+                String nice = readable.get(e.getKey() + "#" + w.label());
+                String label = nice == null ? w.label() : w.label() + " (" + nice + ")";
+                lines.add(String.format("    %-28s %-17s <- %s  [the whole method]", label, "wrapMethod", w.modId()));
+            }
             for (Graft.Patch g : e.getValue().grafts) {
                 lines.add(String.format("    %-28s %-17s <- %s  [+ %s]", "<graft>", "graft", g.modId(), g.what()));
             }
@@ -676,6 +734,11 @@ public final class TransformRegistry {
             for (WrapPatch w : e.getValue().wraps) {
                 String nice = readable.get(e.getKey() + "#" + w.label());
                 String line = cls + "#" + (nice != null ? nice : w.label()) + " " + w.what() + " [" + w.call().label() + "]";
+                counted.computeIfAbsent(w.modId(), k -> new TreeMap<>()).merge(line, 1, Integer::sum);
+            }
+            for (MethodWrap w : e.getValue().methodWraps) {
+                String nice = readable.get(e.getKey() + "#" + w.label());
+                String line = cls + "#" + (nice != null ? nice : w.label()) + " wrapMethod [the whole method]";
                 counted.computeIfAbsent(w.modId(), k -> new TreeMap<>()).merge(line, 1, Integer::sum);
             }
             for (Graft.Patch g : e.getValue().grafts) {
@@ -821,8 +884,13 @@ public final class TransformRegistry {
 
         byte[] out = patches.hooks.isEmpty() && redirects.isEmpty() && patches.wraps.isEmpty() && patches.raws.isEmpty()
                 && patches.grafts.isEmpty() && patches.sesames.isEmpty() && patches.implemented.isEmpty() ? bytes : cf.transformClass(model, transform);
+        if (!patches.methodWraps.isEmpty()) {
+            // after everything else: what other mods did to the method is inside what's wrapped, as under Mixin
+            out = wrapMethods(className, cf, out, patches.methodWraps, new Supers(resolverLoader));
+        }
         if (patches.hooks.isEmpty() && patches.redirects.isEmpty() && patches.wraps.isEmpty() && patches.raws.isEmpty()
                 && patches.grafts.isEmpty() && patches.sesames.isEmpty() && patches.implemented.isEmpty()
+                && patches.methodWraps.isEmpty()
                 && patches.rawBytes.isEmpty() && fromMacros.stream().allMatch(r -> calls.get(r)[0] <= 0)) {
             return bytes;   // the pool named the call, but no code makes it (a method handle, say)
         }
@@ -868,7 +936,7 @@ public final class TransformRegistry {
                         + ", but no such method with a body exists. Wrong game version?");
             } else if (found == 0) {
                 Log.warn("RGCT: mod '" + w.modId() + "' has a " + w.what() + " of " + w.call().label() + " in " + className
-                        + "#" + w.label() + ", but that method never makes that call"
+                        + "#" + w.label() + ", but that method never " + (w.call().isConstant() ? "loads that constant" : "makes that call")
                         + (w.call().encore() > 0 ? " that many times" : "") + ". Wrong game version?");
             }
         }
@@ -883,6 +951,84 @@ public final class TransformRegistry {
             }
         }
         return out;
+    }
+
+    /**
+     * Each wrapped method's body moved into {@code rgct$wrapped$<name>}, private, static and
+     * synthetic (its object, if it has one, the first argument: the code reads it as {@code this}
+     * from the same slot), the method left calling it; then that call wrapped by every mod's layer.
+     */
+    private static byte[] wrapMethods(String className, ClassFile cf, byte[] bytes, List<MethodWrap> wraps, Supers supers) {
+        ClassModel model = cf.parse(bytes);
+        ClassDesc self = model.thisClass().asSymbol();
+        boolean isInterface = model.flags().has(java.lang.reflect.AccessFlag.INTERFACE);
+        Map<String, MethodWrap> first = new LinkedHashMap<>();          // name + descriptor -> its first wrap
+        wraps.forEach(w -> first.putIfAbsent(w.label(), w));
+        Map<String, MethodTypeDesc> bodies = new LinkedHashMap<>();      // name + descriptor -> the body's descriptor
+        for (MethodModel mm : model.methods()) {
+            String key = mm.methodName().stringValue() + mm.methodType().stringValue();
+            if (first.containsKey(key) && mm.code().isPresent()) {
+                boolean isStatic = mm.flags().has(java.lang.reflect.AccessFlag.STATIC);
+                MethodTypeDesc t = mm.methodTypeSymbol();
+                bodies.put(key, isStatic ? t : t.insertParameterTypes(0, self));
+            }
+        }
+        for (MethodWrap w : wraps) {
+            if (!bodies.containsKey(w.label())) {
+                Log.warn("RGCT: mod '" + w.modId() + "' wraps " + className + "#" + w.label()
+                        + " whole, but no such method with a body exists. Wrong game version?");
+            }
+        }
+        if (bodies.isEmpty()) {
+            return bytes;
+        }
+        byte[] split = cf.transformClass(model, (clb, cle) -> {
+            if (!(cle instanceof MethodModel mm) || !bodies.containsKey(mm.methodName().stringValue() + mm.methodType().stringValue())) {
+                clb.with(cle);
+                return;
+            }
+            String key = mm.methodName().stringValue() + mm.methodType().stringValue();
+            MethodTypeDesc bodyType = bodies.get(key);
+            String body = first.get(key).body();
+            // the body: the code as it is, and what's about the code (exceptions); the rest stays with the method
+            clb.withMethod(body, bodyType, ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC | ClassFile.ACC_SYNTHETIC, mb -> {
+                for (var me : mm) {
+                    if (me instanceof java.lang.classfile.CodeModel || me instanceof java.lang.classfile.attribute.ExceptionsAttribute) {
+                        mb.with(me);
+                    }
+                }
+            });
+            clb.withMethod(mm.methodName(), mm.methodType(), mm.flags().flagsMask(), mb -> {
+                for (var me : mm) {
+                    if (!(me instanceof java.lang.classfile.CodeModel) && !(me instanceof AccessFlags)) {
+                        mb.with(me);
+                    }
+                }
+                mb.withCode(cb -> {
+                    int slot = 0;
+                    for (ClassDesc p : bodyType.parameterList()) {
+                        TypeKind k = TypeKind.from(p);
+                        cb.loadLocal(k, slot);
+                        slot += k.slotSize();
+                    }
+                    cb.invokestatic(self, body, bodyType, isInterface);
+                    cb.return_(TypeKind.from(bodyType.returnType()));
+                });
+            });
+        });
+        List<WrapPatch> calls = new ArrayList<>();
+        for (MethodWrap w : wraps) {
+            MethodTypeDesc bodyType = bodies.get(w.label());
+            if (bodyType != null) {
+                calls.add(new WrapPatch(w.modId(), w.method(), w.descriptor(), new CallScan.Member(
+                        java.lang.invoke.MethodHandleInfo.REF_invokeStatic, className.replace('.', '/'), w.body(),
+                        bodyType.descriptorString()), w.layer()));
+            }
+        }
+        Map<WrapPatch, int[]> hits = new IdentityHashMap<>();
+        calls.forEach(c -> hits.put(c, new int[] {-1}));
+        return cf.transformClass(cf.parse(split), hookTransform(className, List.of(), List.of(), calls,
+                Collections.newSetFromMap(new IdentityHashMap<>()), new IdentityHashMap<>(), new IdentityHashMap<>(), hits, supers));
     }
 
     private List<MacroPatch> macrosCovering(String className) {
@@ -1024,7 +1170,7 @@ public final class TransformRegistry {
 
                     Injector injector = new Injector(shape,
                             ids(found.get(Where.HEAD)), ids(found.get(Where.RETURN)), headSite, returnSite, here, calls,
-                            NewPlan.of(className, mm, here), supers, atCalls, callHits, wrapped, wrapHits, Lv.of(mm, shape));
+                            NewPlan.of(className, mm, here, wrapped), supers, atCalls, callHits, wrapped, wrapHits, Lv.of(mm, shape));
                     if (injector.isEmpty()) {
                         clb.with(cle);
                     } else {
@@ -1155,11 +1301,13 @@ public final class TransformRegistry {
     static final class NewPlan {
         final java.util.BitSet dropped = new java.util.BitSet();
         final Map<Integer, RedirectPatch> replaced = new java.util.HashMap<>();
+        final Map<Integer, List<WrapPatch>> wrapped = new java.util.HashMap<>();   // a new's layers, outermost first (since 1.24)
 
-        static NewPlan of(String className, MethodModel mm, List<RedirectPatch> redirects) {
-            if (redirects.stream().noneMatch(r -> r.call().isNew())) {
+        static NewPlan of(String className, MethodModel mm, List<RedirectPatch> redirects, List<WrapPatch> wraps) {
+            if (redirects.stream().noneMatch(r -> r.call().isNew()) && wraps.stream().noneMatch(w -> w.call().isNew())) {
                 return null;
             }
+            Map<WrapPatch, int[]> times = new IdentityHashMap<>();   // each wrap's news so far, for its encore
             List<CodeElement> code = mm.code().orElseThrow().elementList();
             NewPlan plan = new NewPlan();
             java.util.ArrayDeque<int[]> open = new java.util.ArrayDeque<>();      // {NEW index, DUP index or -1}
@@ -1194,9 +1342,28 @@ public final class TransformRegistry {
                             break;
                         }
                     }
+                    List<WrapPatch> layers = new ArrayList<>();
+                    for (WrapPatch w : wraps) {
+                        if (w.call().isNew() && w.call().matches(ii)) {
+                            int k = times.computeIfAbsent(w, x -> new int[1])[0]++;
+                            if (w.call().encore() < 0 || w.call().encore() == k) {
+                                layers.add(w);
+                            }
+                        }
+                    }
+                    if (!layers.isEmpty()) {
+                        if (made[1] < 0) {
+                            Log.warn("RGCT: mod '" + layers.getFirst().modId() + "' wraps " + layers.getFirst().call().label() + " in "
+                                    + className + "#" + layers.getFirst().label() + ", but one of those isn't the usual NEW, DUP: left alone.");
+                        } else {
+                            plan.dropped.set(made[0]);
+                            plan.dropped.set(made[1]);
+                            plan.wrapped.put(i, layers);
+                        }
+                    }
                 }
             }
-            return plan.replaced.isEmpty() ? null : plan;
+            return plan.replaced.isEmpty() && plan.wrapped.isEmpty() ? null : plan;
         }
     }
 
@@ -1217,12 +1384,16 @@ public final class TransformRegistry {
         private final Map<WrapPatch, int[]> wrapHits;
         private final List<Lv> lvt;
         private final boolean fields;     // a patch here names a field: field instructions are looked at too
+        private final boolean constants;  // a patch here names a constant: constant loads are looked at too
         private final Set<String> elementFields;   // array fields whose element reads a patch here names
         private FieldInstruction pendingElement;   // such a field, just read: the next array load is its element
         private final Map<AtCall, int[]> seen = new IdentityHashMap<>();   // how many of its call so far, in this method
         private final Map<Object, int[]> encores = new IdentityHashMap<>(); // the same, for redirects and wraps with an encore
         private int returnTemp = -1;
         private int at = -1;                    // which element of the original code is being looked at
+        private boolean made;                   // in a constructor, past super(...) or this(...): this is an object (since 1.24)
+        private boolean superJustCalled;
+        private final java.util.ArrayDeque<String> newsOpen = new java.util.ArrayDeque<>();
 
         Injector(MethodShape shape, int[] headIds, int[] returnIds, int headSite, int returnSite,
                  List<RedirectPatch> redirects, Map<RedirectPatch, int[]> calls, NewPlan news, Supers supers,
@@ -1231,6 +1402,8 @@ public final class TransformRegistry {
             this.lvt = lvt;
             this.fields = redirects.stream().anyMatch(r -> r.call().isField()) || wraps.stream().anyMatch(w -> w.call().isField())
                     || atCalls.stream().anyMatch(a -> a.call().isField());
+            this.constants = redirects.stream().anyMatch(r -> r.call().isConstant()) || wraps.stream().anyMatch(w -> w.call().isConstant())
+                    || atCalls.stream().anyMatch(a -> a.call().isConstant());
             Set<String> elements = new HashSet<>();
             java.util.stream.Stream.of(redirects.stream().map(RedirectPatch::call), wraps.stream().map(WrapPatch::call),
                             atCalls.stream().map(AtCall::call)).flatMap(x -> x)
@@ -1274,19 +1447,44 @@ public final class TransformRegistry {
         @Override
         public void accept(CodeBuilder b, CodeElement e) {
             at++;
+            if (shape.isCtor() && !made) {
+                if (superJustCalled) {
+                    made = true;
+                } else if (e instanceof java.lang.classfile.instruction.NewObjectInstruction n) {
+                    newsOpen.push(n.className().asInternalName());
+                } else if (e instanceof InvokeInstruction init && init.opcode() == java.lang.classfile.Opcode.INVOKESPECIAL
+                        && init.name().equalsString("<init>")) {
+                    if (!newsOpen.isEmpty() && newsOpen.peek().equals(init.owner().asInternalName())) {
+                        newsOpen.pop();
+                    } else {
+                        superJustCalled = true;         // super(...) or this(...): from the next instruction on
+                    }
+                }
+            }
+            List<WrapPatch> newLayers = null;   // a wrapped new: its layers, around the constructor (or its redirect)
+            RedirectPatch newRedirect = null;
             if (news != null) {
                 if (news.dropped.get(at)) {
                     return;                     // the NEW and DUP of a redirected new: the factory makes the object
                 }
                 RedirectPatch r = news.replaced.get(at);
+                newLayers = news.wrapped.get(at);
                 if (r != null) {
                     calls.get(r)[0]++;
-                    b.invokedynamic(DynamicCallSiteDesc.of(BOOTSTRAP, "redirect", r.siteType(), r.id()));
-                    return;
+                    if (newLayers == null) {
+                        b.invokedynamic(DynamicCallSiteDesc.of(BOOTSTRAP, "redirect", r.siteType(), r.id()));
+                        return;
+                    }
+                    newRedirect = r;
+                }
+                if (newLayers != null) {
+                    newLayers.forEach(w -> wrapHits.get(w)[0]++);
                 }
             }
-            InvokeInstruction ii = e instanceof InvokeInstruction call ? call
-                    : e instanceof FieldInstruction f && fields ? asCall(f) : null;
+            InvokeInstruction ii = newLayers != null ? asNew((InvokeInstruction) e)
+                    : e instanceof InvokeInstruction call ? call
+                    : e instanceof FieldInstruction f && fields ? asCall(f)
+                    : e instanceof java.lang.classfile.instruction.ConstantInstruction c && constants ? asConstant(c) : null;
             if (!elementFields.isEmpty()) {
                 if (e instanceof FieldInstruction f && elementFields.contains(f.name().stringValue())
                         && (f.opcode() == java.lang.classfile.Opcode.GETFIELD || f.opcode() == java.lang.classfile.Opcode.GETSTATIC)
@@ -1298,19 +1496,19 @@ public final class TransformRegistry {
                 }
             }
             if (ii != null && (!redirects.isEmpty() || !atCalls.isEmpty() || !wraps.isEmpty())) {
-                List<AtCall> here = callsHere(ii);
+                List<AtCall> here = newLayers != null ? List.of() : callsHere(ii);
                 for (AtCall a : here) {
                     before(b, a);
                 }
-                RedirectPatch replaced = null;
-                for (RedirectPatch r : redirects) {
+                RedirectPatch replaced = newRedirect;
+                for (RedirectPatch r : newLayers != null ? List.<RedirectPatch>of() : redirects) {
                     if (!r.call().isNew() && r.call().matches(ii, r.macro() != null ? null : supers) && encore(r, r.call())) {
                         calls.get(r)[0]++;
                         replaced = r;
                         break;
                     }
                 }
-                List<WrapPatch> layers = wrapsHere(ii);
+                List<WrapPatch> layers = newLayers != null ? newLayers : wrapsHere(ii);
                 // The arguments (and receiver) are already on the stack, exactly as the call wanted them.
                 if (!layers.isEmpty()) {
                     boolean receiver = ii.opcode() != java.lang.classfile.Opcode.INVOKESTATIC;
@@ -1414,6 +1612,41 @@ public final class TransformRegistry {
             return InvokeInstruction.of(isStatic ? java.lang.classfile.Opcode.INVOKESTATIC : java.lang.classfile.Opcode.INVOKEVIRTUAL, ref);
         }
 
+        /** A constructor call ({@code new}) as the call it acts as: {@code static T <new>(args)}, the object made and returned. */
+        private static InvokeInstruction asNew(InvokeInstruction init) {
+            var pool = java.lang.classfile.constantpool.ConstantPoolBuilder.of();
+            var ref = pool.methodRefEntry(pool.classEntry(init.owner().asSymbol()),
+                    pool.nameAndTypeEntry(NEW, init.typeSymbol().changeReturnType(init.owner().asSymbol())));
+            return InvokeInstruction.of(java.lang.classfile.Opcode.INVOKESTATIC, ref);
+        }
+
+        /** {@link #asNew}'s pseudo-method name. */
+        private static final String NEW = "<new>";
+
+        /** A constant load as the call it acts as: {@code T <constant>T:value()}, static; null for one RGCT doesn't name (null, a class). */
+        private static InvokeInstruction asConstant(java.lang.classfile.instruction.ConstantInstruction c) {
+            java.lang.constant.ConstantDesc v = c.constantValue();
+            String type;
+            switch (v) {
+                case Integer x -> type = "I";
+                case Long x -> type = "J";
+                case Float x -> type = "F";
+                case Double x -> type = "D";
+                case String x -> type = "Ljava/lang/String;";
+                case null, default -> {
+                    return null;
+                }
+            }
+            var pool = java.lang.classfile.constantpool.ConstantPoolBuilder.of();
+            var ref = pool.methodRefEntry(pool.classEntry(ConstantDescs.CD_Object),
+                    pool.nameAndTypeEntry(Rgct.CONSTANT + type + ":" + v, MethodTypeDesc.ofDescriptor("()" + type)));
+            return InvokeInstruction.of(java.lang.classfile.Opcode.INVOKESTATIC, ref);
+        }
+
+        private static final DirectMethodHandleDesc CONSTANT_HANDLE = MethodHandleDesc.ofMethod(
+                DirectMethodHandleDesc.Kind.STATIC, ClassDesc.of("java.lang.invoke.MethodHandles"), "constant",
+                MethodTypeDesc.of(ConstantDescs.CD_MethodHandle, ConstantDescs.CD_Class, ConstantDescs.CD_Object));
+
         /** The element read after an array field's read, as the call it acts as: {@code T <element>name(T[], int)}, static. */
         private static InvokeInstruction asElement(FieldInstruction f) {
             ClassDesc array = f.typeSymbol();
@@ -1431,6 +1664,22 @@ public final class TransformRegistry {
         /** The call itself, as a constant method handle: what the innermost layer calls. */
         private static java.lang.constant.ConstantDesc original(InvokeInstruction ii) {
             String name = ii.name().stringValue();
+            if (name.equals(NEW)) {                            // a new: the constructor, making the object
+                return MethodHandleDesc.ofConstructor(ii.owner().asSymbol(), ii.typeSymbol().parameterArray());
+            }
+            if (name.startsWith(Rgct.CONSTANT)) {              // a constant: MethodHandles.constant(T.class, value)
+                ClassDesc type = ii.typeSymbol().returnType();
+                String text = name.substring(name.indexOf(':') + 1);
+                java.lang.constant.ConstantDesc value = switch (type.descriptorString()) {
+                    case "I" -> Integer.valueOf(text);
+                    case "J" -> Long.valueOf(text);
+                    case "F" -> Float.valueOf(text);
+                    case "D" -> Double.valueOf(text);
+                    default -> text;
+                };
+                return java.lang.constant.DynamicConstantDesc.ofNamed(ConstantDescs.BSM_INVOKE, "constant",
+                        ConstantDescs.CD_MethodHandle, CONSTANT_HANDLE, type, value);
+            }
             if (name.startsWith(Rgct.ELEMENT)) {               // an array element: MethodHandles.arrayElementGetter(T[].class)
                 return java.lang.constant.DynamicConstantDesc.ofNamed(ConstantDescs.BSM_INVOKE, "element",
                         ConstantDescs.CD_MethodHandle, ARRAY_ELEMENT_GETTER, ii.typeSymbol().parameterType(0));
@@ -1568,7 +1817,7 @@ public final class TransformRegistry {
             for (Lv v : lvt) {
                 // this rides along too, for Here.self(): not in a constructor, where it may not be made yet
                 if (v.from() <= here && here < v.to()
-                        && !(v.slot() == 0 && !shape.isStatic() && (shape.isCtor() || !v.name().equals("this")))) {
+                        && !(v.slot() == 0 && !shape.isStatic() && (shape.isCtor() && !made || !v.name().equals("this")))) {
                     out.add(v);
                 }
             }

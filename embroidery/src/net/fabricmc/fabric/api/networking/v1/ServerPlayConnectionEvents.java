@@ -8,6 +8,14 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 /** Miracle Embroidery's stand-in for Fabric API's: players coming into the world and leaving it. */
 public final class ServerPlayConnectionEvents {
 
+    /** A player's connection is starting: the time to register its own receivers. */
+    public static final Event<Init> INIT = EventFactory.createArrayBacked(Init.class,
+            callbacks -> (handler, server) -> {
+                for (Init c : callbacks) {
+                    c.onPlayInit(handler, server);
+                }
+            });
+
     /** A player is in the world, ready for payloads. */
     public static final Event<Join> JOIN = EventFactory.createArrayBacked(Join.class,
             callbacks -> (handler, sender, server) -> {
@@ -25,6 +33,11 @@ public final class ServerPlayConnectionEvents {
             });
 
     private ServerPlayConnectionEvents() {
+    }
+
+    @FunctionalInterface
+    public interface Init {
+        void onPlayInit(ServerGamePacketListenerImpl handler, MinecraftServer server);
     }
 
     @FunctionalInterface

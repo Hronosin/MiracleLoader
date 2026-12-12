@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.22.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.24.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -419,6 +419,27 @@ rgct.target("net.minecraft.world.entity.LivingEntity")
 - **The cost**: the values reach `original` boxed, which escape analysis usually takes back out, and each layer is bound once, as a constant the JIT inlines through. For no cost at all, one mod can `redirect`.
 - **Checked at startup**: wrapping a void call with `wrap` (or the other way round), or changing an argument the call doesn't have, stops the game saying why; a wrapper whose `original` is the wrong shape stops it the first time the call is made. A call the method never makes is warned about. In the report and `miracle.lock`: `main  wrap  <- my-mod  [...Player.getJumpPower()F]`, `modifyArg 1`, `modifyResult`.
 
+**More than calls are calls** (since 1.24). Whatever takes a call takes these too:
+
+- **A `new`**: `Foo::new`, or `Rgct.construct("pkg.Foo", "(I)V")` by strings, acts as a call that takes the constructor's arguments and returns the object. Wrap it, change an argument, change the object made; redirecting one was there since 1.6.
+- **A constant** in the code: `Rgct.constant(0.42f)` (an `int`, `long`, `float`, `double` or `String`) acts as a static call that returns it, wherever the method loads it (`iconst_1`, `bipush`, `ldc` alike); `encore` picks one of several. Mixin's `@ModifyConstant`.
+
+```java
+.modifyResult(Rgct.constant(0.42f), (Float jump) -> jump * 2)
+.wrap(Player::new, (String name, Redirect.Call1<String, Player> original) -> original.call(name + "!"))
+```
+
+**The whole method: `wrapMethod`** (since 1.24). A wrapper around everything the method does, its body as `original`, with whatever other mods did inside it. Mixin's `@WrapMethod`, MixinExtras' really.
+
+```java
+rgct.target("net.minecraft.world.entity.LivingEntity").method("getJumpPower", "()F")
+    .wrapMethod((LivingEntity self, Redirect.Call1<LivingEntity, Float> original) -> original.call(self) * 2);
+```
+
+- The wrapper gets the method's values, its object first unless it's static, and `original`, to call once, never, or many times; `wrapMethodVoid` for a method that returns nothing. Several mods' wrappers nest, the first in load order outermost.
+- The body moves into a private static method of its own (`rgct$wrapped$<name>`), and the method calls it through the wrappers. Every other hook of the method, any mod's, is inside: that's what `original` runs.
+- One method, so its descriptor is required. A constructor can't be wrapped whole: its body can't leave it.
+
 ### At a call: `atCall` / `afterCall` / `interceptCall`
 
 `atHead` and `atReturn` are the method's two ends. Often the moment that matters is in the middle: right before the game asks for the jump power, right after it sets the speed. Name the call, like a redirect's, and the hook runs there:
@@ -525,6 +546,8 @@ rgct.target("net.minecraft.world.entity.LivingEntity").graft(Jumpy.class);
 - **In the report and `miracle.lock`**: `[+ Jumpy: limb noJumpDelay int, limb jumpOutOfFluid(D)V]`, `graft [...Jumpy: 0 field(s), 2 limb(s)]`. Fields and limbs can share a graft.
 - **A final field: `@Henshin`.** Japanese 変身, "transform!", as heroes shout it: on a limb's setter of a `final` field, the field loads without `final` and the limb sets it. Mixin's `@Mutable`. The report says `limb defaultFlySpeed float (henshin!)`, the lock `henshin`. A `static final` constant the game was compiled with (a number, a string) is already copied into its code: setting the field doesn't change those copies.
 
+**Super limbs** (since 1.24): `@Limb(superMethod = "pkg.Foo#name")` calls the method as `super.name(...)` in the class would, past the class's own override: what a mixin's `super` calls become under OPWGB. Checked when it's called, not when the class loads.
+
 ### Sesame: opening the game's doors
 
 A limb reaches one member for one mod's graft. Sometimes the mod's own code needs the door open: a private class to name, a method to call from anywhere, a `final` field to set. Ali Baba's words, said as the class loads (since 1.22):
@@ -552,6 +575,8 @@ An interface can be added to a game class the same way, by name, as it loads (si
 ### The one rule
 
 **Don't touch game classes inside `transform()`.** Patches are still being collected at that point, so the class would load unpatched. The loader catches this and refuses to start, naming the mod. An honest crash right away beats a patch that silently didn't apply half an hour into a session.
+
+That goes for the mod's main class itself, as Java loads it: to check its code, Java loads the classes it has to compare. A `new MyBlock(...)` returned as a `Block` there loads `Block` (and what it extends) before any patch is in. Make such things in a class of their own, as `examples/hallelujah` does (`Made`); since 1.24 the refusal says who loaded the class, and when.
 
 ## Machina Temporis: old calls on a new Java
 
@@ -769,6 +794,7 @@ What a mixin becomes, everything through RGCT, so it's in the report and in `mir
 
 - **A class mixin is a graft.** Its instance methods are a graft interface's default methods (`this` is the game's object); its own fields, the graft's fields (their first values are eggs, `@AbOvo`); its `@Shadow` fields and methods, limbs (`@Mutable` is `@Henshin`); what it `implements`, the game class implements. What's left of the mixin class is its static members.
 - **Its injections are hooks**, registered by the mod's entrypoint (OPWGB's) from a plan the translator wrote: `@Inject` at `HEAD`, `RETURN`, `TAIL` (a constructor's too) is `interceptHead`/`interceptReturn`, at a call `interceptCall` (`shift = AFTER`: `interceptAfterCall`), cancellable with a `CallbackInfo`; `@Overwrite`, said or not (a mixin method with a target method's name and descriptor replaces it, as in Mixin), is an `interceptHead` that always cancels; `@Redirect`, `@WrapOperation`, `@WrapWithCondition` are wraps, of calls, field reads and writes, and elements of array fields (`args = "array=get"`); `@ModifyArg`, `@ModifyExpressionValue` and `@ModifyReturnValue` are `modifyArg`, `modifyResult` and a return value set. Handlers that take the target method's arguments get them; `ordinal` is `encore`.
+- **Whole methods, news and constants** (since 1.24): `@WrapMethod` is `wrapMethod`; `@At("NEW")` (by the class, the constructor, or the constructor as a factory, `(I)Lpkg/Foo;`) under `@WrapOperation`, `@Redirect` or `@ModifyExpressionValue` wraps the `new`; `@ModifyConstant` and `@At("CONSTANT")` change a constant. A mixin's `super.foo()` is a super limb.
 - **Locals are worked out when translating** (since 1.22): `@Local` (by type, `ordinal`, `name`, `index`, `argsOnly`, as Mixin counts), `@ModifyVariable` and old-style capture are resolved against the game's own method to a local's name or an argument's number, the same at every spot or refused; the handler gets them through `ctx.local`/`here.local`, and what it sets in a `LocalRef` goes back with `setLocal`. `@Share` values live for one call of the method.
 - **What a mixin reaches is opened** (since 1.22): its access widener's lines become `sesame`s, and so does whatever of the game its code names that isn't public (under Mixin that code sat in the target's package). Static `@Shadow`s, static accessors and invokers (constructors too) and what the mixin `extends` are reached directly.
 - **An accessor mixin** (`@Accessor`, `@Invoker`) is grafted as it is, its methods made limbs.
@@ -779,7 +805,7 @@ What a mixin becomes, everything through RGCT, so it's in the report and in `mir
 
 **All or nothing.** A mod with anything the translator can't do yet isn't translated at all, and the game doesn't start, saying, for each such mod, what's in the way; half a mod is worse than none. Take it out of `mods/`, or wait. `miracle exhume` says the same without starting anything.
 
-Checked on Minecraft 26.3: **FerriteCore** runs on the client and on a dedicated server, and does what it's for: on one world, after GC, a server's heap holds 106.7 MB with it against 114.9 MB without, its 61,000 neighbor tables, 35,000 property arrays and 34,000 tables of tables replaced by FerriteCore's own maps. Since 1.22, **Entity Texture Features** (44 mixins, `@Local`s, `@Share`s, an access widener) and **Cloth Config** (with the library it carries inside) run on the client too. Since 1.23, with [Miracle Embroidery](#miracle-embroidery-fabric-api) for Fabric API, **AppleSkin**, **Xaero's Minimap**, **Simple Voice Chat** and **YACL** run on the client together, the minimap drawing. Of 30 popular Fabric mods, 13 translate whole (7 in 1.22); OPWGB says what the rest need, of Fabric API now too: most often `@WrapMethod`, `@At("NEW")`, `@ModifyConstant`, `@ModifyArgs`, and Fabric API's renderer. [docs/IDEAS.md](docs/IDEAS.md) has the order.
+Checked on Minecraft 26.3: **FerriteCore** runs on the client and on a dedicated server, and does what it's for: on one world, after GC, a server's heap holds 106.7 MB with it against 114.9 MB without, its 61,000 neighbor tables, 35,000 property arrays and 34,000 tables of tables replaced by FerriteCore's own maps. Since 1.22, **Entity Texture Features** (44 mixins, `@Local`s, `@Share`s, an access widener) and **Cloth Config** (with the library it carries inside) run on the client too. Since 1.23, with [Miracle Embroidery](#miracle-embroidery-fabric-api) for Fabric API, **AppleSkin**, **Xaero's Minimap**, **Simple Voice Chat** and **YACL** run on the client together, the minimap drawing. Since 1.24, **Entity Model Features**, **Not Enough Animations** (with the library it carries) and **GeckoLib** run with them. Of 30 popular Fabric mods, 18 translate whole (13 in 1.23, 7 in 1.22); OPWGB says what the rest need, of Fabric API too: most often MixinExtras' expressions, `@ModifyArgs`, `@ModifyReceiver`, and Fabric API's renderer. [docs/IDEAS.md](docs/IDEAS.md) has the order.
 
 Without OPWGB in `mods/`, a Fabric mod is skipped with a word saying what it is.
 
@@ -806,6 +832,7 @@ mods/
 - **What it brings (0.1):** events and their phases (`Event`, `EventFactory`), the server's lifecycle, server and client ticks, entities loading and unloading, players copied on respawn, block attacks and breaks, commands (`CommandRegistrationCallback`), networking with payloads both ways (`PayloadTypeRegistry`, `ServerPlayNetworking`, `ClientPlayNetworking`, joins and leaves), key mappings, HUD elements (before, after and around vanilla's 24), picture-in-picture renderers, resource reload listeners, permission checks without a permissions mod (the vanilla level), particle textures of block models; Fabric API's access wideners (what a mod names), and its interfaces injected into the game's classes (`model.particleMaterial(level, pos, state)`).
 - **What Fabric does, when Fabric does it.** Mods' entrypoints run in `Minecraft`'s constructor, as under Fabric (their keys get saved with the options); registries freeze after them (the game's own bootstrap waits); each mod's `data/` and `assets/` are a pack right above vanilla's, through MiracleToolChain's Scripture, so a mod's shaders, textures and recipes are there.
 - **Honest about the rest.** OPWGB checks a mod against Embroidery's classes, members, and what Fabric API injects into the game, before translating it, and says what's missing instead of letting it crash later: `it calls BlockStateModel.emitQuads(), which Fabric API adds to the game and Miracle Embroidery doesn't yet`.
+- **Since 0.2** (with 1.24): client commands (`ClientCommandRegistrationCallback`, run on the client, completed among the server's), `PlayerLookup`, connections' `INIT` and each connection's own receivers, `canSend` both ways, and `PayloadTypeRegistryImpl`, an inside class some mods reach for anyway.
 - **Both sides.** On a dedicated server, client mixins and client mods stay out, as under Fabric; checked with AppleSkin, FerriteCore and Simple Voice Chat (its voice server and `/voicechat` up).
 - **Its own work.** Embroidery's code is new, not Fabric API's: the same classes and names, so translated mods link to them, and RGCT behind them.
 
@@ -1243,6 +1270,7 @@ Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md]
 - [x] 1.22: OPWGB's second round: access wideners (and RGCT's `sesame`), `@Local`/`@Share`/`@ModifyVariable`/local capture, `@Inject` at a call (RGCT's `interceptAfterCall` for `shift = AFTER`), static and inherited members, jars inside jars, every entrypoint; Entity Texture Features and Cloth Config run on 26.3
 - [x] 1.21.1: **Minecraft 26.4**: MiracleToolChain and Event Horizon run on it through fallbacks, 26.1–26.3 as before; mods' commands built from Brigadier's argument types keep working there
 - [x] 1.23: **Miracle Embroidery** (Fabric API on RGCT): AppleSkin, Xaero's Minimap, Simple Voice Chat and YACL run on 26.3's client; Fabric's entrypoint timing and registry freeze; OPWGB checks what a mod calls of Fabric API and the game; RGCT: `implement` (an interface by name), `@Nomen` (a graft field's own name)
+- [x] 1.24: OPWGB's third round: `@WrapMethod` (RGCT's `wrapMethod`), `@At("NEW")` (wraps of a `new`), `@ModifyConstant` (`Rgct.constant`), super calls (super limbs); Embroidery 0.2 with client commands; GeckoLib, Entity Model Features and Not Enough Animations run on 26.3; a class loaded too early names who loaded it
 - [x] Windows: `build.cmd`, `miracle.cmd`, and one Java build for every OS; `miracle consecrate` installs into Prism anywhere
 - [x] MiracleToolChain specification ([docs/SPEC.md](docs/SPEC.md))
 

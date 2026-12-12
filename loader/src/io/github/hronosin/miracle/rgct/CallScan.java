@@ -91,7 +91,7 @@ final class CallScan {
                 }
                 String site = ii.owner().asInternalName();
                 return (site.equals(owner) || supers != null && supers.isSubtype(site, owner))
-                        && (supers == null || isField() || isElement() || supers.has(owner, name, desc));   // strings name a real method, or nothing
+                        && (supers == null || isField() || isElement() || isConstant() || supers.has(owner, name, desc));   // strings name a real method, or nothing
             }
             Opcode want = switch (kind) {
                 case MethodHandleInfo.REF_invokeStatic -> Opcode.INVOKESTATIC;
@@ -121,12 +121,21 @@ final class CallScan {
             return name.startsWith(Rgct.ELEMENT);
         }
 
+        /** A constant the code loads ({@link Rgct#constant}): a pseudo-method {@code <constant>T:value}. */
+        boolean isConstant() {
+            return name.startsWith(Rgct.CONSTANT);
+        }
+
         /** What the report and the lock call it; {@code #n} for one encore. */
         String label() {
             return what() + (encore >= 0 ? " #" + encore : "");
         }
 
         private String what() {
+            if (isConstant()) {
+                String rest = name.substring(Rgct.CONSTANT.length());
+                return "constant " + rest.substring(rest.indexOf(':') + 1) + ":" + rest.substring(0, rest.indexOf(':'));
+            }
             if (isField()) {
                 boolean write = desc.endsWith(")V");
                 String type = write ? desc.substring(1, desc.length() - 2) : desc.substring(2);
@@ -163,6 +172,9 @@ final class CallScan {
     static Member call(Object fn) {
         if (fn instanceof Rgct.Call c && c.shape != null) {
             return call(c.shape).withEncore(c.encore);
+        }
+        if (fn instanceof Rgct.Call c && c.name != null && c.name.equals("<new>")) {      // Rgct.construct
+            return new Member(MethodHandleInfo.REF_newInvokeSpecial, c.owner.replace('.', '/'), "<init>", c.descriptor, c.encore);
         }
         if (fn instanceof Rgct.Call c) {
             return new Member(c.isSuper ? Member.SUPER : Member.NAMED, c.owner.replace('.', '/'), c.name, c.descriptor, c.encore);

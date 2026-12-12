@@ -26,11 +26,13 @@ Scouting covered the 30 most popular Fabric mods for 26.3 and both builds of Cre
 
 - [x] 1.23: **Miracle Embroidery 0.1**, Fabric API written again on RGCT, hooking only what the translated mods name: events and phases, lifecycle and ticks, commands, payload networking, keys, HUD elements, picture-in-picture, reload listeners, Fabric API's access wideners and injected interfaces. Fabric's entrypoint timing and registry freeze. OPWGB checks a mod's calls against Embroidery and against what Fabric API injects into the game. RGCT: `implement` (an interface by name) and `@Nomen` (a graft field's own name, Latin: nomen est omen). AppleSkin, Xaero's Minimap, Simple Voice Chat and YACL run together on 26.3's client. Of the 30 scouted jars, 13 translate whole
 
+- [x] 1.24: the translator's third round: `@WrapMethod` (RGCT's `wrapMethod`, the body moved into a method of its own), `@At("NEW")` (wraps of a `new`), `@ModifyConstant` and `@At("CONSTANT")` (`Rgct.constant`), a mixin's `super` calls (super limbs), `this` in a constructor past `super(...)`. Embroidery 0.2: client commands, `PlayerLookup`, connection `INIT`s and per-connection receivers. GeckoLib, Entity Model Features and Not Enough Animations run on 26.3's client. Of the 30 scouted jars, 18 translate whole
+
 Next, by priority:
 
-1. What the scouted jars still need of the translator: `@WrapMethod` (23; RGCT would wrap a whole method, its body as `original`), `@At("NEW")`, `@ModifyConstant`, `@ModifyArgs`, `@ModifyReceiver`, `@At("INVOKE_ASSIGN")`, `CTOR_HEAD`, super calls in a mixin's methods, MixinExtras' expressions.
-2. Embroidery's next round, by what OPWGB says the scouted jars miss: the renderer API (`emitQuads`, `QuadEmitter`, sprite finders: Sodium, Continuity), item and block extras injected into the game (`getCreatorNamespace`, `canBeEnchantedWith`, `getCraftingRemainder`: JEI, Jade, Architectury), data attachments (`getAttached`/`setAttached`), the whole permission API (nodes, contexts, events), more events. Each comes when a mod needs it.
-3. Fabric Language Kotlin as a library mod, so Veinminer (and other Kotlin mods) can run.
+1. What the scouted jars still need of the translator: MixinExtras' expressions (`@At("MIXINEXTRAS:EXPRESSION")`, 9), `@ModifyArgs` (6), `@ModifyReceiver` (4), wildcard method targets (4), `@Inject` at a `NEW` (4), `@ModifyVariable` at `STORE`/`LOAD`, `@At("INVOKE_ASSIGN")`, `shift = BY`, a slice, `super` of an interface's default, `@WrapMethod` with `@Share`, calls of more than 9 values.
+2. Embroidery's next round, by what OPWGB says the scouted jars miss: screen events (Mod Menu, JEI), client lifecycle events, the renderer API (`emitQuads`, `QuadEmitter`, sprite finders: Sodium, Continuity), item and block extras injected into the game (`getCreatorNamespace`, `canBeEnchantedWith`, `getCraftingRemainder`: JEI, Jade, Architectury), data attachments, the whole permission API, more events. Each comes when a mod needs it.
+3. Fabric Language Kotlin as a library mod, so Veinminer, Zoomify and other Kotlin mods can run.
 4. Readable names in the report on obfuscated versions.
 5. Lensing's particle pipelines on 26.4: translucent particles are drawn there in stages (order-independent transparency), each stage with a pipeline of its own; Lensing needs a pipeline per stage from a mod's one shader. Until then they draw the game's way on 26.4.
 6. The other loaders' libraries after Embroidery (below).
@@ -48,6 +50,8 @@ Hronosin's proposal, for the most thorough trolling yet. A mod calls its loader'
 Order, by how many mods each would bring: Embroidery, Mosaic, New Forging, Blacksmith's. Each is written fresh against the API the mods call. Code taken from the originals would keep its license (Fabric API and QSL: Apache 2.0; Forge and NeoForge: LGPL 2.1), and none of their names or logos go on ours.
 
 ## Proposed earlier
+
+- **Time tricks, in MiracleToolChain's experimental channel** (Hronosin, 2026-12-12): the game's time and ticks as something mods play with. Slowing or speeding the tick rate for a while, time running at its own speed in an area or for one entity, freezing a block's or a mob's ticks, scheduled moments of the day as events. Experimental first, as Quasar was, since mods fighting over one clock need merge rules (Penrose's, probably).
 
 - **Just Boring Sand**: sand as a cellular automaton.
 - **Curse of Insomnia**: sleeping in the daytime. Oversleeping is punished by hallucination phantoms that burn only at night, and night sleep is never skipped.

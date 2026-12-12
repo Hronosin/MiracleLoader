@@ -1,10 +1,10 @@
 id = "miracle-embroidery"
 name = "Miracle Embroidery"
-version = "0.1.0"
+version = "0.2.0"
 authors = ["Hronosin"]
 icon = "icon.png"
 # Fabric API, stitched back in MiracleLoader's thread: what translated Fabric mods call, written
 # fresh on RGCT. Only what it says it brings; OPWGB refuses a mod that asks for more.
 entrypoint = "io.github.hronosin.miracle.embroidery.Embroidery"
 # The toolchain reveals the Fabric mods' data and assets as packs, as Fabric API's resource loader does.
-depends = ["miracle>=1.23.0", "miracle-toolchain>=1.23.0"]
+depends = ["miracle>=1.24.0", "miracle-toolchain>=1.23.0"]

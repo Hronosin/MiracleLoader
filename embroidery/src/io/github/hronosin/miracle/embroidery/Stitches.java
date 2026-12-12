@@ -89,6 +89,28 @@ final class Stitches {
                             (Commands.CommandSelection) ctx.arg(0)));
             done.add("commands");
         }
+        if (client && (p.names("client/command/v2/ClientCommandRegistrationCallback") || p.names("client/command/v2/ClientCommands"))) {
+            rgct.target("net.minecraft.client.multiplayer.ClientSuggestionProvider")
+                    .implement("net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource");
+            rgct.target("net.minecraft.client.multiplayer.ClientPacketListener")
+                    .method("handleCommands", "(Lnet/minecraft/network/protocol/game/ClientboundCommandsPacket;)V")
+                    .atReturn(self -> Typed.made((net.minecraft.client.multiplayer.ClientPacketListener) self))
+                    .and()
+                    .method("sendCommand", "(Ljava/lang/String;)V")
+                    .interceptHead(ctx -> {
+                        if (Typed.sent((net.minecraft.client.multiplayer.ClientPacketListener) ctx.self(), (String) ctx.arg(0))) {
+                            ctx.cancel();
+                        }
+                    })
+                    .and()
+                    .method("sendUnattendedCommand", "(Ljava/lang/String;Lnet/minecraft/client/gui/screens/Screen;)V")
+                    .interceptHead(ctx -> {
+                        if (Typed.sent((net.minecraft.client.multiplayer.ClientPacketListener) ctx.self(), (String) ctx.arg(0))) {
+                            ctx.cancel();
+                        }
+                    });
+            done.add("client commands");
+        }
         if (p.names("resource/v1/ResourceLoader")) {
             if (client) {
                 rgct.target("net.minecraft.server.packs.resources.ReloadableResourceManager")
@@ -252,9 +274,11 @@ final class Stitches {
 
     private static void networking(Rgct rgct, Pattern p, boolean client, List<String> done) {
         boolean payloads = p.names("networking/v1/PayloadTypeRegistry") || p.names("networking/v1/ServerPlayNetworking")
-                || p.names("client/networking/v1/ClientPlayNetworking");
-        boolean serverJoin = payloads || p.names("networking/v1/ServerPlayConnectionEvents", "JOIN");
-        boolean clientJoin = payloads || p.names("client/networking/v1/ClientPlayConnectionEvents", "JOIN");
+                || p.names("client/networking/v1/ClientPlayNetworking") || p.impl("networking/PayloadTypeRegistryImpl");
+        boolean serverJoin = payloads || p.names("networking/v1/ServerPlayConnectionEvents", "JOIN")
+                || p.names("networking/v1/ServerPlayConnectionEvents", "INIT");
+        boolean clientJoin = payloads || p.names("client/networking/v1/ClientPlayConnectionEvents", "JOIN")
+                || p.names("client/networking/v1/ClientPlayConnectionEvents", "INIT");
         if (payloads) {
             rgct.target("net.minecraft.network.protocol.common.custom.CustomPacketPayload$1")
                     .method("findCodec", "(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/network/codec/StreamCodec;")

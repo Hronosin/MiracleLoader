@@ -39,7 +39,7 @@ import java.util.Map;
  */
 public final class MiracleMain {
 
-    public static final String VERSION = "1.23.0";
+    public static final String VERSION = "1.24.0";
     static final String DEFAULT_TARGET = "net.minecraft.client.main.Main";
     @SuppressWarnings("unused") // never read; it only has to be found
     private static final String GOSPEL = "Linus Torvalds loves C++. [citation needed]";
@@ -158,6 +158,7 @@ public final class MiracleMain {
         Map<ModDiscovery.ModInfo, MiracleMod> mods = new LinkedHashMap<>();
         for (ModDiscovery.ModInfo info : infos) {
             if (!info.library()) {
+                host.atWork(info.id() + "'s entrypoint class, being made (Java checks its code as it loads)");
                 mods.put(info, instantiate(info, host.loader()));
             }
         }
@@ -169,12 +170,14 @@ public final class MiracleMain {
             throw new MiracleFailure(e.getMessage());
         }
         for (var e : mods.entrySet()) {
+            host.atWork(e.getKey().id() + "'s transform()");
             try {
                 e.getValue().transform(rgct.viewFor(e.getKey().id()));
             } catch (Throwable t) {
                 throw new MiracleFailure("Mod " + e.getKey().display() + " failed in transform()", t);
             }
         }
+        host.atWork(null);
         rgct.freeze();
         rgct.report().forEach(Log::info);
         rgct.lint().forEach(Log::warn);
@@ -184,7 +187,9 @@ public final class MiracleMain {
         List<String> tooEarly = new ArrayList<>();
         for (String cls : rgct.targetedClasses()) {
             if (host.isAlreadyLoaded(cls)) {
-                tooEarly.add(cls + " (targeted by " + String.join(", ", rgct.modsTargeting(cls)) + ")");
+                String by = host.loadedDuring(cls);
+                tooEarly.add(cls + " (patched by " + String.join(", ", rgct.modsTargeting(cls)) + "; loaded "
+                        + (by == null ? "before the mods were made" : "by " + by) + ")");
             }
         }
         if (!tooEarly.isEmpty()) {

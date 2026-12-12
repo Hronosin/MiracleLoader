@@ -13,7 +13,6 @@ import io.github.hronosin.miracle.toolchain.Omens;
 import io.github.hronosin.miracle.toolchain.Proclamations;
 import io.github.hronosin.miracle.toolchain.Relic;
 import io.github.hronosin.miracle.toolchain.Reliquary;
-import io.github.hronosin.miracle.toolchain.Sanctuary;
 import io.github.hronosin.miracle.toolchain.Scroll;
 import io.github.hronosin.miracle.toolchain.Shrine;
 import io.github.hronosin.miracle.toolchain.Sermons;
@@ -110,17 +109,19 @@ public final class Hallelujah implements MiracleMod {
         Blessings.fallDamage().forPlayers().multiply(landing);
 
         // New things. Their models, textures, names and the altar's loot table are in resources/.
-        holyWater = Creation.item("holy_water", p -> new HolyWaterItem(p.stacksTo(16))).inTab("food_and_drinks");
+        // each made in a class of its own (Made): a new HolyWaterItem returned as an Item here would have
+        // Java load the game's Item to check this class, before RGCT and the mods patching it are ready
+        holyWater = Creation.item("holy_water", p -> Made.holyWater(p)).inTab("food_and_drinks");
         // The altar: a block with insides (a Shrine) that bless bottles, and a menu (a Vision)
         // that shows how far along the blessing is.
-        altar = Creation.block("altar", p -> new Sanctuary(p.strength(2f))).inTab("functional_blocks");
+        altar = Creation.block("altar", p -> Made.sanctuary(p, 2f)).inTab("functional_blocks");
         altarEntity = Creation.shrine("altar", AltarEntity::new, altar).enshrines(0); // what's on it floats above
         altarMenu = Creation.vision("altar", AltarMenu::new)
                 .caption(menu -> menu.progress() > 0
                         ? Component.translatable("container.hallelujah.altar.blessing", menu.progress())
                         : Component.translatable("container.hallelujah.altar.idle"));
         // A chest of our own: three rows, saved, dropped when broken, hopper-friendly.
-        reliquary = Creation.block("reliquary", p -> new Sanctuary(p.strength(2.5f))).inTab("functional_blocks");
+        reliquary = Creation.block("reliquary", p -> Made.sanctuary(p, 2.5f)).inTab("functional_blocks");
         reliquaryEntity = Creation.reliquary("reliquary", 3, reliquary);
         // Holy water in flight, drawn as the item it carries.
         thrownHolyWater = Creation.entity("thrown_holy_water", () -> EntityType.Builder

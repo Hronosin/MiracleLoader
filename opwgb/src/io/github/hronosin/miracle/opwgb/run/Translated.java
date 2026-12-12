@@ -575,6 +575,10 @@ public final class Translated implements MiracleMod {
             }
             return;
         }
+        if (kind.equals("method")) {
+            wholeMethod(m, h, Integer.parseInt(f[9]), Integer.parseInt(f[11]), f[10].equals("1"));
+            return;
+        }
         Rgct.Call call = call(f[4], f[5], f[6], f[7]);
         int encore = Integer.parseInt(f[8]);
         if (encore >= 0) {
@@ -611,6 +615,48 @@ public final class Translated implements MiracleMod {
         }
     }
 
+    /**
+     * {@code @WrapMethod}: the method's values (its object first when it has one, {@code receiver}
+     * 1), the handler called with the arguments and an {@code Operation} of the body, which takes
+     * the arguments alone, as MixinExtras has it.
+     */
+    private static void wholeMethod(Rgct.MethodTarget m, Handler h, int n, int receiver, boolean isVoid) {
+        MethodHandle body = MethodHandles.insertArguments(WHOLE, 0, h, n, receiver, isVoid).asCollector(Object[].class, n + 1);
+        try {
+            Class<?> shape = Class.forName(Redirect.class.getName() + "$" + (isVoid ? "WrapDo" : "WrapCall") + n);
+            Object wrapper = MethodHandleProxies.asInterfaceInstance(shape, body);
+            Rgct.MethodTarget.class.getMethod(isVoid ? "wrapMethodVoid" : "wrapMethod", shape).invoke(m, wrapper);
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            throw e.getCause() instanceof RuntimeException r ? r : new IllegalStateException(e.getCause());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("OPWGB: a method of " + n + " values can't be wrapped", e);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static Object whole(Handler h, int n, int receiver, boolean isVoid, Object[] all) {
+        Object original = all[n];
+        Object self = receiver == 1 ? all[0] : null;
+        Object[] v = new Object[(h.self ? 1 : 0) + n - receiver + 1];
+        int i = 0;
+        if (h.self) {
+            v[i++] = self;
+        }
+        for (int k = receiver; k < n; k++) {
+            v[i++] = all[k];
+        }
+        v[i] = (Operation<Object>) args -> {
+            Object[] full = args;
+            if (receiver == 1) {
+                full = new Object[args.length + 1];
+                full[0] = self;
+                System.arraycopy(args, 0, full, 1, args.length);
+            }
+            return original(original, isVoid, full);
+        };
+        return h.call(v);
+    }
+
     private static void returnValue(HookContext ctx, Handler h, Sugar[] sugar) {
         Object[] extra = fetch(ctx, sugar);
         Object[] v = new Object[(h.self ? 1 : 0) + 1 + extra.length];
@@ -631,12 +677,21 @@ public final class Translated implements MiracleMod {
             case "harvest" -> Rgct.harvest(owner, name, desc);
             case "sow" -> Rgct.sow(owner, name, desc);
             case "element" -> Rgct.harvest(owner, name, desc).element();
+            case "new" -> Rgct.construct(owner, desc);
+            case "constant" -> switch (desc) {
+                case "I" -> Rgct.constant(Integer.parseInt(name));
+                case "J" -> Rgct.constant(Long.parseLong(name));
+                case "F" -> Rgct.constant(Float.parseFloat(name));
+                case "D" -> Rgct.constant(Double.parseDouble(name));
+                default -> Rgct.constant(name);
+            };
             default -> throw new IllegalStateException("OPWGB: unknown call kind " + kind);
         };
     }
 
     private static final MethodHandle WRAP;
     private static final MethodHandle MODIFY;
+    private static final MethodHandle WHOLE;
 
     static {
         try {
@@ -645,6 +700,8 @@ public final class Translated implements MiracleMod {
                     int.class, int.class, boolean.class, Sugar[].class, Object[].class));
             MODIFY = l.findStatic(Translated.class, "modify", MethodType.methodType(Object.class, Handler.class, int.class,
                     Sugar[].class, Object.class, Here.class));
+            WHOLE = l.findStatic(Translated.class, "whole", MethodType.methodType(Object.class, Handler.class, int.class,
+                    int.class, boolean.class, Object[].class));
         } catch (ReflectiveOperationException e) {
             throw new ExceptionInInitializerError(e);
         }

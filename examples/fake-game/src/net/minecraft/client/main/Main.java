@@ -38,6 +38,7 @@ public class Main {
                 + " shout=" + shelf.shout());
         Pantry pantry = new Pantry();
         System.out.println("[FakeMinecraft] pantry=" + pantry.stock(3) + " count=" + pantry.count("figs") + " secret=" + pantry.reveal());
+        System.out.println("[FakeMinecraft] pantry bag=" + pantry.bag("figs") + " box=" + pantry.box());
         System.out.println("[FakeMinecraft] done");
     }
 }

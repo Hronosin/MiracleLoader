@@ -87,6 +87,10 @@ public final class AgentMain {
             if (loader == null || internalName == null || redefining != null) {
                 return null;
             }
+            String who = atWork;
+            if (who != null) {
+                EARLY.put(internalName.replace('/', '.'), who);   // loaded before the patches are in: whose fault
+            }
             try {
                 byte[] relinked = TransformRegistry.relink(bytes, loader);
                 return relinked == bytes ? null : relinked;
@@ -97,6 +101,10 @@ public final class AgentMain {
             }
         }
     }
+
+    /** Who is at work before the patches are in ({@link Host#atWork}), and what loaded then. */
+    private static volatile String atWork;
+    private static final java.util.Map<String, String> EARLY = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Game classes come from the JVM's class path; mods are appended to it. */
     private static final class AgentHost implements Host {
@@ -146,6 +154,16 @@ public final class AgentMain {
             }
             inst.appendToSystemClassLoaderSearch(new JarFile(variant.toFile()));
             io.github.hronosin.miracle.api.Mods.standIn(variant, jar);
+        }
+
+        @Override
+        public void atWork(String who) {
+            atWork = who;
+        }
+
+        @Override
+        public String loadedDuring(String className) {
+            return EARLY.get(className);
         }
 
         @Override

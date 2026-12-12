@@ -52,28 +52,33 @@ final class Graft {
      * has {@code method} set and its whole descriptor as {@code descriptor}.
      */
     record Slot(String name, String descriptor, boolean getter, boolean setter, String owner, String member,
-                boolean method, String egg, boolean henshin, String nomen) {
+                boolean method, String egg, boolean henshin, String nomen, boolean up) {
         Slot(String name, String descriptor, boolean getter, boolean setter) {
-            this(name, descriptor, getter, setter, null, null, false, null, false, null);
+            this(name, descriptor, getter, setter, null, null, false, null, false, null, false);
         }
 
         Slot(String name, String descriptor, boolean getter, boolean setter, String owner, String member, boolean method) {
-            this(name, descriptor, getter, setter, owner, member, method, null, false, null);
+            this(name, descriptor, getter, setter, owner, member, method, null, false, null, false);
+        }
+
+        /** A super limb ({@link Limb#superMethod}): the superclasses' method, past the class's own. */
+        Slot withUp() {
+            return new Slot(name, descriptor, getter, setter, owner, member, method, egg, henshin, nomen, true);
         }
 
         /** Where it starts ({@link AbOvo}): the default method's name, else null. */
         Slot withEgg(String egg) {
-            return new Slot(name, descriptor, getter, setter, owner, member, method, egg, henshin, nomen);
+            return new Slot(name, descriptor, getter, setter, owner, member, method, egg, henshin, nomen, up);
         }
 
         /** A limb's setter of a final field that transforms ({@link Henshin}). */
         Slot withHenshin() {
-            return new Slot(name, descriptor, getter, setter, owner, member, method, egg, true, nomen);
+            return new Slot(name, descriptor, getter, setter, owner, member, method, egg, true, nomen, up);
         }
 
         /** The field's own name in the class ({@link Nomen}), else null: it's named as its accessors. */
         Slot withNomen(String nomen) {
-            return new Slot(name, descriptor, getter, setter, owner, member, method, egg, henshin, nomen);
+            return new Slot(name, descriptor, getter, setter, owner, member, method, egg, henshin, nomen, up);
         }
 
         boolean isLimb() {
@@ -83,7 +88,7 @@ final class Graft {
         @Override
         public String toString() {
             if (method) {
-                return "limb " + member + descriptor;
+                return (up ? "super limb " : "limb ") + member + descriptor;
             }
             String type = ClassDesc.ofDescriptor(descriptor).displayName();
             return isLimb() ? "limb " + member + " " + type + (henshin ? " (henshin!)" : "")
@@ -223,9 +228,10 @@ final class Graft {
                         + "<something>, so it can't meet another mod's or the game's");
             }
             String[] limb = limb(mm, who + ": " + name + desc);
-            if (limb != null && limb[0].equals("method")) {
+            if (limb != null && (limb[0].equals("method") || limb[0].equals("super"))) {
                 int hash = limb[1].indexOf('#');
-                limbMethods.add(new Slot(name, desc, false, false, limb[1].substring(0, hash), limb[1].substring(hash + 1), true));
+                Slot slot = new Slot(name, desc, false, false, limb[1].substring(0, hash), limb[1].substring(hash + 1), true);
+                limbMethods.add(limb[0].equals("super") ? slot.withUp() : slot);
                 continue;
             }
             if (limb != null) {
@@ -347,25 +353,28 @@ final class Graft {
             }
             String field = "";
             String method = "";
+            String up = "";
             for (AnnotationElement e : a.elements()) {
                 if (e.value() instanceof AnnotationValue.OfString v) {
                     if (e.name().equalsString("field")) {
                         field = v.stringValue();
                     } else if (e.name().equalsString("method")) {
                         method = v.stringValue();
+                    } else if (e.name().equalsString("superMethod")) {
+                        up = v.stringValue();
                     }
                 }
             }
-            if (field.isEmpty() == method.isEmpty()) {
-                throw new IllegalArgumentException(who + ": a limb reaches for a field or a method: say which, once");
+            if ((field.isEmpty() ? 0 : 1) + (method.isEmpty() ? 0 : 1) + (up.isEmpty() ? 0 : 1) != 1) {
+                throw new IllegalArgumentException(who + ": a limb reaches for a field, a method or a super method: say which, once");
             }
-            String what = field.isEmpty() ? method : field;
+            String what = !field.isEmpty() ? field : !method.isEmpty() ? method : up;
             int hash = what.indexOf('#');
             if (hash <= 0 || hash == what.length() - 1 || what.indexOf('#', hash + 1) >= 0 || what.contains("(")) {
                 throw new IllegalArgumentException(who + ": a limb is \"<class>#<member>\", like"
                         + " \"net.minecraft.world.entity.LivingEntity#noJumpDelay\", not \"" + what + "\"");
             }
-            return new String[] {field.isEmpty() ? "method" : "field", what};
+            return new String[] {!field.isEmpty() ? "field" : !method.isEmpty() ? "method" : "super", what};
         }
         return null;
     }
@@ -407,6 +416,7 @@ final class Graft {
         return ClassTransform.ofStateful(() -> new ClassTransform() {
             boolean interfacesSeen;
             boolean checked;
+            ClassDesc parent = ConstantDescs.CD_Object;   // the superclass: where a super limb's call starts
             final Map<String, AccessFlags> fields = new LinkedHashMap<>();    // "name:desc" -> flags, for limbs
             final Map<String, AccessFlags> methods = new LinkedHashMap<>();   // "name(desc)" -> flags
             final java.util.Set<String> answered = new java.util.HashSet<>();  // limbs the class already has, as itself
@@ -422,6 +432,9 @@ final class Graft {
                     }
                     builder.withInterfaceSymbols(all);
                     return;
+                }
+                if (element instanceof java.lang.classfile.Superclass sc) {
+                    parent = sc.superclassEntry().asSymbol();
                 }
                 if (element instanceof AccessFlags flags && !checked) {
                     checked = true;
@@ -621,6 +634,22 @@ final class Graft {
                     return;
                 }
                 MethodTypeDesc type = MethodTypeDesc.ofDescriptor(s.descriptor());
+                if (s.up()) {
+                    // super.member(...) as the class would write it: past its own override, from its superclass up
+                    ClassDesc from = parent;
+                    builder.withMethodBody(s.name(), type, ClassFile.ACC_PUBLIC, cb -> {
+                        cb.aload(0);
+                        int slot = 1;
+                        for (ClassDesc p : type.parameterList()) {
+                            TypeKind k = TypeKind.from(p);
+                            cb.loadLocal(k, slot);
+                            slot += k.slotSize();
+                        }
+                        cb.invokespecial(from, s.member(), type);
+                        cb.return_(TypeKind.from(type.returnType()));
+                    });
+                    return;
+                }
                 AccessFlags f = methods.get(s.member() + s.descriptor());
                 String why = f == null ? (methods.keySet().stream().anyMatch(k -> k.startsWith(s.member() + "("))
                         ? "its " + s.member() + " takes or returns something else"

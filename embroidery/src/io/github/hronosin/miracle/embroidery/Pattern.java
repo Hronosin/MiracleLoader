@@ -21,6 +21,7 @@ import java.util.zip.ZipInputStream;
 final class Pattern {
 
     private static final String API = "net/fabricmc/fabric/api/";
+    private static final String IMPL = "net/fabricmc/fabric/impl/";
 
     private final Set<String> names = new HashSet<>();     // classes, and members as owner.name
     private final Set<String> game = new HashSet<>();      // the same, of the game's: for what Fabric API opens
@@ -49,12 +50,12 @@ final class Pattern {
                     for (PoolEntry pe : ClassFile.of().parse(bytes).constantPool()) {
                         if (pe instanceof MemberRefEntry m) {
                             String o = m.owner().asInternalName();
-                            (o.startsWith(API) ? names : game).add(o + "." + m.name().stringValue());
-                            if (!o.startsWith(API)) {
+                            (fabric(o) ? names : game).add(o + "." + m.name().stringValue());
+                            if (!fabric(o)) {
                                 called.add(m.name().stringValue());
                             }
                         } else if (pe instanceof ClassEntry c) {
-                            (c.asInternalName().startsWith(API) ? names : game).add(c.asInternalName());
+                            (fabric(c.asInternalName()) ? names : game).add(c.asInternalName());
                         }
                     }
                 } catch (RuntimeException ex) {
@@ -81,6 +82,16 @@ final class Pattern {
     /** Whether a mod names {@code member} of {@code cls} (below net/fabricmc/fabric/api/). */
     boolean names(String cls, String member) {
         return names.contains(API + cls + "." + member);
+    }
+
+    /** Fabric API's, its insides included. */
+    private static boolean fabric(String internal) {
+        return internal.startsWith(API) || internal.startsWith(IMPL);
+    }
+
+    /** Whether a mod names an inside class of Fabric API (below net/fabricmc/fabric/impl/). */
+    boolean impl(String cls) {
+        return names.contains(IMPL + cls);
     }
 
     /** Whether a mod names the class (below net/fabricmc/fabric/api/). */

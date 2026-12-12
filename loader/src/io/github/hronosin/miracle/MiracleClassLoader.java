@@ -67,6 +67,19 @@ final class MiracleClassLoader extends URLClassLoader implements Host {
         return findLoadedClass(className) != null;
     }
 
+    private volatile String atWork;
+    private final java.util.Map<String, String> early = new java.util.concurrent.ConcurrentHashMap<>();
+
+    @Override
+    public void atWork(String who) {
+        atWork = who;
+    }
+
+    @Override
+    public String loadedDuring(String className) {
+        return early.get(className);
+    }
+
     private static boolean parentFirst(String name) {
         for (String p : PARENT_FIRST) {
             if (name.startsWith(p)) {
@@ -123,6 +136,10 @@ final class MiracleClassLoader extends URLClassLoader implements Host {
             dump(path, patched);
         }
 
+        String who = atWork;
+        if (who != null) {
+            early.put(name, who);
+        }
         definePackageFor(name);
         CodeSource source = new CodeSource(sourceOf(url, path), (CodeSigner[]) null);
         return defineClass(name, patched, 0, patched.length, source);

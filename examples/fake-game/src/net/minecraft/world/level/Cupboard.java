@@ -7,4 +7,8 @@ public class Cupboard {
     protected String open() {
         return "open:" + doors;
     }
+
+    public String label() {
+        return "cupboard";
+    }
 }

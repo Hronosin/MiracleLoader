@@ -392,8 +392,11 @@ public final class Dig {
         for (CodeElement e : m.code().map(c -> c.elementList()).orElse(List.of())) {
             if (e instanceof InvokeInstruction ii && ii.opcode() == Opcode.INVOKESPECIAL && !ii.name().equalsString("<init>")
                     && !ii.owner().asInternalName().equals(self)) {
-                items.add(new Item("super call", m.methodName().stringValue(), ii.owner().asInternalName() + "." + ii.name().stringValue(),
-                        Verdict.NEEDS, "calls super." + ii.name().stringValue() + "(): a graft's method can't"));
+                items.add(ii.isInterface()
+                        ? new Item("super call", m.methodName().stringValue(), ii.owner().asInternalName() + "." + ii.name().stringValue(),
+                                Verdict.NEEDS, "calls an interface's default as super: not yet")
+                        : new Item("super call", m.methodName().stringValue(), ii.owner().asInternalName() + "." + ii.name().stringValue(),
+                                Verdict.OK, "super." + ii.name().stringValue() + "(): a super limb (@Limb(superMethod))"));
                 return;
             }
         }
@@ -506,15 +509,137 @@ public final class Dig {
                 default -> needs(what, handler, target, "a local changed at @At(\"" + atValue + "\")");
             };
             case "@ModifyArgs" -> needs(what, handler, target, "all of a call's arguments at once (Args)");
-            case "@ModifyConstant" -> needs(what, handler, target, "a constant in the code");
+            case "@ModifyConstant" -> {
+                List<String> cs = new ArrayList<>();
+                for (AnnotationValue v : values(element(a, "constant"))) {
+                    String[] k = v instanceof AnnotationValue.OfAnnotation an ? constant(an.annotation()) : null;
+                    if (k == null) {
+                        cs = null;
+                        break;
+                    }
+                    cs.add("Rgct.constant(" + k[1] + ":" + k[0] + ")");
+                }
+                yield cs == null || cs.isEmpty() ? needs(what, handler, target, "a constant RGCT doesn't name (null, a class, a zero condition, or none given)")
+                        : sugarLocals ? needs(what, handler, target, "@Local at a constant")
+                        : ok(what, handler, target, "modifyResult(" + String.join(", ", cs) + ")");
+            }
             case "@ModifyReceiver" -> needs(what, handler, target, "a call's receiver changed");
-            case "@WrapMethod" -> needs(what, handler, target, "the whole method wrapped, its body as original");
+            case "@WrapMethod" -> ok(what, handler, target, "wrapMethod, its body as original");
             default -> needs(what, handler, target, "unknown to the translator: " + kind);
         };
     }
 
+    /**
+     * A constant as RGCT names it ({@code Rgct.constant}): its type ({@code I}, {@code J}, {@code F},
+     * {@code D}, {@code Ljava/lang/String;}) and its value as {@code String.valueOf} writes it; null
+     * for what RGCT doesn't name (null, a class, none or several).
+     */
+    public static String[] constant(String key, String value) {
+        try {
+            return switch (key) {
+                case "intValue" -> new String[] {"I", String.valueOf(Integer.parseInt(value.trim()))};
+                case "longValue" -> new String[] {"J", String.valueOf(Long.parseLong(value.trim().replaceAll("[lL]$", "")))};
+                case "floatValue" -> new String[] {"F", String.valueOf(Float.parseFloat(value.trim()))};
+                case "doubleValue" -> new String[] {"D", String.valueOf(Double.parseDouble(value.trim()))};
+                case "stringValue" -> value.contains("\t") || value.contains("\n") ? null : new String[] {"Ljava/lang/String;", value};
+                default -> null;
+            };
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * {@code @At("NEW")}'s class (internal name) and constructor descriptor, the descriptor null when
+     * only the class is given: {@code "Lpkg/Foo;<init>(I)V"}, {@code "(I)Lpkg/Foo;"}, {@code "Lpkg/Foo;"},
+     * {@code "pkg/Foo"}, or {@code args = "class=pkg.Foo"}.
+     */
+    public static String[] newTarget(String target, List<String> args) {
+        String t = target;
+        if (t.isEmpty()) {
+            for (String a : args) {
+                if (a.startsWith("class=")) {
+                    t = a.substring(6);
+                }
+            }
+        }
+        if (t.isEmpty()) {
+            return null;
+        }
+        String owner;
+        String desc = null;
+        if (t.startsWith("L") && t.contains(";")) {
+            owner = t.substring(1, t.indexOf(';'));
+            String rest = t.substring(t.indexOf(';') + 1);
+            if (rest.startsWith("<init>(")) {
+                desc = rest.substring("<init>".length());
+            } else if (!rest.isEmpty()) {
+                return null;
+            }
+        } else if (t.startsWith("(") && t.contains(")L") && t.endsWith(";")) {
+            // the constructor as a factory's descriptor: its arguments, returning the class
+            owner = t.substring(t.indexOf(")L") + 2, t.length() - 1);
+            desc = t.substring(0, t.indexOf(')') + 1) + "V";
+        } else if (t.startsWith("(")) {
+            return null;
+        } else {
+            owner = t.replace('.', '/');
+        }
+        return new String[] {owner, desc};
+    }
+
+    /** {@code @At("CONSTANT", args = "intValue=5")}'s constant. */
+    public static String[] constantArgs(List<String> args) {
+        String[] found = null;
+        for (String a : args) {
+            int eq = a.indexOf('=');
+            if (eq < 0) {
+                continue;
+            }
+            String[] c = constant(a.substring(0, eq).trim(), a.substring(eq + 1));
+            if (c == null || found != null) {
+                return null;
+            }
+            found = c;
+        }
+        return found;
+    }
+
+    /** A {@code @Constant}'s constant, or null; ints may be given as Mixin's other whole types. */
+    public static String[] constant(Annotation c) {
+        String[] found = null;
+        for (AnnotationElement e : c.elements()) {
+            String key = e.name().stringValue();
+            String v = switch (e.value()) {
+                case AnnotationValue.OfInt x -> String.valueOf(x.intValue());
+                case AnnotationValue.OfLong x -> String.valueOf(x.longValue());
+                case AnnotationValue.OfFloat x -> String.valueOf(x.floatValue());
+                case AnnotationValue.OfDouble x -> String.valueOf(x.doubleValue());
+                case AnnotationValue.OfString x -> x.stringValue();
+                default -> null;
+            };
+            if (key.equals("ordinal") || key.equals("log") || key.equals("slice")) {
+                continue;
+            }
+            String[] k = v == null ? null : constant(key, v);
+            if (k == null || found != null) {
+                return null;                // a class, null, expandZeroConditions, or two at once
+            }
+            found = k;
+        }
+        return found;
+    }
+
     /** The {@code @At} target as an RGCT call, or null when it isn't one (yet). */
     static String call(String atValue, String atTarget, Annotation at) {
+        if (atValue.equals("CONSTANT")) {
+            String[] c = constantArgs(strings(element(at, "args")));
+            return c == null ? null : "Rgct.constant(" + c[1] + ":" + c[0] + ")";
+        }
+        if (atValue.equals("NEW")) {
+            String[] n = newTarget(atTarget, strings(element(at, "args")));
+            return n == null ? null : "Rgct.construct(\"" + n[0].replace('/', '.') + "\", " + (n[1] == null ? "its handler's" : "\"" + n[1] + "\"") + ")";
+        }
         if (atTarget.isEmpty() || !atTarget.startsWith("L") || !atTarget.contains(";")) {
             return null;
         }

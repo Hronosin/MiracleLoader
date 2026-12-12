@@ -36,4 +36,20 @@ public class Pantry extends Cupboard {
     public String reveal() {
         return secret;
     }
+
+    /** Objects made on the spot: something for a translated mixin's {@code @At("NEW")}. */
+    public String bag(String what) {
+        StringBuilder sb = new StringBuilder(what);
+        return sb.append("!").toString();
+    }
+
+    public String box() {
+        return new StringBuilder().append("box").toString();
+    }
+
+    /** An override: something for a translated mixin's super call to get past. */
+    @Override
+    public String label() {
+        return "pantry";
+    }
 }

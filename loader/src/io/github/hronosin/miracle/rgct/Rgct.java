@@ -83,6 +83,24 @@ public final class Rgct {
     }
 
     /**
+     * A {@code new} of a class, named by strings (since 1.24): its constructor's descriptor, ending
+     * in {@code V}. What {@code Foo::new} names, for a class or a constructor a mod can't name in code.
+     * It acts as a call taking the constructor's arguments and returning the object.
+     *
+     * <pre>{@code
+     * .wrap(Rgct.construct("net.minecraft.world.entity.player.Player", "(Ljava/lang/String;)V"),
+     *       (String name, Redirect.Call1<String, Object> original) -> original.call(name + "!"))
+     * }</pre>
+     */
+    public static Call construct(String owner, String descriptor) {
+        if (descriptor == null || !descriptor.startsWith("(") || !descriptor.endsWith(")V")) {
+            throw new IllegalArgumentException("a constructor's descriptor takes its arguments and returns nothing,"
+                    + " like \"(Ljava/lang/String;)V\", not " + descriptor);
+        }
+        return new Call(owner, "<new>", descriptor, false);
+    }
+
+    /**
      * A read of a field inside the patched method, as a call to hook (since 1.18): Mixin's
      * {@code @At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;noJumpDelay:I",
      * opcode = Opcodes.GETFIELD)}. Here we're farmers: you harvest a field.
@@ -125,6 +143,50 @@ public final class Rgct {
      * be mistaken for a real one.
      */
     static final String FIELD = "<field>";
+
+    /** A constant the method's code loads ({@link #constant}): {@code <constant>} and the value as text. */
+    static final String CONSTANT = "<constant>";
+
+    /**
+     * A constant in the patched method's code, as a call to hook (since 1.24): it acts as a static
+     * call {@code T get()} that returns it, so {@code modifyResult} changes it where it's used,
+     * {@code wrap} gets it as {@code original}, and {@code encore} picks one of several. Every load
+     * of that value counts, however javac wrote it ({@code iconst_1}, {@code bipush}, {@code ldc}).
+     * Mixin's {@code @ModifyConstant}, and {@code @At("CONSTANT")}.
+     *
+     * <pre>{@code
+     * rgct.target("net.minecraft.world.entity.LivingEntity").method("getJumpPower", "()F")
+     *     .modifyResult(Rgct.constant(0.42f), (Float f) -> f * 2);
+     * }</pre>
+     *
+     * A boolean, a char, a byte or a short is an {@code int} constant in the code: name it as one.
+     */
+    public static Call constant(int value) {
+        return constantCall("I", String.valueOf(value));
+    }
+
+    public static Call constant(long value) {
+        return constantCall("J", String.valueOf(value));
+    }
+
+    public static Call constant(float value) {
+        return constantCall("F", String.valueOf(value));
+    }
+
+    public static Call constant(double value) {
+        return constantCall("D", String.valueOf(value));
+    }
+
+    public static Call constant(String value) {
+        if (value == null) {
+            throw new IllegalArgumentException("a constant string, not null");
+        }
+        return constantCall("Ljava/lang/String;", value);
+    }
+
+    private static Call constantCall(String type, String text) {
+        return new Call("java.lang.Object", CONSTANT + type + ":" + text, "()" + type, false);
+    }
 
     /** An element read from an array field right after the field is read ({@link Call#element}): {@code <element>name}. */
     static final String ELEMENT = "<element>";
@@ -1258,6 +1320,120 @@ public final class Rgct {
         /** {@link #modifyResult(Call, Redirect.Modify)} that also sees, and may set, the locals where the call is made (since 1.17). */
         public <T> MethodTarget modifyResult(Call call, Redirect.ModifyHere<T> change) {
             registry.addWrap(owner.className, modId, name, descriptor, call, Wraps.Kind.MODIFY_RESULT, -1, change, true);
+            return this;
+        }
+
+        /**
+         * Wraps the whole method (since 1.24): the wrapper gets the method's values (its object
+         * first, unless it's static) and {@code original}, the method's body (with whatever other
+         * mods did inside it), to call or not, any number of times. Mixin's {@code @WrapMethod}.
+         * Name the method with its descriptor ({@code method(name, descriptor)}); constructors
+         * can't be wrapped whole. Several mods' wrappers nest, the first in load order outermost.
+         *
+         * <pre>{@code
+         * rgct.target("net.minecraft.world.entity.LivingEntity")
+         *     .method("getJumpPower", "()F")
+         *     .wrapMethod((Object self, Redirect.Call1<Object, Float> original) -> original.call(self) * 2);
+         * }</pre>
+         */
+        public <R> MethodTarget wrapMethod(Redirect.WrapCall0<R> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, R> MethodTarget wrapMethod(Redirect.WrapCall1<A, R> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, B, R> MethodTarget wrapMethod(Redirect.WrapCall2<A, B, R> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, B, C, R> MethodTarget wrapMethod(Redirect.WrapCall3<A, B, C, R> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, B, C, D, R> MethodTarget wrapMethod(Redirect.WrapCall4<A, B, C, D, R> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, B, C, D, E, R> MethodTarget wrapMethod(Redirect.WrapCall5<A, B, C, D, E, R> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, B, C, D, E, F, R> MethodTarget wrapMethod(Redirect.WrapCall6<A, B, C, D, E, F, R> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, B, C, D, E, F, G, R> MethodTarget wrapMethod(Redirect.WrapCall7<A, B, C, D, E, F, G, R> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, B, C, D, E, F, G, H, R> MethodTarget wrapMethod(Redirect.WrapCall8<A, B, C, D, E, F, G, H, R> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, B, C, D, E, F, G, H, I, R> MethodTarget wrapMethod(Redirect.WrapCall9<A, B, C, D, E, F, G, H, I, R> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        /** {@link #wrapMethod} for a method that returns nothing: the wrapper may skip it. */
+        public MethodTarget wrapMethodVoid(Redirect.WrapDo0 wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A> MethodTarget wrapMethodVoid(Redirect.WrapDo1<A> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, B> MethodTarget wrapMethodVoid(Redirect.WrapDo2<A, B> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, B, C> MethodTarget wrapMethodVoid(Redirect.WrapDo3<A, B, C> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, B, C, D> MethodTarget wrapMethodVoid(Redirect.WrapDo4<A, B, C, D> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, B, C, D, E> MethodTarget wrapMethodVoid(Redirect.WrapDo5<A, B, C, D, E> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, B, C, D, E, F> MethodTarget wrapMethodVoid(Redirect.WrapDo6<A, B, C, D, E, F> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, B, C, D, E, F, G> MethodTarget wrapMethodVoid(Redirect.WrapDo7<A, B, C, D, E, F, G> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, B, C, D, E, F, G, H> MethodTarget wrapMethodVoid(Redirect.WrapDo8<A, B, C, D, E, F, G, H> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        public <A, B, C, D, E, F, G, H, I> MethodTarget wrapMethodVoid(Redirect.WrapDo9<A, B, C, D, E, F, G, H, I> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
             return this;
         }
 

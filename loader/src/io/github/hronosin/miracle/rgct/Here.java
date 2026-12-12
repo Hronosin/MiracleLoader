@@ -64,12 +64,14 @@ public final class Here {
     /**
      * The object whose method this is, where the call is made (since 1.21): for a wrapper or a
      * change, which otherwise sees only the call's values. Mixin's handlers have it as {@code this}.
-     * Not in a static method, nor in a constructor, where it may not be made yet.
+     * Not in a static method, nor in a constructor before its {@code super(...)} (or {@code this(...)}),
+     * where it isn't made yet (since 1.24 it is after).
      */
     public Object self() {
         int i = self(locals);
         if (i < 0) {
-            throw new IllegalStateException(methodLabel + ": no self here: the method is static, or a constructor");
+            throw new IllegalStateException(methodLabel + ": no self here: the method is static, or this is a constructor"
+                    + " before its super(...)");
         }
         return values[offset + i];
     }

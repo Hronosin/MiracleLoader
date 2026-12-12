@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.networking.v1.PacketSender;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.impl.networking.PayloadTypeRegistryImpl;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
@@ -40,12 +41,18 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class Wire {
 
-    public static final Loom<RegistryFriendlyByteBuf> PLAY_TO_SERVER = new Loom<>("serverboundPlay");
-    public static final Loom<RegistryFriendlyByteBuf> PLAY_TO_CLIENT = new Loom<>("clientboundPlay");
-    public static final Loom<FriendlyByteBuf> CONFIG_TO_SERVER = new Loom<>("serverboundConfiguration");
-    public static final Loom<FriendlyByteBuf> CONFIG_TO_CLIENT = new Loom<>("clientboundConfiguration");
+    public static final PayloadTypeRegistryImpl<RegistryFriendlyByteBuf> PLAY_TO_SERVER = PayloadTypeRegistryImpl.SERVERBOUND_PLAY;
+    public static final PayloadTypeRegistryImpl<RegistryFriendlyByteBuf> PLAY_TO_CLIENT = PayloadTypeRegistryImpl.CLIENTBOUND_PLAY;
+    public static final PayloadTypeRegistryImpl<FriendlyByteBuf> CONFIG_TO_SERVER = PayloadTypeRegistryImpl.SERVERBOUND_CONFIGURATION;
+    public static final PayloadTypeRegistryImpl<FriendlyByteBuf> CONFIG_TO_CLIENT = PayloadTypeRegistryImpl.CLIENTBOUND_CONFIGURATION;
     public static final Map<Identifier, Object> SERVER_HANDLERS = new ConcurrentHashMap<>();
     public static final Map<Identifier, Object> CLIENT_HANDLERS = new ConcurrentHashMap<>();
+    /** This connection's own handlers ({@code registerReceiver}): the client's, gone with the connection. */
+    public static final Map<Identifier, Object> CLIENT_HERE = new ConcurrentHashMap<>();
+    /** Each player's own handlers, and what each side listens to (its {@code minecraft:register}). */
+    private static final Map<Object, Map<Identifier, Object>> SERVER_HERE = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Set<Identifier>> PLAYER_HEARS = Collections.synchronizedMap(new WeakHashMap<>());
+    public static final Set<Identifier> SERVER_HEARS = ConcurrentHashMap.newKeySet();
 
     private static final Identifier REGISTER = Identifier.withDefaultNamespace("register");
     private static final CustomPacketPayload.Type<Register> REGISTER_TYPE = new CustomPacketPayload.Type<>(REGISTER);
@@ -80,35 +87,24 @@ public final class Wire {
         }
     }
 
-    /** One direction's and phase's payloads. */
-    public static final class Loom<B extends FriendlyByteBuf> implements PayloadTypeRegistry<B> {
-        private final String name;
-        final Map<Identifier, CustomPacketPayload.TypeAndCodec<? super B, ?>> types = new ConcurrentHashMap<>();
-
-        Loom(String name) {
-            this.name = name;
-        }
-
-        @Override
-        @SuppressWarnings({"unchecked", "rawtypes"})
-        public <T extends CustomPacketPayload> CustomPacketPayload.TypeAndCodec<? super B, T> register(CustomPacketPayload.Type<T> type,
-                                                                                                      StreamCodec<? super B, T> codec) {
-            CustomPacketPayload.TypeAndCodec<? super B, T> tc = new CustomPacketPayload.TypeAndCodec(type, codec);
-            if (types.putIfAbsent(type.id(), tc) != null) {
-                throw new IllegalArgumentException("Packet type " + type + " is already registered in " + name + "!");
-            }
-            return tc;
-        }
-    }
-
     // --- registration -------------------------------------------------------------------------
 
-    public static boolean receiver(Loom<?> loom, Map<Identifier, Object> handlers, CustomPacketPayload.Type<?> type, Object handler) {
-        if (!loom.types.containsKey(type.id())) {
+    public static boolean receiver(PayloadTypeRegistryImpl<?> loom, Map<Identifier, Object> handlers, CustomPacketPayload.Type<?> type, Object handler) {
+        if (loom.get(type.id()) == null) {
             throw new IllegalArgumentException("Cannot register handler as no payload type has been registered with name \""
-                    + type.id() + "\" for " + loom.name);
+                    + type.id() + "\" for " + loom.name());
         }
         return handlers.putIfAbsent(type.id(), handler) == null;
+    }
+
+    /** A player's own handlers ({@code ServerPlayNetworking.registerReceiver}). */
+    public static Map<Identifier, Object> serverHere(Object listener) {
+        return SERVER_HERE.computeIfAbsent(listener, k -> new ConcurrentHashMap<>());
+    }
+
+    /** What a player's client listens to, as it said. */
+    public static Set<Identifier> playerHears(Object listener) {
+        return PLAYER_HEARS.getOrDefault(listener, Set.of());
     }
 
     // --- the hooks' side ------------------------------------------------------------------------
@@ -118,8 +114,8 @@ public final class Wire {
         if (REGISTER.equals(id)) {
             return REGISTER_CODEC;
         }
-        for (Loom<?> l : List.of(PLAY_TO_CLIENT, PLAY_TO_SERVER, CONFIG_TO_CLIENT, CONFIG_TO_SERVER)) {
-            var tc = l.types.get((Identifier) id);
+        for (PayloadTypeRegistryImpl<?> l : List.of(PLAY_TO_CLIENT, PLAY_TO_SERVER, CONFIG_TO_CLIENT, CONFIG_TO_SERVER)) {
+            var tc = l.get((Identifier) id);
             if (tc != null) {
                 return tc.codec();
             }
@@ -134,9 +130,11 @@ public final class Wire {
         CustomPacketPayload payload = ((ServerboundCustomPayloadPacket) packet).payload();
         Identifier id = payload.type().id();
         if (id.equals(REGISTER)) {
+            PLAYER_HEARS.put(l, heard((Register) payload));
             return true;
         }
-        var handler = (ServerPlayNetworking.PlayPayloadHandler<CustomPacketPayload>) SERVER_HANDLERS.get(id);
+        Object own = SERVER_HERE.getOrDefault(l, Map.of()).get(id);
+        var handler = (ServerPlayNetworking.PlayPayloadHandler<CustomPacketPayload>) (own != null ? own : SERVER_HANDLERS.get(id));
         if (handler == null) {
             return false;
         }
@@ -153,6 +151,7 @@ public final class Wire {
     /** A player is in the world: the mods hear it, and the client hears what the server listens to. */
     static void joined(Object player) {
         ServerPlayer p = (ServerPlayer) player;
+        ServerPlayConnectionEvents.INIT.invoker().onPlayInit(p.connection, p.level().getServer());
         PacketSender sender = sender(p.connection);
         if (!SERVER_HANDLERS.isEmpty()) {
             sender.sendPacket(new Register(ids(SERVER_HANDLERS)));
@@ -163,6 +162,20 @@ public final class Wire {
     static void left(Object listener) {
         ServerGamePacketListenerImpl l = (ServerGamePacketListenerImpl) listener;
         ServerPlayConnectionEvents.DISCONNECT.invoker().onPlayDisconnect(l, l.player.level().getServer());
+        SERVER_HERE.remove(l);
+        PLAYER_HEARS.remove(l);
+    }
+
+    /** The ids a {@code minecraft:register} names, those that read as ids. */
+    private static Set<Identifier> heard(Register r) {
+        Set<Identifier> out = ConcurrentHashMap.newKeySet();
+        for (String s : r.ids()) {
+            Identifier i = Identifier.tryParse(s);
+            if (i != null) {
+                out.add(i);
+            }
+        }
+        return out;
     }
 
     private static List<String> ids(Map<Identifier, Object> handlers) {
@@ -232,9 +245,11 @@ public final class Wire {
             CustomPacketPayload payload = (CustomPacketPayload) payloadObject;
             Identifier id = payload.type().id();
             if (id.equals(REGISTER)) {
+                SERVER_HEARS.addAll(heard((Register) payload));
                 return true;
             }
-            var handler = (ClientPlayNetworking.PlayPayloadHandler<CustomPacketPayload>) CLIENT_HANDLERS.get(id);
+            Object own = CLIENT_HERE.get(id);
+            var handler = (ClientPlayNetworking.PlayPayloadHandler<CustomPacketPayload>) (own != null ? own : CLIENT_HANDLERS.get(id));
             if (handler == null) {
                 return false;
             }
@@ -253,6 +268,7 @@ public final class Wire {
 
         static void joined(Object listener) {
             ClientPacketListener l = (ClientPacketListener) listener;
+            ClientPlayConnectionEvents.INIT.invoker().onPlayInit(l, Minecraft.getInstance());
             PacketSender sender = sender(l);
             if (!CLIENT_HANDLERS.isEmpty()) {
                 sender.sendPacket(new Register(ids(CLIENT_HANDLERS)));
@@ -267,6 +283,8 @@ public final class Wire {
                 }
             }
             ClientPlayConnectionEvents.DISCONNECT.invoker().onPlayDisconnect((ClientPacketListener) listener, Minecraft.getInstance());
+            CLIENT_HERE.clear();
+            SERVER_HEARS.clear();
         }
     }
 }

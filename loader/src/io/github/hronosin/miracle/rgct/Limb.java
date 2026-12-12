@@ -32,6 +32,8 @@ import java.lang.annotation.Target;
  *       exactly; called as the class itself would call it (an override wins, as in Java).</li>
  *   <li>The class is the one the graft goes on, which must declare the member itself. Static ones
  *       are reached through any object of the class.</li>
+ *   <li>{@code superMethod}: like {@code method}, but the superclasses' method, as {@code super.name(...)}
+ *       calls it in the class: what a mixin's {@code super} calls become (since 1.24).</li>
  *   <li>Named after the mod, like every method of a graft ({@code my_mod$...}).</li>
  * </ul>
  *
@@ -50,4 +52,11 @@ public @interface Limb {
 
     /** {@code "net.minecraft.world.entity.LivingEntity#jumpOutOfFluid"}: the class, {@code #}, the method. */
     String method() default "";
+
+    /**
+     * {@code "net.minecraft.world.entity.player.Player#getName"}: the class, {@code #}, a method of
+     * its superclasses, called as {@code super.getName()} in the class calls it, past the class's own
+     * override (since 1.24). Checked when it's called, not when the class loads.
+     */
+    String superMethod() default "";
 }

@@ -137,7 +137,7 @@ expect_not boom "[FakeMinecraft]"
 # --- mod touches game classes during transform() -> refuse to start -------------------------
 run_with eager "$T/eager-mod.jar"
 expect_code eager 1
-expect eager "net.minecraft.world.entity.player.Player (targeted by eager-mod)"
+expect eager "net.minecraft.world.entity.player.Player (patched by eager-mod; loaded by eager-mod's transform())"
 expect_not eager "[FakeMinecraft] starting"
 
 # --- two mods with the same id ---------------------------------------------------------------
@@ -893,7 +893,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.23.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.24.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -995,11 +995,53 @@ JAVA_OPTS="-Dwrap.bad=shape" run_with wrap-shape "$T/wrap-mod.jar"
 expect_code wrap-shape 1
 expect wrap-shape "the wrapper's original is a Call0, but the call takes 1 value(s), its receiver first: it's a Redirect.Call1"
 
+# --- wrapped news (1.24): every one, and the first one's argument --------------------------------------
+JAVA_OPTS="-Dwrap.new=true" run_with wrap-new "$T/wrap-mod.jar"
+expect_code wrap-new 0
+expect wrap-new "[FakeMinecraft] player created: 'Stevey' as a Player"    # the first new's argument, inside the wrap; self in a constructor
+expect wrap-new "[wrap] made Stevey"
+expect wrap-new "[wrap] made Ghost"                                        # the second: no modifyArg there
+expect wrap-new "[FakeMinecraft] nobody score=42"                         # a Ghost has a name
+expect wrap-new "main                         wrap              <- wrap-mod  [new net.minecraft.world.entity.player.Player(Ljava/lang/String;)]"
+
+# --- constants as calls (1.24): ldc, bipush, iconst, a string; one never loaded ----------------------
+JAVA_OPTS="-Dwrap.constant=true" run_with wrap-constant "$T/wrap-mod.jar"
+expect_code wrap-constant 0
+expect wrap-constant "[FakeMinecraft] jumpPower=0.84"
+expect wrap-constant "[FakeMinecraft] score=43"
+expect wrap-constant "[FakeMinecraft] nobody score=-1"
+expect wrap-constant "title=vanilla+/Steve"
+expect wrap-constant "modifyResult      <- wrap-mod  [constant 0.42:F]"
+expect wrap-constant "has a modifyResult of constant 7:J in net.minecraft.world.entity.player.Player#title()Ljava/lang/String;, but that method never loads that constant"
+
+# --- whole methods wrapped (1.24): nested, around the hooks inside, void, static ------------------------
+JAVA_OPTS="-Dwrap.whole=true" run_with wrap-whole "$T/wrap-mod.jar"
+expect_code wrap-whole 0
+expect wrap-whole "[whole] outer, around Steve"
+expect wrap-whole "[FakeMinecraft] score=480"                          # ((42 + 5) + 1) * 10: the hook is inside, the first wrapper outermost
+expect wrap-whole "[FakeMinecraft] nobody score=60"                    # ((0 + 5) + 1) * 10
+expect wrap-whole "[FakeMinecraft] ticks=2"                            # the body called twice
+expect wrap-whole "title=<vanilla>/Steve"                              # a static method
+expect wrap-whole "getScore()I                  wrapMethod        <- wrap-mod  [the whole method]"
+out="$(cat "$ROOT/build/test-runs/wrap-whole/miracle.lock")"
+expect wrap-whole-lock "net.minecraft.world.entity.player.Player#getScore()I wrapMethod [the whole method] x2"
+JAVA_OPTS="-Dwrap.whole=true -Dwrap.bad=ctor" run_with wrap-whole-ctor "$T/wrap-mod.jar"
+expect_code wrap-whole-ctor 1
+expect wrap-whole-ctor "a constructor or a static initializer can't be wrapped whole"
+JAVA_OPTS="-Dwrap.whole=true -Dwrap.bad=nodesc" run_with wrap-whole-nodesc "$T/wrap-mod.jar"
+expect_code wrap-whole-nodesc 1
+expect wrap-whole-nodesc "a whole method is one method: name its descriptor too"
+JAVA_OPTS="-Dwrap.whole=true -Dwrap.bad=missing" run_with wrap-whole-missing "$T/wrap-mod.jar"
+expect_code wrap-whole-missing 0
+expect wrap-whole-missing "wraps net.minecraft.world.entity.player.Player#fly(I)V whole, but no such method with a body exists"
+
 # --- limbs: a graft reaching into the class's own fields and methods, private and static ones too ------
 run_with limb "$T/limb-mod.jar"
 expect_code limb 0
 expect limb "[limb] ticks=1 name=Steve whisper=hi... both=Steve/1"
 expect limb "[limb] ticks now 100"
+expect limb "[limb] describe=player, entity as an entity=entity"      # a super limb: past the class's own override (1.24)
+expect limb "[+ LimbMod.Ancestor: super limb describe()Ljava/lang/String;]"
 expect limb "[FakeMinecraft] ticks=100"                               # a static field, set through a limb
 expect limb "the field is final: a limb reads it, not sets it (unless it says @Henshin). A dead limb: it throws if pulled."
 expect limb "limb-mod's limb LimbMod.Reach.limb_mod\$mana reaches for net.minecraft.world.entity.player.Player#mana, but the class has no such field. A dead limb: it throws if pulled. Wrong game version?"
@@ -1013,7 +1055,7 @@ expect_code limb-elsewhere 1
 expect limb-elsewhere "the limb limb_mod\$ticks2 reaches into net.minecraft.world.entity.player.Player, but the graft goes on net.minecraft.world.entity.Entity"
 JAVA_OPTS="-Dlimb.bad=twice" run_with limb-twice "$T/limb-mod.jar"
 expect_code limb-twice 1
-expect limb-twice "a limb reaches for a field or a method: say which, once"
+expect limb-twice "a limb reaches for a field, a method or a super method: say which, once"
 JAVA_OPTS="-Dlimb.bad=format" run_with limb-format "$T/limb-mod.jar"
 expect_code limb-format 1
 expect limb-format "a limb is \"<class>#<member>\", like \"net.minecraft.world.entity.LivingEntity#noJumpDelay\", not \"ticks\""
@@ -1177,10 +1219,14 @@ expect opwgb-shelf "[shelfmod] versions compare: true"
 expect opwgb-shelf "[shelfmod] a shelf for bob, reads start at 100"                             # @Inject at a constructor's TAIL
 expect opwgb-shelf "[shelfmod] accessor: weight 5, owner rob, duck 100"                         # accessor, invoker, duck interface
 expect opwgb-shelf "[shelfmod] static accessors: made 41, brand acme, a Pantry"                  # static @Accessor/@Invoker, constructor invoker
-expect opwgb-shelf "[shelfmod] widened: brand acme, secret honey (mutable)"                      # the access widener: public, not final
+expect opwgb-shelf "[shelfmod] widened: brand acme, secret honeyhoney (mutable)"                 # the access widener: public, not final; reveal() wrapped whole
 expect opwgb-shelf "intercept@AFTER_CALL net.minecraft.world.level.Pantry.add(II)I"              # shift = AFTER
-expect opwgb-shelf "[shelfmod] pantry: after add, n 4, seen 8, open:2, made 42, brand acme, 2 doors"   # @Share, inherited, static @Shadows
-expect opwgb-shelf "[FakeMinecraft] pantry=y89 count=figs4/4/2 secret=jam"                        # @ModifyVariable, @Local, LocalRef, old-style capture
+expect opwgb-shelf "[shelfmod] pantry: after add, n 4, seen 12, open:2, made 42, brand acme, 2 doors, pantry over cupboard"   # @Share, inherited, static @Shadows, a super call
+expect opwgb-shelf "super limb label()Ljava/lang/String;"
+expect opwgb-shelf "[FakeMinecraft] pantry=y1214 count=[figs4/4/2] secret=jamjam"                # @ModifyVariable, @Local, LocalRef, old-style capture, constants (x3, +2); @WrapMethod around them
+expect opwgb-shelf "stock(I)Ljava/lang/String;   modifyResult      <- shelfmod  [constant 1:I]"      # @ModifyConstant
+expect opwgb-shelf "[FakeMinecraft] pantry bag=FIGS! box=crate:box"                                # @At("NEW"): wrapped, redirected
+expect opwgb-shelf "count(Ljava/lang/String;)Ljava/lang/String; wrapMethod        <- shelfmod  [the whole method]"
 # array element redirect, cancellable @Inject, @WrapOperation with a lambda, implicit overwrite, static @ModifyArg,
 # static @Redirect then @ModifyReturnValue
 expect opwgb-shelf "[FakeMinecraft] shelf=apple#0@alex,cake#2@alex weight=600 label=shelf of [alex+alex] sound=squeak x102 biggest=30 shout=ALEX4!"
@@ -1206,7 +1252,7 @@ expect opwgb-nested "OPWGB: translating shelfmod-"                              
 expect opwgb-nested "Nest Mod (nestmod 1.0.0)"
 expect opwgb-nested "Shelf Mod (shelfmod 2.0.0)"
 expect opwgb-nested "plain-lib (plain-lib 1.2), a library"                                       # the plain one: a library mod as it is
-expect opwgb-nested "[FakeMinecraft] pantry=y89 count=figs4/4/2 secret=jam"
+expect opwgb-nested "[FakeMinecraft] pantry=y1214 count=[figs4/4/2] secret=jamjam"
 run_with opwgb-nested-twice "$ROOT/build/opwgb.jar" "$NEST/fabric-nest.jar" "$T/fabric-shelf.jar"
 expect_code opwgb-nested-twice 0
 expect_not opwgb-nested-twice "OPWGB: translating shelfmod-"                                   # mods/ has it: not the one inside
