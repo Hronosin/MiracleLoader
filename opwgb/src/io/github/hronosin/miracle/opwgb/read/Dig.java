@@ -163,6 +163,9 @@ public final class Dig {
                     String cls = (pkg == null || pkg.isEmpty() ? "" : pkg + ".") + name;
                     byte[] cb = entries.get(cls.replace('.', '/') + ".class");
                     String where = side.equals("mixins") ? (env.equals("*") ? "common" : env) : side;
+                    if (where.equals("client") && dedicatedServer(game)) {
+                        continue;                   // as under Fabric: a client mixin isn't there on a dedicated server
+                    }
                     if (cb == null) {
                         issues.add(new Item("mixin", cls, cfgFile, Verdict.NEEDS, "listed, but not in the jar"));
                         continue;
@@ -257,6 +260,12 @@ public final class Dig {
     }
 
     // --- one mixin class ------------------------------------------------------------------------------
+
+    /** Whether {@code game} is a dedicated server's classes: the server's and not the client's. */
+    public static boolean dedicatedServer(Function<String, byte[]> game) {
+        return game != null && game.apply("net/minecraft/client/Minecraft") == null
+                && game.apply("net/minecraft/server/MinecraftServer") != null;
+    }
 
     static Mixin mixin(String name, String side, byte[] bytes, Function<String, byte[]> game, int defaultRequire) {
         ClassModel cm = ClassFile.of().parse(bytes);

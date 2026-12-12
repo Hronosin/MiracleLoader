@@ -685,6 +685,18 @@ public final class Rgct {
         }
 
         /**
+         * Puts the interface named {@code iface} (with dots) on the class as it loads (since 1.23),
+         * by name, so naming it here loads nothing. Its methods are the class's own, or default
+         * methods of a graft on it (a default wins over an abstract method of an unrelated
+         * interface). What a Mixin {@code implements} of the game's, and an access widener's
+         * {@code inject-interface} of it, become.
+         */
+        public ClassTarget implement(String iface) {
+            registry.addImplement(className, modId, iface);
+            return this;
+        }
+
+        /**
          * Escape hatch: a raw ClassFile API transform over the whole class. You are on your own
          * here — RGCT cannot merge or check it, and it says so in the log.
          */

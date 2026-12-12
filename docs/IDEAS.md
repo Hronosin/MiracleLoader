@@ -24,14 +24,17 @@ Scouting covered the 30 most popular Fabric mods for 26.3 and both builds of Cre
 - [x] 1.21.1: Minecraft 26.4, out on 8 December 2026: the library and Event Horizon run on it through fallbacks (registries, renderers, screens and particles in new places; commands that take only the game's own argument types)
 - [x] 1.22: the translator's second round: access wideners (RGCT's `sesame`, Ali Baba's word, opening classes and members as they load), `@Local`, `@Share`, `@ModifyVariable` and old-style capture resolved when translating, `@Inject` at a call (RGCT's `interceptAfterCall` for `shift = AFTER`), static `@Shadow`s, static accessors and constructor invokers, what a mixin `extends`, jars inside jars, every entrypoint key, more of Fabric Loader stood in for. Entity Texture Features and Cloth Config run on 26.3. Of the 30 scouted jars, 7 translate whole, and 7 more wait only for Fabric API
 
+- [x] 1.23: **Miracle Embroidery 0.1**, Fabric API written again on RGCT, hooking only what the translated mods name: events and phases, lifecycle and ticks, commands, payload networking, keys, HUD elements, picture-in-picture, reload listeners, Fabric API's access wideners and injected interfaces. Fabric's entrypoint timing and registry freeze. OPWGB checks a mod's calls against Embroidery and against what Fabric API injects into the game. RGCT: `implement` (an interface by name) and `@Nomen` (a graft field's own name, Latin: nomen est omen). AppleSkin, Xaero's Minimap, Simple Voice Chat and YACL run together on 26.3's client. Of the 30 scouted jars, 13 translate whole
+
 Next, by priority:
 
-1. Miracle Embroidery (Fabric API, below): 7 of the scouted jars wait for nothing else now (AppleSkin, both Veinminers, Simple Voice Chat, both Xaero's maps, YACL), and most of the rest need it too.
-2. What the scouted jars still need of the translator: `@WrapMethod` (23; RGCT would wrap a whole method, its body as `original`), `@At("NEW")`, `@ModifyConstant`, `@ModifyArgs`, `@ModifyReceiver`, `@At("INVOKE_ASSIGN")`, `CTOR_HEAD`, super calls in a mixin's methods, MixinExtras' expressions.
-3. Readable names in the report on obfuscated versions.
-4. Lensing's particle pipelines on 26.4: translucent particles are drawn there in stages (order-independent transparency), each stage with a pipeline of its own; Lensing needs a pipeline per stage from a mod's one shader. Until then they draw the game's way on 26.4.
-5. The other loaders' libraries after Embroidery (below).
-6. Create, the boss.
+1. What the scouted jars still need of the translator: `@WrapMethod` (23; RGCT would wrap a whole method, its body as `original`), `@At("NEW")`, `@ModifyConstant`, `@ModifyArgs`, `@ModifyReceiver`, `@At("INVOKE_ASSIGN")`, `CTOR_HEAD`, super calls in a mixin's methods, MixinExtras' expressions.
+2. Embroidery's next round, by what OPWGB says the scouted jars miss: the renderer API (`emitQuads`, `QuadEmitter`, sprite finders: Sodium, Continuity), item and block extras injected into the game (`getCreatorNamespace`, `canBeEnchantedWith`, `getCraftingRemainder`: JEI, Jade, Architectury), data attachments (`getAttached`/`setAttached`), the whole permission API (nodes, contexts, events), more events. Each comes when a mod needs it.
+3. Fabric Language Kotlin as a library mod, so Veinminer (and other Kotlin mods) can run.
+4. Readable names in the report on obfuscated versions.
+5. Lensing's particle pipelines on 26.4: translucent particles are drawn there in stages (order-independent transparency), each stage with a pipeline of its own; Lensing needs a pipeline per stage from a mod's one shader. Until then they draw the game's way on 26.4.
+6. The other loaders' libraries after Embroidery (below).
+7. Create, the boss.
 
 #### The other loaders' libraries, in MiracleLoader's words
 

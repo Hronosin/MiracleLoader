@@ -135,7 +135,7 @@ public final class Build {
 
         // The icon goes into the loader's and the library's jars, and so does the gospel: a
         // dotfile here, the jar's ZIP comment (unzip -z) below.
-        for (String j : List.of("miracle-loader", "miracle-toolchain", "opwgb")) {
+        for (String j : List.of("miracle-loader", "miracle-toolchain", "opwgb", "miracle-embroidery")) {
             Path classes = OUT.resolve("classes").resolve(j);
             mkdirs(classes.resolve("META-INF/miracle"));
             Files.copy(Paths.get("docs/icon.png"), classes.resolve("icon.png"));
@@ -303,6 +303,12 @@ public final class Build {
         Path toolchain = OUT.resolve("miracle-toolchain.jar");
         buildJar(Paths.get("toolchain"), toolchain, loaderJar + SEP + mcCp, libsCp);
         runJar("--create", "--file", OUT.resolve("miracle-toolchain-sources.jar").toString(), "-C", "toolchain/src", ".");
+
+        say("==> Miracle Embroidery (Fabric API, for OPWGB's translated mods)");
+        Path embroidery = OUT.resolve("miracle-embroidery.jar");
+        buildJar(Paths.get("embroidery"), embroidery, loaderJar + SEP + mcCp, libsCp);
+        runJar("--create", "--file", OUT.resolve("miracle-embroidery-sources.jar").toString(), "-C", "embroidery/src", ".");
+        preach(embroidery);
 
         say("==> Event Horizon Extension");
         Path horizon = OUT.resolve("event-horizon.jar");

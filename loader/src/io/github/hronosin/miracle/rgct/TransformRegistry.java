@@ -178,6 +178,7 @@ public final class TransformRegistry {
         final List<RawBytesPatch> rawBytes = new ArrayList<>();
         final List<Graft.Patch> grafts = new ArrayList<>();
         final List<Sesames.Patch> sesames = new ArrayList<>();
+        final List<Sesames.Implement> implemented = new ArrayList<>();
     }
 
     /**
@@ -484,6 +485,14 @@ public final class TransformRegistry {
         patchesFor(className).sesames.add(new Sesames.Patch(modId, how, member, desc));
     }
 
+    synchronized void addImplement(String className, String modId, String iface) {
+        checkOpen();
+        if (iface == null || iface.isBlank() || iface.contains("/")) {
+            throw new IllegalArgumentException("mod '" + modId + "': " + className + " implements an interface named with dots, not '" + iface + "'");
+        }
+        patchesFor(className).implemented.add(new Sesames.Implement(modId, iface));
+    }
+
     /** {@code strict}: the graft follows RGCT's naming rules; false only for translated mods (OPWGB). */
     synchronized void addGraft(String className, String modId, Class<?> iface, boolean strict) {
         checkOpen();
@@ -627,6 +636,9 @@ public final class TransformRegistry {
             for (Sesames.Patch o : e.getValue().sesames) {
                 lines.add(String.format("    %-28s %-17s <- %s  [%s]", "<sesame>", "opens", o.modId(), o.label()));
             }
+            for (Sesames.Implement i : e.getValue().implemented) {
+                lines.add(String.format("    %-28s %-17s <- %s  [%s]", "<implements>", "adds", i.modId(), i.label()));
+            }
             for (RawPatch r : e.getValue().raws) {
                 lines.add(String.format("    %-28s %-17s <- %s (raw: you're on your own)", "<whole class>", "", r.modId()));
             }
@@ -674,6 +686,9 @@ public final class TransformRegistry {
             }
             for (Sesames.Patch o : e.getValue().sesames) {
                 counted.computeIfAbsent(o.modId(), k -> new TreeMap<>()).merge(cls + " sesame [" + o.label() + "]", 1, Integer::sum);
+            }
+            for (Sesames.Implement i : e.getValue().implemented) {
+                counted.computeIfAbsent(i.modId(), k -> new TreeMap<>()).merge(cls + " sesame [" + i.label() + "]", 1, Integer::sum);
             }
             for (RawPatch r : e.getValue().raws) {
                 counted.computeIfAbsent(r.modId(), k -> new TreeMap<>()).merge(cls + " raw [whole class]", 1, Integer::sum);
@@ -795,8 +810,8 @@ public final class TransformRegistry {
         if (!patches.grafts.isEmpty()) {
             transform = transform.andThen(Graft.apply(className, inheriting(className, patches.grafts, resolverLoader)));
         }
-        if (!patches.sesames.isEmpty()) {
-            transform = transform.andThen(Sesames.apply(className, patches.sesames));
+        if (!patches.sesames.isEmpty() || !patches.implemented.isEmpty()) {
+            transform = transform.andThen(Sesames.apply(className, patches.sesames, patches.implemented));
         }
         for (RawPatch raw : patches.raws) {
             Log.warn("RGCT: mod '" + raw.modId() + "' raw-patches " + className
@@ -805,9 +820,9 @@ public final class TransformRegistry {
         }
 
         byte[] out = patches.hooks.isEmpty() && redirects.isEmpty() && patches.wraps.isEmpty() && patches.raws.isEmpty()
-                && patches.grafts.isEmpty() && patches.sesames.isEmpty() ? bytes : cf.transformClass(model, transform);
+                && patches.grafts.isEmpty() && patches.sesames.isEmpty() && patches.implemented.isEmpty() ? bytes : cf.transformClass(model, transform);
         if (patches.hooks.isEmpty() && patches.redirects.isEmpty() && patches.wraps.isEmpty() && patches.raws.isEmpty()
-                && patches.grafts.isEmpty() && patches.sesames.isEmpty()
+                && patches.grafts.isEmpty() && patches.sesames.isEmpty() && patches.implemented.isEmpty()
                 && patches.rawBytes.isEmpty() && fromMacros.stream().allMatch(r -> calls.get(r)[0] <= 0)) {
             return bytes;   // the pool named the call, but no code makes it (a method handle, say)
         }

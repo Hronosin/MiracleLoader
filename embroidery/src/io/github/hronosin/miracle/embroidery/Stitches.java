@@ -1,0 +1,344 @@
+package io.github.hronosin.miracle.embroidery;
+
+import io.github.hronosin.miracle.rgct.Redirect;
+import io.github.hronosin.miracle.rgct.Rgct;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.Commands;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Each part of Fabric API, stitched into the game where Fabric puts it, when a mod names it
+ * ({@link Pattern}). Registered in {@code transform()}: only names here, and lambdas (not method
+ * references, which would load their classes now); game classes are touched once the hooks run.
+ */
+final class Stitches {
+
+    private static final String SERVER = "net.minecraft.server.MinecraftServer";
+    private static final String SERVER_LEVEL = "net.minecraft.server.level.ServerLevel";
+    private static final String GAME_MODE = "net.minecraft.server.level.ServerPlayerGameMode";
+    private static final String GGE = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;";
+    private static final String GGE_DT = "(" + GGE + "Lnet/minecraft/client/DeltaTracker;)V";
+    private static final String HUD = "net.minecraft.client.gui.Hud";
+    private static final String SPECTATOR = "net.minecraft.client.gui.components.spectator.SpectatorGui";
+    private static final String BAR = "net.minecraft.client.gui.contextualbar.ContextualBar";
+
+    /** A game HUD element: the call that draws it, in which of the Hud's methods (its first argument the graphics). */
+    private record Anchor(String path, String in, String inDesc, String owner, String name, String desc) {
+    }
+
+    private static final List<Anchor> ANCHORS = List.of(
+            new Anchor("misc_overlays", "extractRenderState", GGE_DT, HUD, "extractCameraOverlays", GGE_DT),
+            new Anchor("crosshair", "extractRenderState", GGE_DT, HUD, "extractCrosshair", GGE_DT),
+            new Anchor("spectator_menu", "extractHotbarAndDecorations", GGE_DT, SPECTATOR, "extractHotbar", "(" + GGE + ")V"),
+            new Anchor("hotbar", "extractHotbarAndDecorations", GGE_DT, HUD, "extractItemHotbar", GGE_DT),
+            new Anchor("armor_bar", "extractPlayerHealth", "(" + GGE + ")V", HUD, "extractArmor",
+                    "(" + GGE + "Lnet/minecraft/world/entity/player/Player;IIII)V"),
+            new Anchor("health_bar", "extractPlayerHealth", "(" + GGE + ")V", HUD, "extractHearts",
+                    "(" + GGE + "Lnet/minecraft/world/entity/player/Player;IIIIFIIIZ)V"),
+            new Anchor("food_bar", "extractPlayerHealth", "(" + GGE + ")V", HUD, "extractFood",
+                    "(" + GGE + "Lnet/minecraft/world/entity/player/Player;II)V"),
+            new Anchor("air_bar", "extractPlayerHealth", "(" + GGE + ")V", HUD, "extractAirBubbles",
+                    "(" + GGE + "Lnet/minecraft/world/entity/player/Player;III)V"),
+            new Anchor("mount_health", "extractHotbarAndDecorations", GGE_DT, HUD, "extractVehicleHealth", "(" + GGE + ")V"),
+            new Anchor("info_bar", "extractHotbarAndDecorations", GGE_DT, BAR, "extractBackground", GGE_DT),
+            new Anchor("experience_level", "extractHotbarAndDecorations", GGE_DT, BAR, "extractExperienceLevel",
+                    "(" + GGE + "Lnet/minecraft/client/gui/Font;I)V"),
+            new Anchor("info_bar_foreground", "extractHotbarAndDecorations", GGE_DT, BAR, "extractRenderState", GGE_DT),
+            new Anchor("held_item_tooltip", "extractHotbarAndDecorations", GGE_DT, HUD, "extractSelectedItemName", "(" + GGE + ")V"),
+            new Anchor("spectator_tooltip", "extractHotbarAndDecorations", GGE_DT, SPECTATOR, "extractAction", "(" + GGE + ")V"),
+            new Anchor("mob_effects", "extractRenderState", GGE_DT, HUD, "extractEffects", GGE_DT),
+            new Anchor("boss_bar", "extractRenderState", GGE_DT, HUD, "extractBossOverlay", GGE_DT),
+            new Anchor("sleep", "extractRenderState", GGE_DT, HUD, "extractSleepOverlay", GGE_DT),
+            new Anchor("demo_timer", "extractRenderState", GGE_DT, HUD, "extractDemoOverlay", GGE_DT),
+            new Anchor("scoreboard", "extractRenderState", GGE_DT, HUD, "extractScoreboardSidebar", GGE_DT),
+            new Anchor("overlay_message", "extractRenderState", GGE_DT, HUD, "extractOverlayMessage", GGE_DT),
+            new Anchor("title_and_subtitle", "extractRenderState", GGE_DT, HUD, "extractTitle", GGE_DT),
+            new Anchor("chat", "extractRenderState", GGE_DT, HUD, "extractChat", GGE_DT),
+            new Anchor("player_list", "extractRenderState", GGE_DT, HUD, "extractTabList", GGE_DT),
+            new Anchor("subtitles", "extractRenderState", GGE_DT, HUD, "extractSubtitleOverlay", "(" + GGE + "Z)V"));
+
+    private Stitches() {
+    }
+
+    /** Stitches what {@code p} asks for; says what, for the log. */
+    static List<String> install(Rgct rgct, Pattern p, boolean client) {
+        List<String> done = new ArrayList<>();
+        lifecycle(rgct, p, done);
+        ticks(rgct, p, client, done);
+        players(rgct, p, client, done);
+        networking(rgct, p, client, done);
+        if (p.names("command/v2/CommandRegistrationCallback", "EVENT")) {
+            rgct.target("net.minecraft.commands.Commands")
+                    .method("<init>", "(Lnet/minecraft/commands/Commands$CommandSelection;Lnet/minecraft/commands/CommandBuildContext;)V")
+                    .interceptReturn(ctx -> CommandRegistrationCallback.EVENT.invoker().register(
+                            ((Commands) ctx.self()).getDispatcher(), (CommandBuildContext) ctx.arg(1),
+                            (Commands.CommandSelection) ctx.arg(0)));
+            done.add("commands");
+        }
+        if (p.names("resource/v1/ResourceLoader")) {
+            if (client) {
+                rgct.target("net.minecraft.server.packs.resources.ReloadableResourceManager")
+                        .method("createReload", "(Ljava/util/concurrent/Executor;Ljava/util/concurrent/Executor;"
+                                + "Ljava/util/concurrent/CompletableFuture;Ljava/util/List;)Lnet/minecraft/server/packs/resources/ReloadInstance;")
+                        .atHead(self -> Reloads.beforeReload(self));
+            }
+            rgct.target("net.minecraft.server.ReloadableServerResources")
+                    .method("listeners", "()Ljava/util/List;")
+                    .interceptReturn(ctx -> ctx.setReturnValue(Reloads.serverListeners(ctx.returnValue())));
+            done.add("reload listeners");
+        }
+        if (client) {
+            clientOnly(rgct, p, done);
+        }
+        return done;
+    }
+
+    private static void lifecycle(Rgct rgct, Pattern p, List<String> done) {
+        String c = "event/lifecycle/v1/ServerLifecycleEvents";
+        boolean any = false;
+        if (p.names(c, "SERVER_STARTING")) {
+            rgct.target(SERVER).method("runServer", "()V")
+                    .interceptCall(Rgct.call(SERVER, "initServer", "()Z"),
+                            ctx -> ServerLifecycleEvents.SERVER_STARTING.invoker().onServerStarting((MinecraftServer) ctx.self()));
+            any = true;
+        }
+        if (p.names(c, "SERVER_STARTED")) {
+            rgct.target(SERVER).method("loadLevel", "()V")
+                    .atReturn(self -> ServerLifecycleEvents.SERVER_STARTED.invoker().onServerStarted((MinecraftServer) self));
+            any = true;
+        }
+        if (p.names(c, "SERVER_STOPPING")) {
+            rgct.target(SERVER).method("stopServer", "()V")
+                    .atHead(self -> ServerLifecycleEvents.SERVER_STOPPING.invoker().onServerStopping((MinecraftServer) self));
+            any = true;
+        }
+        if (p.names(c, "SERVER_STOPPED")) {
+            rgct.target(SERVER).method("stopServer", "()V")
+                    .atReturn(self -> ServerLifecycleEvents.SERVER_STOPPED.invoker().onServerStopped((MinecraftServer) self));
+            any = true;
+        }
+        if (any) {
+            done.add("server lifecycle");
+        }
+        String e = "event/lifecycle/v1/ServerEntityEvents";
+        if (p.names(e, "ENTITY_LOAD")) {
+            rgct.target("net.minecraft.server.level.ServerLevel$EntityCallbacks")
+                    .method("onTrackingStart", "(Lnet/minecraft/world/entity/Entity;)V")
+                    .interceptReturn(ctx -> {
+                        Entity entity = (Entity) ctx.arg(0);
+                        ServerEntityEvents.ENTITY_LOAD.invoker().onLoad(entity, (ServerLevel) entity.level());
+                    });
+        }
+        if (p.names(e, "ENTITY_UNLOAD")) {
+            rgct.target("net.minecraft.server.level.ServerLevel$EntityCallbacks")
+                    .method("onTrackingEnd", "(Lnet/minecraft/world/entity/Entity;)V")
+                    .interceptHead(ctx -> {
+                        Entity entity = (Entity) ctx.arg(0);
+                        ServerEntityEvents.ENTITY_UNLOAD.invoker().onUnload(entity, (ServerLevel) entity.level());
+                    });
+        }
+        if (p.names(e, "ENTITY_LOAD") || p.names(e, "ENTITY_UNLOAD")) {
+            done.add("server entities");
+        }
+    }
+
+    private static void ticks(Rgct rgct, Pattern p, boolean client, List<String> done) {
+        String s = "event/lifecycle/v1/ServerTickEvents";
+        String tick = "(Ljava/util/function/BooleanSupplier;)V";
+        boolean any = false;
+        if (p.names(s, "START_SERVER_TICK")) {
+            rgct.target(SERVER).method("tickServer", tick)
+                    .atHead(self -> ServerTickEvents.START_SERVER_TICK.invoker().onStartTick((MinecraftServer) self));
+            any = true;
+        }
+        if (p.names(s, "END_SERVER_TICK")) {
+            rgct.target(SERVER).method("tickServer", tick)
+                    .atReturn(self -> ServerTickEvents.END_SERVER_TICK.invoker().onEndTick((MinecraftServer) self));
+            any = true;
+        }
+        if (p.names(s, "START_LEVEL_TICK")) {
+            rgct.target(SERVER_LEVEL).method("tick", tick)
+                    .atHead(self -> ServerTickEvents.START_LEVEL_TICK.invoker().onStartTick((ServerLevel) self));
+            any = true;
+        }
+        if (p.names(s, "END_LEVEL_TICK")) {
+            rgct.target(SERVER_LEVEL).method("tick", tick)
+                    .atReturn(self -> ServerTickEvents.END_LEVEL_TICK.invoker().onEndTick((ServerLevel) self));
+            any = true;
+        }
+        String c = "client/event/lifecycle/v1/ClientTickEvents";
+        if (client) {
+            if (p.names(c, "START_CLIENT_TICK")) {
+                rgct.target("net.minecraft.client.Minecraft").method("tick", "()V")
+                        .atHead(self -> ClientTickEvents.START_CLIENT_TICK.invoker().onStartTick((Minecraft) self));
+                any = true;
+            }
+            if (p.names(c, "END_CLIENT_TICK")) {
+                rgct.target("net.minecraft.client.Minecraft").method("tick", "()V")
+                        .atReturn(self -> ClientTickEvents.END_CLIENT_TICK.invoker().onEndTick((Minecraft) self));
+                any = true;
+            }
+            if (p.names(c, "START_LEVEL_TICK")) {
+                rgct.target("net.minecraft.client.multiplayer.ClientLevel").method("tick", tick)
+                        .atHead(self -> ClientTickEvents.START_LEVEL_TICK.invoker().onStartTick((ClientLevel) self));
+                any = true;
+            }
+            if (p.names(c, "END_LEVEL_TICK")) {
+                rgct.target("net.minecraft.client.multiplayer.ClientLevel").method("tick", tick)
+                        .atReturn(self -> ClientTickEvents.END_LEVEL_TICK.invoker().onEndTick((ClientLevel) self));
+                any = true;
+            }
+        }
+        if (any) {
+            done.add("ticks");
+        }
+    }
+
+    private static void players(Rgct rgct, Pattern p, boolean client, List<String> done) {
+        if (p.names("entity/event/v1/ServerPlayerEvents", "COPY_FROM")) {
+            rgct.target("net.minecraft.server.level.ServerPlayer")
+                    .method("restoreFrom", "(Lnet/minecraft/server/level/ServerPlayer;Z)V")
+                    .interceptReturn(ctx -> ServerPlayerEvents.COPY_FROM.invoker().copyFromPlayer(
+                            (ServerPlayer) ctx.arg(0), (ServerPlayer) ctx.self(), (Boolean) ctx.arg(1)));
+            done.add("players copied");
+        }
+        if (p.names("event/player/AttackBlockCallback", "EVENT")) {
+            rgct.target(GAME_MODE)
+                    .method("handleBlockBreakAction", "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/network/protocol/game/"
+                            + "ServerboundPlayerActionPacket$Action;Lnet/minecraft/core/Direction;II)V")
+                    .interceptHead(ctx -> {
+                        if (Hands.attackOnServer(ctx.self(), ctx.arg(1), ctx.arg(0), ctx.arg(2))) {
+                            ctx.cancel();
+                        }
+                    });
+            if (client) {
+                rgct.target("net.minecraft.client.multiplayer.MultiPlayerGameMode")
+                        .method("startDestroyBlock", "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z")
+                        .interceptHead(ctx -> {
+                            Boolean r = Hands.attackOnClient(ctx.arg(0), ctx.arg(1));
+                            if (r != null) {
+                                ctx.cancel(r);
+                            }
+                        });
+            }
+            done.add("block attacks");
+        }
+        String b = "event/player/PlayerBlockBreakEvents";
+        if (p.names(b, "BEFORE") || p.names(b, "AFTER") || p.names(b, "CANCELED")) {
+            rgct.target(GAME_MODE).method("destroyBlock", "(Lnet/minecraft/core/BlockPos;)Z")
+                    .interceptHead(ctx -> {
+                        if (!Hands.beforeBreak(ctx.self(), ctx.arg(0))) {
+                            ctx.cancel(false);
+                        }
+                    })
+                    .interceptReturn(ctx -> Hands.afterBreak(ctx.self(), ctx.arg(0), ctx.returnValue()));
+            done.add("block breaking");
+        }
+    }
+
+    private static void networking(Rgct rgct, Pattern p, boolean client, List<String> done) {
+        boolean payloads = p.names("networking/v1/PayloadTypeRegistry") || p.names("networking/v1/ServerPlayNetworking")
+                || p.names("client/networking/v1/ClientPlayNetworking");
+        boolean serverJoin = payloads || p.names("networking/v1/ServerPlayConnectionEvents", "JOIN");
+        boolean clientJoin = payloads || p.names("client/networking/v1/ClientPlayConnectionEvents", "JOIN");
+        if (payloads) {
+            rgct.target("net.minecraft.network.protocol.common.custom.CustomPacketPayload$1")
+                    .method("findCodec", "(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/network/codec/StreamCodec;")
+                    .interceptHead(ctx -> {
+                        Object codec = Wire.codec(ctx.arg(0));
+                        if (codec != null) {
+                            ctx.cancel(codec);
+                        }
+                    });
+            rgct.target("net.minecraft.server.network.ServerGamePacketListenerImpl")
+                    .method("handleCustomPayload", "(Lnet/minecraft/network/protocol/common/ServerboundCustomPayloadPacket;)V")
+                    .interceptHead(ctx -> {
+                        if (Wire.receivedOnServer(ctx.self(), ctx.arg(0))) {
+                            ctx.cancel();
+                        }
+                    });
+            if (client) {
+                rgct.target("net.minecraft.client.multiplayer.ClientPacketListener")
+                        .method("handleCustomPayload", "(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V")
+                        .interceptHead(ctx -> {
+                            if (Wire.Client.received(ctx.self(), ctx.arg(0))) {
+                                ctx.cancel();
+                            }
+                        });
+            }
+            done.add("payloads");
+        }
+        if (serverJoin) {
+            rgct.target("net.minecraft.server.players.PlayerList")
+                    .method("placeNewPlayer", "(Lnet/minecraft/network/Connection;Lnet/minecraft/server/level/ServerPlayer;"
+                            + "Lnet/minecraft/server/network/CommonListenerCookie;)V")
+                    .interceptReturn(ctx -> Wire.joined(ctx.arg(1)));
+        }
+        if (p.names("networking/v1/ServerPlayConnectionEvents", "DISCONNECT")) {
+            rgct.target("net.minecraft.server.network.ServerGamePacketListenerImpl")
+                    .method("onDisconnect", "(Lnet/minecraft/network/DisconnectionDetails;)V")
+                    .atHead(self -> Wire.left(self));
+        }
+        if (client && clientJoin) {
+            rgct.target("net.minecraft.client.multiplayer.ClientPacketListener")
+                    .method("handleLogin", "(Lnet/minecraft/network/protocol/game/ClientboundLoginPacket;)V")
+                    .atReturn(self -> Wire.Client.joined(self));
+        }
+        if (client && p.names("client/networking/v1/ClientPlayConnectionEvents", "DISCONNECT")) {
+            rgct.target("net.minecraft.client.multiplayer.ClientPacketListener")
+                    .method("onDisconnect", "(Lnet/minecraft/network/DisconnectionDetails;)V")
+                    .atHead(self -> Wire.Client.left(self));
+        }
+        if (p.names("networking/v1/ServerPlayConnectionEvents") || p.names("client/networking/v1/ClientPlayConnectionEvents")) {
+            done.add("connections");
+        }
+    }
+
+    private static void clientOnly(Rgct rgct, Pattern p, List<String> done) {
+        if (p.names("client/keymapping/v1/KeyMappingHelper")) {
+            rgct.target("net.minecraft.client.Options").method("load", "()V").atHead(self -> Keys.load(self));
+            done.add("keys");
+        }
+        if (p.names("client/rendering/v1/hud/HudElementRegistry")) {
+            rgct.target(HUD).method("extractRenderState", GGE_DT)
+                    .interceptHead(ctx -> Hoop.first(ctx.arg(0)))
+                    .interceptReturn(ctx -> Hoop.last(ctx.arg(0)));
+            int anchors = 0;
+            for (Anchor a : ANCHORS) {
+                if (!p.names("client/rendering/v1/hud/VanillaHudElements", a.path().toUpperCase(java.util.Locale.ROOT))) {
+                    continue;               // no mod goes before or after it
+                }
+                String path = a.path();
+                Rgct.Call call = Rgct.call(a.owner(), a.name(), a.desc());
+                rgct.target(HUD).method(a.in(), a.inDesc())
+                        .interceptCall(call, ctx -> Hoop.before(path, ctx.arg(0)))
+                        .interceptAfterCall(call, ctx -> Hoop.after(path, ctx.arg(0)));
+                anchors++;
+            }
+            done.add("HUD (" + anchors + " of the game's elements anchored)");
+        }
+        if (p.names("client/rendering/v1/PictureInPictureRendererRegistry")) {
+            String obj = "Ljava/lang/Object;";
+            rgct.target("net.minecraft.client.renderer.GameRenderer")
+                    .method("<init>", "(Lnet/minecraft/client/Minecraft;Lnet/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer;"
+                            + "Lnet/minecraft/client/resources/model/ModelManager;Lnet/minecraft/client/renderer/item/ItemModelResolver;)V")
+                    .modifyResult(Rgct.call("java.util.List", "of", "(" + obj.repeat(5) + ")Ljava/util/List;"),
+                            (Redirect.ModifyHere<List<?>>) (list, here) -> Pip.extend(list, here));
+            done.add("picture-in-picture renderers");
+        }
+    }
+}

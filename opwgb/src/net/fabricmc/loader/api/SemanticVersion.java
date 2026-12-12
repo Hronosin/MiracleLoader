@@ -16,6 +16,14 @@ public interface SemanticVersion extends Version {
 
     boolean hasWildcard();
 
+    @Override
+    int compareTo(Version other);
+
+    /** Fabric's older shape of {@link #compareTo(Version)}. */
+    default int compareTo(SemanticVersion other) {
+        return compareTo((Version) other);
+    }
+
     static SemanticVersion parse(String s) throws VersionParsingException {
         return (SemanticVersion) io.github.hronosin.miracle.opwgb.run.Versions.parse(s, true);
     }

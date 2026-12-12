@@ -31,6 +31,7 @@ final class Foreign {
 
     static final String FABRIC = "fabric.mod.json";
     static final String OPWGB = "opwgb";
+    static final String EMBROIDERY = "miracle-embroidery";
     private static final String TRANSLATOR = "io.github.hronosin.miracle.opwgb.translate.Translator";
     private static final String NESTED = "io.github.hronosin.miracle.opwgb.translate.Nested";
 
@@ -57,12 +58,15 @@ final class Foreign {
         }
         List<Path> foreign = new ArrayList<>();
         Path opwgb = null;
+        Path embroidery = null;             // Fabric API's stand-ins: the translator sees what they bring
         try (Stream<Path> s = Files.list(modsDir)) {
             for (Path jar : s.filter(p -> p.getFileName().toString().endsWith(".jar")).sorted().toList()) {
                 if (isForeign(jar)) {
                     foreign.add(jar);
                 } else if (opwgb == null && OPWGB.equals(idOf(jar))) {
                     opwgb = jar;
+                } else if (embroidery == null && EMBROIDERY.equals(idOf(jar))) {
+                    embroidery = jar;
                 }
             }
         }
@@ -79,13 +83,16 @@ final class Foreign {
 
         Path cache = modsDir.toAbsolutePath().normalize().resolveSibling(".miracle").resolve("translated");
         Files.createDirectories(cache);
-        String opwgbHash = hash(Files.readAllBytes(opwgb)).substring(0, 8);
+        String opwgbHash = hash(Files.readAllBytes(opwgb)).substring(0, 8)
+                + (embroidery == null ? "" : hash(Files.readAllBytes(embroidery)).substring(0, 4));
         Function<String, byte[]> game = name -> bytes(host, name);
         List<Path> out = new ArrayList<>();
         List<String> refused = new ArrayList<>();
         Set<String> keep = new HashSet<>(Set.of("nested"));
         Method translate = null;
-        try (URLClassLoader isolated = new URLClassLoader(new URL[]{opwgb.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
+        URL[] translator = embroidery == null ? new URL[]{opwgb.toUri().toURL()}
+                : new URL[]{opwgb.toUri().toURL(), embroidery.toUri().toURL()};
+        try (URLClassLoader isolated = new URLClassLoader(translator, ClassLoader.getPlatformClassLoader())) {
             // jar-in-jar: what the mods carry inside, let out; Fabric mods among them translated too
             List<Path> nested = unpack(isolated, opwgb, foreign, cache.resolve("nested"));
             for (Path jar : nested) {

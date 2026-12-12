@@ -893,7 +893,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.22.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.23.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1111,8 +1111,15 @@ expect ovo "[ovo] lives=3 log=[hatched] plain=0"
 expect ovo "[ovo] lives now 2"
 expect ovo "[FakeMinecraft] title=vanilla/Alex"                     # the final name, transformed and set
 expect ovo "[+ OvoMod.Nest: lives int (ab ovo), log List (ab ovo), plain int, limb name String (henshin!)]"
+expect ovo "[ovo] nomen: ovo_mod\$hearts=7 public=true"                # a graft's field by its own name (1.23)
+expect ovo "[ovo] waves from"                                        # an interface implemented by name (1.23)
+expect ovo "[+ OvoMod.Named: heartsSoFar int (nomen ovo_mod\$hearts)]"
 out="$(cat "$ROOT/build/test-runs/ovo/miracle.lock")"
 expect ovo-lock "net.minecraft.world.entity.player.Player graft [test.ovo.OvoMod\$Nest: 3 field(s), 1 limb(s), henshin]"
+expect ovo-lock "net.minecraft.world.entity.player.Player sesame [implements test.ovo.OvoMod\$Waves]"
+JAVA_OPTS="-Dovo.bad=nomen" run_with ovo-nomen "$T/ovo-mod.jar"
+expect_code ovo-nomen 1
+expect ovo-nomen "names its field hearts (@Nomen): it has to be named ovo_mod\$<something> too"
 JAVA_OPTS="-Dovo.bad=type" run_with ovo-type "$T/ovo-mod.jar"
 expect_code ovo-type 1
 expect ovo-type "the egg ovo_mod\$startX()J (@AbOvo) returns long, but ovo_mod\$x is int"
@@ -1215,7 +1222,7 @@ run_with opwgb-refused "$ROOT/build/opwgb.jar" "$T/fabric-fixture.jar"
 expect_code opwgb-refused 1
 expect opwgb-refused "A Fabric mod can't come back yet (OPWGB's translator can't do everything they ask)"
 expect opwgb-refused "fabric-fixture.jar, for:"
-expect opwgb-refused "it needs Fabric API (event), which is Miracle Embroidery's to bring: not there yet"
+expect opwgb-refused "it needs Fabric API (event), which is Miracle Embroidery's to bring: put miracle-embroidery.jar into mods/ too"
 expect opwgb-refused "PlayerMixin: @ModifyVariable@STORE fixture\$var: a local changed at @At(\"STORE\")"
 expect opwgb-refused "PlayerMixin: @Inject fixture\$noSuchLocal: @Local int #4: not one such there. In scope: amount: int, before: int, after: int, note: String"
 expect_not opwgb-refused "access widener"
@@ -1458,6 +1465,17 @@ if [ -f "$REAL_CACHE/minecraft/versions/26.3/client.jar" ]; then
         pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL [scriptorium-compiles]"; fi
 else
     echo "(scriptorium tests skipped: no Minecraft 26.3 in $REAL_CACHE)"
+fi
+
+# --- Miracle Embroidery's self-test: events, phases, what it says Fabric API injects and opens ----------
+if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/26.3/client.jar" ]; then
+    mccp="$("$JAVA" -jar build/miracle.jar classpath 26.3 2>/dev/null | tail -1)"
+    out="$("$JAVA" -cp "build/miracle-loader.jar:build/miracle-embroidery.jar:$mccp" io.github.hronosin.miracle.embroidery.SelfTest 2>&1)"
+    code=$?
+    expect_code embroidery-selftest 0
+    expect embroidery-selftest " 0 failed"
+    expect embroidery-selftest "ok    phases ordered later fall in place"
+    expect embroidery-selftest "ok    each injected interface stood in for has only Fabric API's methods"
 fi
 
 # --- consecrate: installing into a (fake) Prism Launcher ------------------------------------

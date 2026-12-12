@@ -34,6 +34,19 @@ public final class Translator {
     /** Changes whenever what comes out changes: the loader translates again. */
     public static final String VERSION = "1";
 
+    /** A class Miracle Embroidery's jar has: given to the translator, Fabric API's stand-ins are there. */
+    static final String EMBROIDERY_MARK = "io/github/hronosin/miracle/embroidery/Embroidery.class";
+    static final String EMBROIDERY_INJECTS = "META-INF/embroidery/injects.txt";
+
+    /** Miracle Embroidery's list of what Fabric API injects into the game, or null without it. */
+    private static String injects(ClassLoader own) {
+        try (java.io.InputStream in = own.getResourceAsStream(EMBROIDERY_INJECTS)) {
+            return in == null ? null : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            return null;
+        }
+    }
+
     /** The entrypoint of every translated mod. */
     static final String ENTRYPOINT = "io.github.hronosin.miracle.opwgb.run.Translated";
 
@@ -79,6 +92,15 @@ public final class Translator {
         String name = Json.str(mod, "name") != null ? Json.str(mod, "name") : id;
         String version = Json.str(mod, "version") != null ? Json.str(mod, "version") : "0.0.0";
         List<String> problems = new ArrayList<>();
+        if (id != null && "client".equals(Json.str(mod, "environment")) && Dig.dedicatedServer(game)) {
+            // a client mod on a dedicated server: Fabric leaves it out, and so does its translation
+            Map<String, byte[]> out = new LinkedHashMap<>();
+            out.put("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nCreated-By: OPWGB (MiracleLoader)\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            out.put("miracle.mod.toml", toml(mod, id, name, version, false).getBytes(StandardCharsets.UTF_8));
+            out.put("META-INF/opwgb/plan.txt", ("# OPWGB " + VERSION + ": " + file + " is a client mod (environment: client),"
+                    + " left out on a dedicated server as under Fabric\nclient-only\n").getBytes(StandardCharsets.UTF_8));
+            return new Result(id, name, version, out, List.of());
+        }
         if (id == null || !id.matches("[a-z][a-z0-9_-]{1,63}")) {
             problems.add("its id '" + id + "' isn't one MiracleLoader takes");
             return new Result(id, name, version, entries, problems);
@@ -99,25 +121,46 @@ public final class Translator {
                 }
             }
         }
+        // what of Fabric Loader, Mixin's runtime and Fabric API it names: OPWGB's and Miracle Embroidery's
+        // stand-ins (whichever this translator was given) must have each class, and each member it calls
         Set<String> fabricApi = new TreeSet<>();
+        Set<String> fabricApiMissing = new TreeSet<>();
         Set<String> missing = new TreeSet<>();
         ClassLoader own = Translator.class.getClassLoader();
+        boolean embroidery = own.getResource(EMBROIDERY_MARK) != null;
         dug.apis().forEach((who, classes) -> {
-            if (who.startsWith("Fabric API")) {
+            boolean api = who.startsWith("Fabric API");
+            if (api) {
                 fabricApi.add(who.substring(who.indexOf(':') + 1).strip());
-            } else {
-                for (String c : classes) {
-                    if (own.getResource(c + ".class") == null) {
-                        missing.add(c.replace('/', '.'));
-                    }
+            }
+            for (String c : classes) {
+                if (own.getResource(c + ".class") == null) {
+                    (api ? fabricApiMissing : missing).add(c.replace('/', '.'));
                 }
             }
         });
-        if (!fabricApi.isEmpty()) {
-            problems.add("it needs Fabric API (" + String.join(", ", fabricApi) + "), which is Miracle Embroidery's to bring: not there yet");
+        if (!fabricApi.isEmpty() && !embroidery) {
+            problems.add("it needs Fabric API (" + String.join(", ", fabricApi) + "), which is Miracle Embroidery's to bring:"
+                    + " put miracle-embroidery.jar into mods/ too");
+        } else if (!fabricApiMissing.isEmpty()) {
+            problems.add("it needs of Fabric API what Miracle Embroidery doesn't bring yet: " + String.join(", ", fabricApiMissing));
         }
         if (!missing.isEmpty()) {
             problems.add("it names " + String.join(", ", missing) + ", which OPWGB doesn't stand in for yet");
+        }
+        if (fabricApi.isEmpty() || embroidery) {
+            Set<String> members = Members.missing(entries, own);
+            if (!members.isEmpty()) {
+                problems.add("it calls " + String.join(", ", members) + ", which " + (fabricApi.isEmpty() ? "OPWGB" : "OPWGB and Miracle Embroidery")
+                        + " don't stand in for yet");
+            }
+        }
+        if (embroidery) {
+            Set<String> injected = Members.injected(entries, new Game(entries, game), injects(own), own);
+            if (!injected.isEmpty()) {
+                problems.add("it calls " + String.join(", ", injected) + ", which Fabric API adds to the game and Miracle"
+                        + " Embroidery doesn't yet");
+            }
         }
 
         // entrypoints
@@ -141,7 +184,8 @@ public final class Translator {
             for (io.github.hronosin.miracle.opwgb.read.Widener.Line l : w.lines()) {
                 String cls = l.cls().replace('/', '.');
                 if (l.how().equals("inject")) {
-                    plan.add(String.join("\t", "inject-interface", cls, l.member().replace('/', '.')));
+                    boolean gameOwn = !entries.containsKey(l.member() + ".class") && game != null && game.apply(l.member()) != null;
+                    plan.add(String.join("\t", gameOwn ? "implement" : "inject-interface", cls, l.member().replace('/', '.')));
                 } else {
                     plan.add(String.join("\t", "sesame", l.how(), cls, l.member() == null ? "-" : l.member(),
                             l.desc() == null ? "-" : l.desc()));
@@ -192,7 +236,7 @@ public final class Translator {
             }
             Dig.Mixin dm = (Dig.Mixin) t[4];
             if (dm.accessor()) {
-                mixins.accessor((String) t[1], (byte[]) t[2], (String) t[3], dm.targets());
+                mixins.accessor((String) t[1], (byte[]) t[2], (String) t[3], dm.targets(), (Integer) t[5]);
             } else {
                 mixins.classMixin((String) t[1], (byte[]) t[2], (String) t[3], dm.targets(), (Integer) t[5]);
             }
@@ -224,23 +268,26 @@ public final class Translator {
             out.put(n, mixins.classes.getOrDefault(n, e.getValue()));
         }
         mixins.classes.forEach(out::putIfAbsent);
-        out.put("miracle.mod.toml", toml(mod, id, name, version).getBytes(StandardCharsets.UTF_8));
+        out.put("miracle.mod.toml", toml(mod, id, name, version, !fabricApi.isEmpty()).getBytes(StandardCharsets.UTF_8));
         out.put("META-INF/opwgb/plan.txt", (String.join("\n", plan) + "\n").getBytes(StandardCharsets.UTF_8));
         return new Result(id, name, version, out, List.of());
     }
 
     /** The mod's {@code miracle.mod.toml}: who it is, from {@code fabric.mod.json}, run by OPWGB. */
-    static String toml(Object mod, String id, String name, String version) {
+    static String toml(Object mod, String id, String name, String version, boolean embroidery) {
         List<String> authors = new ArrayList<>();
         for (Object a : Json.arr(Json.get(mod, "authors"))) {
             authors.add(a instanceof Map<?, ?> m ? String.valueOf(m.get("name")) : String.valueOf(a));
         }
         List<String> depends = new ArrayList<>(List.of("opwgb"));
+        if (embroidery) {
+            depends.add("miracle-embroidery");                  // what it calls of Fabric API is there
+        }
         if (Json.get(mod, "depends") instanceof Map<?, ?> d) {
             for (Object k : d.keySet()) {
                 String dep = String.valueOf(k);
                 if (!Set.of("minecraft", "fabricloader", "java", "fabric", "fabric-api", "mixinextras").contains(dep)
-                        && !dep.startsWith("fabric-")) {
+                        && !Nested.fabricApiModule(dep)) {
                     depends.add(dep);
                 }
             }

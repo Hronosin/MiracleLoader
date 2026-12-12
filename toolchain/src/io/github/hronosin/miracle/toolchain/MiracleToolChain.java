@@ -51,6 +51,11 @@ public final class MiracleToolChain implements MiracleMod {
         boolean gestures = false;
         boolean rites = false;
         for (Mods.Mod mod : Mods.all()) {
+            if (translated(mod)) {
+                // a Fabric mod translated by OPWGB: under Fabric every mod's data and assets are a
+                // pack without asking, and its code reads them as such (shaders, textures, recipes)
+                Scripture.install(mod.id(), true);
+            }
             if (!mod.depends().contains(ID)) {
                 continue;
             }
@@ -118,5 +123,17 @@ public final class MiracleToolChain implements MiracleMod {
             Gestures.install(rgct);
         }
         Scripture.installPsalter(rgct);
+    }
+
+    /** Where OPWGB leaves its plan: a jar that has one is a translated Fabric mod. */
+    private static boolean translated(Mods.Mod mod) {
+        if (mod.jar() == null) {
+            return false;
+        }
+        try (java.util.jar.JarFile jf = new java.util.jar.JarFile(mod.jar().toFile())) {
+            return jf.getJarEntry("META-INF/opwgb/plan.txt") != null;
+        } catch (java.io.IOException e) {
+            return false;
+        }
     }
 }

@@ -289,6 +289,36 @@ public final class Loader implements FabricLoader {
             return io.github.hronosin.miracle.opwgb.read.Json.get(json(), key);
         }
 
+        /** Where the mod came from: its jar (a translated mod's, the translation). */
+        @Override
+        public net.fabricmc.loader.api.metadata.ModOrigin getOrigin() {
+            Path jar = mod.jar();
+            return new net.fabricmc.loader.api.metadata.ModOrigin() {
+                @Override
+                public Kind getKind() {
+                    return jar == null ? Kind.UNKNOWN : Kind.PATH;
+                }
+
+                @Override
+                public List<Path> getPaths() {
+                    if (jar == null) {
+                        throw new UnsupportedOperationException("not a path: " + mod.id() + " has no jar");
+                    }
+                    return List.of(jar);
+                }
+
+                @Override
+                public String getParentModId() {
+                    throw new UnsupportedOperationException("not nested");
+                }
+
+                @Override
+                public String getParentSubLocation() {
+                    throw new UnsupportedOperationException("not nested");
+                }
+            };
+        }
+
         @Override
         public String getType() {
             return "fabric";

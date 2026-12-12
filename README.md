@@ -497,6 +497,7 @@ default int jump_counter$firstJumps() { return 3; }
 ```
 
   The egg hatches the first time the field is read (unless something set it first): no constructor of the game's is touched. Mixin copies a field's initializer into every constructor instead. The report says `jumps int (ab ovo)`.
+- **A field's own name: `@Nomen`** (since 1.23). The field is named as its accessors; code that finds it by reflection (`getDeclaredField`) may want another name, a Mixin field's name, say. `@Nomen("jump_counter$jumps")` on the getter or setter names it so, and makes it public, so reflection reaches it without `setAccessible`. A name the class already has stays out: the field keeps its accessors' name, with a warning. OPWGB names each translated mixin's field after the mixin's own field.
 
 ### Limbs: `@Limb`, a graft's reach into the class
 
@@ -540,6 +541,8 @@ rgct.target("net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase
 - **What Fabric's access wideners do**, and OPWGB turns them into exactly this. `ACCESSIBLE` makes it public (a private instance method becomes `final` too, so calls to it stay what they were); `EXTENDABLE` takes `final` away and makes a method at least `protected`; `MUTABLE`, for fields only, takes `final` away.
 - **No limbo here either**: a member the class doesn't have is warned about when it loads, naming the mod. The report says `<sesame>  opens  <- my-mod  [accessible field faceSturdy]`, `miracle.lock` pins it.
 - Opening is for code compiled against the opened game (or reaching it reflectively); a `static final` constant the game was compiled with stays copied into its code.
+
+An interface can be added to a game class the same way, by name, as it loads (since 1.23): `rgct.target("net.minecraft.world.entity.Entity").implement("my.mod.Talks")`. The class doesn't need to have its methods (they're the interface's defaults, or nobody calls them), and naming it by string loads nothing early. It's what a mixin's `implements` of a game interface and an access widener's `inject-interface` become, and how Embroidery puts Fabric API's interfaces on the game's classes. `miracle.lock` pins `<class> sesame [implements <interface>]`.
 
 ### General
 
@@ -770,15 +773,41 @@ What a mixin becomes, everything through RGCT, so it's in the report and in `mir
 - **What a mixin reaches is opened** (since 1.22): its access widener's lines become `sesame`s, and so does whatever of the game its code names that isn't public (under Mixin that code sat in the target's package). Static `@Shadow`s, static accessors and invokers (constructors too) and what the mixin `extends` are reached directly.
 - **An accessor mixin** (`@Accessor`, `@Invoker`) is grafted as it is, its methods made limbs.
 - **Config plugins run**, as under Mixin: `onLoad`, then `shouldApplyMixin` for each mixin. A mixin for another mod's class (an integration with a mod that isn't here) stays out.
-- **Fabric's entrypoints** (`preLaunch`, `main`, and `client` or `server` by side) run when the mods launch, before the game's main; any other key (Mod Menu's...) is there for `FabricLoader.getEntrypoints`. `Class::method` and `Class::field` entrypoints too (since 1.22).
+- **Fabric's entrypoints** (`preLaunch`, `main`, and `client` or `server` by side) run when Fabric runs them (since 1.23): `preLaunch` before the game's main, the others once the game's client exists (in `Minecraft`'s constructor) or, on a server, as its registries are made, which freeze after them; any other key (Mod Menu's...) is there for `FabricLoader.getEntrypoints`. `Class::method` and `Class::field` entrypoints too (since 1.22).
 - **Jars inside jars come out** (since 1.22), as Fabric Loader lets them: a nested Fabric mod is translated like any, a plain library becomes a library mod; each id once, its newest, and none that `mods/` has itself. Fabric API's modules stay inside: they're Miracle Embroidery's to bring. OPWGB stands in for what of Fabric Loader and Mixin such mods call: `FabricLoader` (mods with their `fabric.mod.json`'s metadata, entrypoints, config folder, side; every name is its own, as on 26.x), versions (`SemanticVersion`), `CallbackInfo`, `Operation`, `LocalRef`, `IMixinConfigPlugin`, Mixin's service (asked whether a class exists).
 - **The signature goes** (the translated jar isn't what was signed); the rest of the jar stays as it was.
 
 **All or nothing.** A mod with anything the translator can't do yet isn't translated at all, and the game doesn't start, saying, for each such mod, what's in the way; half a mod is worse than none. Take it out of `mods/`, or wait. `miracle exhume` says the same without starting anything.
 
-Checked on Minecraft 26.3: **FerriteCore** runs on the client and on a dedicated server, and does what it's for: on one world, after GC, a server's heap holds 106.7 MB with it against 114.9 MB without, its 61,000 neighbor tables, 35,000 property arrays and 34,000 tables of tables replaced by FerriteCore's own maps. Since 1.22, **Entity Texture Features** (44 mixins, `@Local`s, `@Share`s, an access widener) and **Cloth Config** (with the library it carries inside) run on the client too. Of 30 popular Fabric mods, 7 translate whole (up from 2), and 7 more wait only for Fabric API (Miracle Embroidery's, not there yet): AppleSkin, both Veinminers, Simple Voice Chat, both Xaero's maps, YACL. What the rest need most: `@WrapMethod`, `@At("NEW")`, `@ModifyConstant`, `@ModifyArgs`. [docs/IDEAS.md](docs/IDEAS.md) has the order.
+Checked on Minecraft 26.3: **FerriteCore** runs on the client and on a dedicated server, and does what it's for: on one world, after GC, a server's heap holds 106.7 MB with it against 114.9 MB without, its 61,000 neighbor tables, 35,000 property arrays and 34,000 tables of tables replaced by FerriteCore's own maps. Since 1.22, **Entity Texture Features** (44 mixins, `@Local`s, `@Share`s, an access widener) and **Cloth Config** (with the library it carries inside) run on the client too. Since 1.23, with [Miracle Embroidery](#miracle-embroidery-fabric-api) for Fabric API, **AppleSkin**, **Xaero's Minimap**, **Simple Voice Chat** and **YACL** run on the client together, the minimap drawing. Of 30 popular Fabric mods, 13 translate whole (7 in 1.22); OPWGB says what the rest need, of Fabric API now too: most often `@WrapMethod`, `@At("NEW")`, `@ModifyConstant`, `@ModifyArgs`, and Fabric API's renderer. [docs/IDEAS.md](docs/IDEAS.md) has the order.
 
 Without OPWGB in `mods/`, a Fabric mod is skipped with a word saying what it is.
+
+## Miracle Embroidery: Fabric API
+
+Fabric API, written again on RGCT (since 1.23; Embroidery 0.1). Fabric mods are nearly always made with it, so OPWGB's translations want it in `mods/` with them:
+
+```
+mods/
+  opwgb.jar
+  miracle-embroidery.jar        # Fabric API, embroidered
+  miracle-toolchain.jar         # Embroidery's own library
+  appleskin-fabric-mc26.3-3.0.10.jar
+  xaerominimap-fabric-26.3-26.6.2.jar
+```
+
+```
+[Embroidery] for 14 Fabric mod(s): server lifecycle, ticks, players copied, payloads, connections, commands,
+  reload listeners, keys, HUD (2 of the game's elements anchored), picture-in-picture renderers,
+  3 interface(s) of Fabric API's in the game's classes, 2 thing(s) of the game opened as Fabric API opens them
+```
+
+- **Only what the mods use.** At startup Embroidery reads the translated mods' jars, as MiracleToolChain's Prophecy reads its mods', and hooks into the game exactly what of Fabric API they name. A mod that only listens for server ticks costs one hook.
+- **What it brings (0.1):** events and their phases (`Event`, `EventFactory`), the server's lifecycle, server and client ticks, entities loading and unloading, players copied on respawn, block attacks and breaks, commands (`CommandRegistrationCallback`), networking with payloads both ways (`PayloadTypeRegistry`, `ServerPlayNetworking`, `ClientPlayNetworking`, joins and leaves), key mappings, HUD elements (before, after and around vanilla's 24), picture-in-picture renderers, resource reload listeners, permission checks without a permissions mod (the vanilla level), particle textures of block models; Fabric API's access wideners (what a mod names), and its interfaces injected into the game's classes (`model.particleMaterial(level, pos, state)`).
+- **What Fabric does, when Fabric does it.** Mods' entrypoints run in `Minecraft`'s constructor, as under Fabric (their keys get saved with the options); registries freeze after them (the game's own bootstrap waits); each mod's `data/` and `assets/` are a pack right above vanilla's, through MiracleToolChain's Scripture, so a mod's shaders, textures and recipes are there.
+- **Honest about the rest.** OPWGB checks a mod against Embroidery's classes, members, and what Fabric API injects into the game, before translating it, and says what's missing instead of letting it crash later: `it calls BlockStateModel.emitQuads(), which Fabric API adds to the game and Miracle Embroidery doesn't yet`.
+- **Both sides.** On a dedicated server, client mixins and client mods stay out, as under Fabric; checked with AppleSkin, FerriteCore and Simple Voice Chat (its voice server and `/voicechat` up).
+- **Its own work.** Embroidery's code is new, not Fabric API's: the same classes and names, so translated mods link to them, and RGCT behind them.
 
 ## MiracleToolChain
 
@@ -1213,6 +1242,7 @@ Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md]
 - [x] 1.21: **OPWGB**: Fabric mods in `mods/`, translated once into grafts and RGCT hooks, their config plugins and entrypoints run; FerriteCore runs on 26.3. RGCT: elements of array fields (`.element()`), `here.self()` and `here.arg(n)`, `graftAsIs`
 - [x] 1.22: OPWGB's second round: access wideners (and RGCT's `sesame`), `@Local`/`@Share`/`@ModifyVariable`/local capture, `@Inject` at a call (RGCT's `interceptAfterCall` for `shift = AFTER`), static and inherited members, jars inside jars, every entrypoint; Entity Texture Features and Cloth Config run on 26.3
 - [x] 1.21.1: **Minecraft 26.4**: MiracleToolChain and Event Horizon run on it through fallbacks, 26.1–26.3 as before; mods' commands built from Brigadier's argument types keep working there
+- [x] 1.23: **Miracle Embroidery** (Fabric API on RGCT): AppleSkin, Xaero's Minimap, Simple Voice Chat and YACL run on 26.3's client; Fabric's entrypoint timing and registry freeze; OPWGB checks what a mod calls of Fabric API and the game; RGCT: `implement` (an interface by name), `@Nomen` (a graft field's own name)
 - [x] Windows: `build.cmd`, `miracle.cmd`, and one Java build for every OS; `miracle consecrate` installs into Prism anywhere
 - [x] MiracleToolChain specification ([docs/SPEC.md](docs/SPEC.md))
 

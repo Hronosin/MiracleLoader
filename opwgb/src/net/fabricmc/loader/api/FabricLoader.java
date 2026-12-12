@@ -36,6 +36,11 @@ public interface FabricLoader {
 
     String[] getLaunchArguments(boolean sanitize);
 
+    /** The game's version, as it calls itself ({@code 26.3}). */
+    default String getRawGameVersion() {
+        return io.github.hronosin.miracle.api.Mods.game().version();
+    }
+
     /** Every mod's entrypoints for {@code key} (fabric.mod.json's "entrypoints"), made as {@code type}. */
     <T> java.util.List<T> getEntrypoints(String key, Class<T> type);
 

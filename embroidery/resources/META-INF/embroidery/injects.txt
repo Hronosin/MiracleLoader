@@ -1,0 +1,236 @@
+# Fabric API 26.3's injected interfaces (its transitive inject-interface lines, data generation's left out):
+# inject <game class> <interface>, then each interface's instance methods: member <interface> <name> <descriptor>.
+# Embroidery adds an interface it stands in for; OPWGB reads the members to tell a mod that calls one it doesn't.
+inject com/mojang/renderpearl/api/pipeline/RenderPipeline net/fabricmc/fabric/api/client/rendering/v1/FabricRenderPipeline
+inject com/mojang/renderpearl/api/pipeline/RenderPipeline$Builder net/fabricmc/fabric/api/client/rendering/v1/FabricRenderPipeline$Builder
+inject com/mojang/renderpearl/api/pipeline/RenderPipeline$Snippet net/fabricmc/fabric/api/client/rendering/v1/FabricRenderPipeline$Snippet
+inject net/minecraft/advancements/Advancement$Builder net/fabricmc/fabric/api/advancement/v1/FabricAdvancementBuilder
+inject net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen
+inject net/minecraft/client/model/Model net/fabricmc/fabric/api/client/rendering/v1/FabricModel
+inject net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl net/fabricmc/fabric/api/networking/v1/context/PacketContextProvider
+inject net/minecraft/client/multiplayer/ClientHandshakePacketListenerImpl net/fabricmc/fabric/api/networking/v1/context/PacketContextProvider
+inject net/minecraft/client/player/LocalPlayer net/fabricmc/fabric/api/networking/v1/context/PacketContextProvider
+inject net/minecraft/client/renderer/OrderedSubmitNodeCollector net/fabricmc/fabric/api/client/renderer/v1/render/FabricOrderedSubmitNodeCollector
+inject net/minecraft/client/renderer/OrderedSubmitNodeCollector net/fabricmc/fabric/api/client/rendering/v1/FabricOrderedSubmitNodeCollector
+inject net/minecraft/client/renderer/block/BlockModelRenderState net/fabricmc/fabric/api/client/renderer/v1/render/FabricBlockModelRenderState
+inject net/minecraft/client/renderer/block/BlockModelRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/block/BlockStateModelSet net/fabricmc/fabric/api/client/renderer/v1/model/FabricBlockStateModelSet
+inject net/minecraft/client/renderer/block/MovingBlockRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/block/dispatch/BlockStateModel net/fabricmc/fabric/api/client/renderer/v1/model/FabricBlockStateModel
+inject net/minecraft/client/renderer/block/dispatch/BlockStateModelPart net/fabricmc/fabric/api/client/renderer/v1/model/FabricBlockStateModelPart
+inject net/minecraft/client/renderer/blockentity/state/BlockEntityRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/entity/state/EntityRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/entity/state/EntityRenderState$LeashState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/fog/FogData net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/item/ItemStackRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/item/ItemStackRenderState$LayerRenderState net/fabricmc/fabric/api/client/renderer/v1/render/FabricLayerRenderState
+inject net/minecraft/client/renderer/item/ItemStackRenderState$LayerRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/GameRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/LightmapRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/MapRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/MapRenderState$MapDecorationRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/OptionsRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/WindowRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/gui/GuiRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/gui/PanoramaRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/level/BlockBreakingRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/level/BlockOutlineRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/level/CameraEntityRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/level/CameraRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/level/LevelRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/level/ParticlesRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/level/PlayerRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/level/PlayerRenderState$ItemActivationRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/level/SkyRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/level/WeatherRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/state/level/WorldBorderRenderState net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState
+inject net/minecraft/client/renderer/texture/SpriteLoader$Preparations net/fabricmc/fabric/api/client/renderer/v1/sprite/FabricPreparations
+inject net/minecraft/client/renderer/texture/TextureAtlas net/fabricmc/fabric/api/client/renderer/v1/sprite/FabricTextureAtlas
+inject net/minecraft/client/resources/model/ModelManager net/fabricmc/fabric/api/client/model/loading/v1/FabricModelManager
+inject net/minecraft/client/resources/model/sprite/MaterialBaker net/fabricmc/fabric/api/client/renderer/v1/sprite/FabricMaterialBaker
+inject net/minecraft/client/resources/sounds/SoundInstance net/fabricmc/fabric/api/client/sound/v1/FabricSoundInstance
+inject net/minecraft/commands/CommandSourceStack net/fabricmc/fabric/api/permission/v1/PermissionContextOwner
+inject net/minecraft/commands/arguments/selector/EntitySelectorParser net/fabricmc/fabric/api/command/v2/FabricEntitySelectorParser
+inject net/minecraft/core/Registry net/fabricmc/fabric/api/event/registry/FabricRegistry
+inject net/minecraft/core/component/DataComponentMap$Builder net/fabricmc/fabric/api/item/v1/FabricComponentMapBuilder
+inject net/minecraft/core/particles/BlockParticleOption net/fabricmc/fabric/api/particle/v1/FabricBlockParticleOption
+inject net/minecraft/network/Connection net/fabricmc/fabric/api/networking/v1/context/PacketContextProvider
+inject net/minecraft/server/MinecraftServer net/fabricmc/fabric/api/attachment/v1/GlobalAttachmentsProvider
+inject net/minecraft/server/MinecraftServer net/fabricmc/fabric/api/resource/v1/DataResourceStore
+inject net/minecraft/server/level/ServerPlayer net/fabricmc/fabric/api/networking/v1/context/PacketContextProvider
+inject net/minecraft/server/network/ServerCommonPacketListenerImpl net/fabricmc/fabric/api/networking/v1/context/PacketContextProvider
+inject net/minecraft/server/network/ServerConfigurationPacketListenerImpl net/fabricmc/fabric/api/networking/v1/FabricServerConfigurationPacketListenerImpl
+inject net/minecraft/server/network/ServerHandshakePacketListenerImpl net/fabricmc/fabric/api/networking/v1/context/PacketContextProvider
+inject net/minecraft/server/network/ServerLoginPacketListenerImpl net/fabricmc/fabric/api/networking/v1/context/PacketContextProvider
+inject net/minecraft/server/packs/resources/Resource net/fabricmc/fabric/api/resource/v1/FabricResource
+inject net/minecraft/tags/TagFile net/fabricmc/fabric/api/tag/v1/FabricTagFile
+inject net/minecraft/tags/TagKey net/fabricmc/fabric/api/tag/FabricTagKey
+inject net/minecraft/world/MenuProvider net/fabricmc/fabric/api/menu/v1/FabricMenuProvider
+inject net/minecraft/world/effect/MobEffect net/fabricmc/fabric/api/entity/event/v1/effect/FabricMobEffect
+inject net/minecraft/world/entity/Entity net/fabricmc/fabric/api/attachment/v1/AttachmentTarget
+inject net/minecraft/world/entity/Entity net/fabricmc/fabric/api/event/lifecycle/v1/EntityLoadData
+inject net/minecraft/world/entity/Entity net/fabricmc/fabric/api/permission/v1/PermissionContextOwner
+inject net/minecraft/world/entity/EntityType$Builder net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder
+inject net/minecraft/world/item/Item net/fabricmc/fabric/api/item/v1/FabricItem
+inject net/minecraft/world/item/Item$Properties net/fabricmc/fabric/api/item/v1/FabricItem$Properties
+inject net/minecraft/world/item/ItemStack net/fabricmc/fabric/api/item/v1/FabricItemStack
+inject net/minecraft/world/item/TooltipFlag net/fabricmc/fabric/api/item/v1/FabricTooltipFlag
+inject net/minecraft/world/item/crafting/Ingredient net/fabricmc/fabric/api/recipe/v1/ingredient/FabricIngredient
+inject net/minecraft/world/item/crafting/RecipeAccess net/fabricmc/fabric/api/recipe/v1/FabricRecipeAccess
+inject net/minecraft/world/item/crafting/RecipeManager net/fabricmc/fabric/api/recipe/v1/FabricRecipeManager
+inject net/minecraft/world/level/BlockGetter net/fabricmc/fabric/api/blockgetter/v2/FabricBlockGetter
+inject net/minecraft/world/level/Level net/fabricmc/fabric/api/attachment/v1/AttachmentTarget
+inject net/minecraft/world/level/Level net/fabricmc/fabric/api/attachment/v1/GlobalAttachmentsProvider
+inject net/minecraft/world/level/block/Block net/fabricmc/fabric/api/block/v1/FabricBlock
+inject net/minecraft/world/level/block/entity/BlockEntity net/fabricmc/fabric/api/attachment/v1/AttachmentTarget
+inject net/minecraft/world/level/block/entity/BlockEntity net/fabricmc/fabric/api/blockgetter/v2/RenderDataBlockEntity
+inject net/minecraft/world/level/block/entity/BlockEntityType net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityType
+inject net/minecraft/world/level/block/state/BlockBehaviour$Properties net/fabricmc/fabric/api/block/v1/FabricBlock$FabricProperties
+inject net/minecraft/world/level/block/state/BlockState net/fabricmc/fabric/api/block/v1/FabricBlockState
+inject net/minecraft/world/level/chunk/ChunkAccess net/fabricmc/fabric/api/attachment/v1/AttachmentTarget
+inject net/minecraft/world/level/storage/ValueInput net/fabricmc/fabric/api/serialization/v1/value/FabricValueInput
+inject net/minecraft/world/level/storage/ValueOutput net/fabricmc/fabric/api/serialization/v1/value/FabricValueOutput
+inject net/minecraft/world/level/storage/loot/LootPool$Builder net/fabricmc/fabric/api/loot/v3/FabricLootPoolBuilder
+inject net/minecraft/world/level/storage/loot/LootTable$Builder net/fabricmc/fabric/api/loot/v3/FabricLootTableBuilder
+member net/fabricmc/fabric/api/advancement/v1/FabricAdvancementBuilder getCriteria ()Ljava/util/Map;
+member net/fabricmc/fabric/api/advancement/v1/FabricAdvancementBuilder updateCriteria (Ljava/util/Map;)Lnet/minecraft/advancements/Advancement$Builder;
+member net/fabricmc/fabric/api/advancement/v1/FabricAdvancementBuilder removeCriterion (Ljava/lang/String;)Lnet/minecraft/advancements/Advancement$Builder;
+member net/fabricmc/fabric/api/advancement/v1/FabricAdvancementBuilder requireCriterion (Ljava/lang/String;)Lnet/minecraft/advancements/Advancement$Builder;
+member net/fabricmc/fabric/api/advancement/v1/FabricAdvancementBuilder requireCriteria (Ljava/util/List;)Lnet/minecraft/advancements/Advancement$Builder;
+member net/fabricmc/fabric/api/advancement/v1/FabricAdvancementBuilder getRequirements ()Lnet/minecraft/advancements/AdvancementRequirements;
+member net/fabricmc/fabric/api/advancement/v1/FabricAdvancementBuilder getParent ()Ljava/util/Optional;
+member net/fabricmc/fabric/api/advancement/v1/FabricAdvancementBuilder getDisplay ()Ljava/util/Optional;
+member net/fabricmc/fabric/api/advancement/v1/FabricAdvancementBuilder getRewards ()Lnet/minecraft/advancements/AdvancementRewards;
+member net/fabricmc/fabric/api/advancement/v1/FabricAdvancementBuilder isSendsTelemetryEvent ()Z
+member net/fabricmc/fabric/api/attachment/v1/AttachmentTarget getAttached (Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/attachment/v1/AttachmentTarget getAttachedOrThrow (Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/attachment/v1/AttachmentTarget getAttachedOrSet (Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;Ljava/lang/Object;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/attachment/v1/AttachmentTarget getAttachedOrCreate (Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;Ljava/util/function/Supplier;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/attachment/v1/AttachmentTarget getAttachedOrCreate (Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/attachment/v1/AttachmentTarget getAttachedOrElse (Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;Ljava/lang/Object;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/attachment/v1/AttachmentTarget getAttachedOrGet (Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;Ljava/util/function/Supplier;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/attachment/v1/AttachmentTarget setAttached (Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;Ljava/lang/Object;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/attachment/v1/AttachmentTarget hasAttached (Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;)Z
+member net/fabricmc/fabric/api/attachment/v1/AttachmentTarget removeAttached (Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/attachment/v1/AttachmentTarget onAttachedSet (Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;)Lnet/fabricmc/fabric/api/event/Event;
+member net/fabricmc/fabric/api/attachment/v1/AttachmentTarget modifyAttached (Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;Ljava/util/function/UnaryOperator;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/attachment/v1/GlobalAttachmentsProvider globalAttachments ()Lnet/fabricmc/fabric/api/attachment/v1/GlobalAttachments;
+member net/fabricmc/fabric/api/block/v1/FabricBlock getAppearance (Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/BlockAndLightGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;
+member net/fabricmc/fabric/api/block/v1/FabricBlock getProvidedEnchantmentPower (Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)F
+member net/fabricmc/fabric/api/block/v1/FabricBlock$FabricProperties blockId ()Lnet/minecraft/resources/ResourceKey;
+member net/fabricmc/fabric/api/block/v1/FabricBlock$FabricProperties blockIdOrThrow ()Lnet/minecraft/resources/ResourceKey;
+member net/fabricmc/fabric/api/block/v1/FabricBlockState getAppearance (Lnet/minecraft/world/level/BlockAndLightGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;
+member net/fabricmc/fabric/api/block/v1/FabricBlockState getProvidedEnchantmentPower (Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)F
+member net/fabricmc/fabric/api/blockgetter/v2/FabricBlockGetter getBlockEntityRenderData (Lnet/minecraft/core/BlockPos;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/blockgetter/v2/FabricBlockGetter hasBiomes ()Z
+member net/fabricmc/fabric/api/blockgetter/v2/FabricBlockGetter getBiomeFabric (Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/Holder;
+member net/fabricmc/fabric/api/blockgetter/v2/RenderDataBlockEntity getRenderData ()Ljava/lang/Object;
+member net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen switchToPage (I)Z
+member net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen switchToNextPage ()Z
+member net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen switchToPreviousPage ()Z
+member net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen getCurrentPage ()I
+member net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen getPageCount ()I
+member net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen getTabsOnPage (I)Ljava/util/List;
+member net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen getPage (Lnet/minecraft/world/item/CreativeModeTab;)I
+member net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen hasAdditionalPages ()Z
+member net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen getSelectedTab ()Lnet/minecraft/world/item/CreativeModeTab;
+member net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen setSelectedTab (Lnet/minecraft/world/item/CreativeModeTab;)Z
+member net/fabricmc/fabric/api/client/model/loading/v1/FabricModelManager getModel (Lnet/fabricmc/fabric/api/client/model/loading/v1/ExtraModelKey;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/client/renderer/v1/model/FabricBlockStateModel emitQuads (Lnet/fabricmc/fabric/api/client/renderer/v1/mesh/QuadEmitter;Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/util/RandomSource;Ljava/util/function/Predicate;)V
+member net/fabricmc/fabric/api/client/renderer/v1/model/FabricBlockStateModel createGeometryKey (Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/util/RandomSource;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/client/renderer/v1/model/FabricBlockStateModel particleMaterial (Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/client/resources/model/sprite/Material$Baked;
+member net/fabricmc/fabric/api/client/renderer/v1/model/FabricBlockStateModel materialFlags (Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/util/RandomSource;)I
+member net/fabricmc/fabric/api/client/renderer/v1/model/FabricBlockStateModel hasMaterialFlag (Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/util/RandomSource;I)Z
+member net/fabricmc/fabric/api/client/renderer/v1/model/FabricBlockStateModelPart emitQuads (Lnet/fabricmc/fabric/api/client/renderer/v1/mesh/QuadEmitter;Ljava/util/function/Predicate;)V
+member net/fabricmc/fabric/api/client/renderer/v1/model/FabricBlockStateModelSet getParticleMaterial (Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/client/resources/model/sprite/Material$Baked;
+member net/fabricmc/fabric/api/client/renderer/v1/render/FabricBlockModelRenderState setupMesh (Lorg/joml/Matrix4fc;Z)Lnet/fabricmc/fabric/api/client/renderer/v1/mesh/QuadEmitter;
+member net/fabricmc/fabric/api/client/renderer/v1/render/FabricLayerRenderState emitter ()Lnet/fabricmc/fabric/api/client/renderer/v1/mesh/QuadEmitter;
+member net/fabricmc/fabric/api/client/renderer/v1/render/FabricOrderedSubmitNodeCollector submitBlockModel (Lcom/mojang/blaze3d/vertex/PoseStack;Ljava/util/function/Function;ZLjava/util/List;Lnet/fabricmc/fabric/api/client/renderer/v1/mesh/Mesh;[IIII)V
+member net/fabricmc/fabric/api/client/renderer/v1/render/FabricOrderedSubmitNodeCollector submitBreakingBlockModel (Lcom/mojang/blaze3d/vertex/PoseStack;Ljava/util/List;Lnet/fabricmc/fabric/api/client/renderer/v1/mesh/Mesh;IZ)V
+member net/fabricmc/fabric/api/client/renderer/v1/render/FabricOrderedSubmitNodeCollector submitItem (Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/item/ItemDisplayContext;III[ILnet/minecraft/client/resources/model/geometry/ItemQuads;Lnet/fabricmc/fabric/api/client/renderer/v1/mesh/MeshView;Lnet/minecraft/client/renderer/item/ItemStackRenderState$FoilType;)V
+member net/fabricmc/fabric/api/client/renderer/v1/sprite/FabricMaterialBaker spriteFinder (Lnet/minecraft/resources/Identifier;)Lnet/fabricmc/fabric/api/client/renderer/v1/sprite/SpriteFinder;
+member net/fabricmc/fabric/api/client/renderer/v1/sprite/FabricMaterialBaker spriteFinder (Lnet/fabricmc/fabric/api/client/renderer/v1/mesh/QuadAtlas;)Lnet/fabricmc/fabric/api/client/renderer/v1/sprite/SpriteFinder;
+member net/fabricmc/fabric/api/client/renderer/v1/sprite/FabricPreparations spriteFinder ()Lnet/fabricmc/fabric/api/client/renderer/v1/sprite/SpriteFinder;
+member net/fabricmc/fabric/api/client/renderer/v1/sprite/FabricTextureAtlas spriteFinder ()Lnet/fabricmc/fabric/api/client/renderer/v1/sprite/SpriteFinder;
+member net/fabricmc/fabric/api/client/rendering/v1/FabricModel getChildPart (Ljava/lang/String;)Lnet/minecraft/client/model/geom/ModelPart;
+member net/fabricmc/fabric/api/client/rendering/v1/FabricModel copyTransforms (Lnet/minecraft/client/model/Model;)V
+member net/fabricmc/fabric/api/client/rendering/v1/FabricOrderedSubmitNodeCollector submitCustom (Lnet/fabricmc/fabric/api/client/rendering/v1/SubmitRenderPhase;Lnet/minecraft/client/renderer/feature/submit/SubmitNode;)V
+member net/fabricmc/fabric/api/client/rendering/v1/FabricRenderPipeline usePipelineDrawModeForGui ()Z
+member net/fabricmc/fabric/api/client/rendering/v1/FabricRenderPipeline$Builder withUsePipelineDrawModeForGui (Z)Lcom/mojang/renderpearl/api/pipeline/RenderPipeline$Builder;
+member net/fabricmc/fabric/api/client/rendering/v1/FabricRenderPipeline$Builder withoutUsePipelineDrawModeForGui ()Lcom/mojang/renderpearl/api/pipeline/RenderPipeline$Builder;
+member net/fabricmc/fabric/api/client/rendering/v1/FabricRenderPipeline$Snippet usePipelineDrawModeForGui ()Ljava/util/Optional;
+member net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState getData (Lnet/fabricmc/fabric/api/client/rendering/v1/RenderStateDataKey;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState getDataOrDefault (Lnet/fabricmc/fabric/api/client/rendering/v1/RenderStateDataKey;Ljava/lang/Object;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState setData (Lnet/fabricmc/fabric/api/client/rendering/v1/RenderStateDataKey;Ljava/lang/Object;)V
+member net/fabricmc/fabric/api/client/rendering/v1/FabricRenderState clearExtraData ()V
+member net/fabricmc/fabric/api/client/sound/v1/FabricSoundInstance getAudioStream (Lnet/minecraft/client/sounds/SoundBufferLibrary;Lnet/minecraft/resources/Identifier;Z)Ljava/util/concurrent/CompletableFuture;
+member net/fabricmc/fabric/api/command/v2/FabricEntitySelectorParser setCustomFlag (Lnet/minecraft/resources/Identifier;Z)V
+member net/fabricmc/fabric/api/command/v2/FabricEntitySelectorParser getCustomFlag (Lnet/minecraft/resources/Identifier;)Z
+member net/fabricmc/fabric/api/entity/event/v1/effect/FabricMobEffect onEffectAdded (Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/LivingEntity;)V
+member net/fabricmc/fabric/api/entity/event/v1/effect/FabricMobEffect onEffectStarted (Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/LivingEntity;)V
+member net/fabricmc/fabric/api/entity/event/v1/effect/FabricMobEffect onEffectRemoved (Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/LivingEntity;)V
+member net/fabricmc/fabric/api/event/lifecycle/v1/EntityLoadData spawnReason ()Lnet/minecraft/world/entity/EntitySpawnReason;
+member net/fabricmc/fabric/api/event/lifecycle/v1/EntityLoadData isLoadedFromDisk ()Z
+member net/fabricmc/fabric/api/event/registry/FabricRegistry addAlias (Lnet/minecraft/resources/Identifier;Lnet/minecraft/resources/Identifier;)V
+member net/fabricmc/fabric/api/item/v1/FabricComponentMapBuilder get (Lnet/minecraft/core/component/DataComponentType;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/item/v1/FabricComponentMapBuilder getOrCreate (Lnet/minecraft/core/component/DataComponentType;Ljava/util/function/Supplier;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/item/v1/FabricComponentMapBuilder getOrDefault (Lnet/minecraft/core/component/DataComponentType;Ljava/lang/Object;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/item/v1/FabricComponentMapBuilder getOrEmpty (Lnet/minecraft/core/component/DataComponentType;)Ljava/util/List;
+member net/fabricmc/fabric/api/item/v1/FabricComponentMapBuilder contains (Lnet/minecraft/core/component/DataComponentType;)Z
+member net/fabricmc/fabric/api/item/v1/FabricItem allowComponentsUpdateAnimation (Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z
+member net/fabricmc/fabric/api/item/v1/FabricItem allowContinuingBlockBreaking (Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z
+member net/fabricmc/fabric/api/item/v1/FabricItem getCraftingRemainder (Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/item/ItemStackTemplate;
+member net/fabricmc/fabric/api/item/v1/FabricItem canBeEnchantedWith (Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Holder;Lnet/fabricmc/fabric/api/item/v1/EnchantingContext;)Z
+member net/fabricmc/fabric/api/item/v1/FabricItem getCreatorNamespace (Lnet/minecraft/world/item/ItemStack;)Ljava/lang/String;
+member net/fabricmc/fabric/api/item/v1/FabricItem$Properties modifyComponent (Lnet/minecraft/core/component/DataComponentType;Lorg/apache/commons/lang3/function/TriFunction;)Lnet/minecraft/world/item/Item$Properties;
+member net/fabricmc/fabric/api/item/v1/FabricItem$Properties modifyComponents (Lnet/minecraft/core/component/DataComponentInitializers$Initializer;)Lnet/minecraft/world/item/Item$Properties;
+member net/fabricmc/fabric/api/item/v1/FabricItem$Properties equipmentSlot (Lnet/fabricmc/fabric/api/item/v1/EquipmentSlotProvider;)Lnet/minecraft/world/item/Item$Properties;
+member net/fabricmc/fabric/api/item/v1/FabricItem$Properties customDamage (Lnet/fabricmc/fabric/api/item/v1/CustomDamageHandler;)Lnet/minecraft/world/item/Item$Properties;
+member net/fabricmc/fabric/api/item/v1/FabricItem$Properties modelId (Lnet/minecraft/resources/Identifier;)Lnet/minecraft/world/item/Item$Properties;
+member net/fabricmc/fabric/api/item/v1/FabricItem$Properties itemId ()Lnet/minecraft/resources/ResourceKey;
+member net/fabricmc/fabric/api/item/v1/FabricItemStack getCraftingRemainder ()Lnet/minecraft/world/item/ItemStackTemplate;
+member net/fabricmc/fabric/api/item/v1/FabricItemStack canBeEnchantedWith (Lnet/minecraft/core/Holder;Lnet/fabricmc/fabric/api/item/v1/EnchantingContext;)Z
+member net/fabricmc/fabric/api/item/v1/FabricItemStack getCreatorNamespace ()Ljava/lang/String;
+member net/fabricmc/fabric/api/item/v1/FabricTooltipFlag shouldDisplayAllInformation ()Z
+member net/fabricmc/fabric/api/loot/v3/FabricLootPoolBuilder add (Lnet/minecraft/world/level/storage/loot/entries/LootPoolEntryContainer;)Lnet/minecraft/world/level/storage/loot/LootPool$Builder;
+member net/fabricmc/fabric/api/loot/v3/FabricLootPoolBuilder add (Ljava/util/Collection;)Lnet/minecraft/world/level/storage/loot/LootPool$Builder;
+member net/fabricmc/fabric/api/loot/v3/FabricLootPoolBuilder when (Lnet/minecraft/world/level/storage/loot/predicates/LootItemCondition;)Lnet/minecraft/world/level/storage/loot/LootPool$Builder;
+member net/fabricmc/fabric/api/loot/v3/FabricLootPoolBuilder when (Ljava/util/Collection;)Lnet/minecraft/world/level/storage/loot/LootPool$Builder;
+member net/fabricmc/fabric/api/loot/v3/FabricLootPoolBuilder apply (Lnet/minecraft/world/level/storage/loot/functions/LootItemFunction;)Lnet/minecraft/world/level/storage/loot/LootPool$Builder;
+member net/fabricmc/fabric/api/loot/v3/FabricLootPoolBuilder apply (Ljava/util/Collection;)Lnet/minecraft/world/level/storage/loot/LootPool$Builder;
+member net/fabricmc/fabric/api/loot/v3/FabricLootTableBuilder pool (Lnet/minecraft/world/level/storage/loot/LootPool;)Lnet/minecraft/world/level/storage/loot/LootTable$Builder;
+member net/fabricmc/fabric/api/loot/v3/FabricLootTableBuilder apply (Lnet/minecraft/world/level/storage/loot/functions/LootItemFunction;)Lnet/minecraft/world/level/storage/loot/LootTable$Builder;
+member net/fabricmc/fabric/api/loot/v3/FabricLootTableBuilder pools (Ljava/util/Collection;)Lnet/minecraft/world/level/storage/loot/LootTable$Builder;
+member net/fabricmc/fabric/api/loot/v3/FabricLootTableBuilder apply (Ljava/util/Collection;)Lnet/minecraft/world/level/storage/loot/LootTable$Builder;
+member net/fabricmc/fabric/api/loot/v3/FabricLootTableBuilder modifyPools (Ljava/util/function/Consumer;)Lnet/minecraft/world/level/storage/loot/LootTable$Builder;
+member net/fabricmc/fabric/api/menu/v1/FabricMenuProvider shouldCloseCurrentScreen ()Z
+member net/fabricmc/fabric/api/networking/v1/FabricServerConfigurationPacketListenerImpl addTask (Lnet/minecraft/server/network/ConfigurationTask;)V
+member net/fabricmc/fabric/api/networking/v1/FabricServerConfigurationPacketListenerImpl completeTask (Lnet/minecraft/server/network/ConfigurationTask$Type;)V
+member net/fabricmc/fabric/api/networking/v1/context/PacketContextProvider getPacketContext ()Lnet/fabricmc/fabric/api/networking/v1/context/PacketContext;
+member net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityType addValidBlock (Lnet/minecraft/world/level/block/Block;)V
+member net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder alwaysUpdateVelocity (Z)Lnet/minecraft/world/entity/EntityType$Builder;
+member net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder canPotentiallyExecuteCommands (Z)Lnet/minecraft/world/entity/EntityType$Builder;
+member net/fabricmc/fabric/api/particle/v1/FabricBlockParticleOption getBlockPos ()Lnet/minecraft/core/BlockPos;
+member net/fabricmc/fabric/api/permission/v1/PermissionContextOwner getPermissionContext ()Lnet/fabricmc/fabric/api/permission/v1/PermissionContext;
+member net/fabricmc/fabric/api/permission/v1/PermissionContextOwner checkPermission (Lnet/minecraft/resources/Identifier;)Lnet/fabricmc/fabric/api/util/TriState;
+member net/fabricmc/fabric/api/permission/v1/PermissionContextOwner checkPermission (Lnet/minecraft/resources/Identifier;Z)Z
+member net/fabricmc/fabric/api/permission/v1/PermissionContextOwner checkPermission (Lnet/minecraft/resources/Identifier;Lnet/minecraft/server/permissions/PermissionLevel;)Z
+member net/fabricmc/fabric/api/permission/v1/PermissionContextOwner checkPermission (Lnet/fabricmc/fabric/api/permission/v1/PermissionNode;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/permission/v1/PermissionContextOwner checkPermission (Lnet/fabricmc/fabric/api/permission/v1/PermissionNode;Ljava/lang/Object;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/recipe/v1/FabricRecipeAccess getSynchronizedRecipes ()Lnet/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes;
+member net/fabricmc/fabric/api/recipe/v1/FabricRecipeManager getAllMatches (Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/item/crafting/RecipeInput;Lnet/minecraft/world/level/Level;)Ljava/util/stream/Stream;
+member net/fabricmc/fabric/api/recipe/v1/FabricRecipeManager getAllOfType (Lnet/minecraft/world/item/crafting/RecipeType;)Ljava/util/Collection;
+member net/fabricmc/fabric/api/recipe/v1/ingredient/FabricIngredient getCustomIngredient ()Lnet/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredient;
+member net/fabricmc/fabric/api/recipe/v1/ingredient/FabricIngredient requiresTesting ()Z
+member net/fabricmc/fabric/api/resource/v1/DataResourceStore getOrThrow (Lnet/fabricmc/fabric/api/resource/v1/DataResourceStore$Key;)Ljava/lang/Object;
+member net/fabricmc/fabric/api/resource/v1/FabricResource getFabricPackSource ()Lnet/minecraft/server/packs/repository/PackSource;
+member net/fabricmc/fabric/api/serialization/v1/value/FabricValueInput keySet ()Ljava/util/Collection;
+member net/fabricmc/fabric/api/serialization/v1/value/FabricValueInput contains (Ljava/lang/String;)Z
+member net/fabricmc/fabric/api/serialization/v1/value/FabricValueInput getOptionalLongArray (Ljava/lang/String;)Ljava/util/Optional;
+member net/fabricmc/fabric/api/serialization/v1/value/FabricValueInput getOptionalByteArray (Ljava/lang/String;)Ljava/util/Optional;
+member net/fabricmc/fabric/api/serialization/v1/value/FabricValueOutput putLongArray (Ljava/lang/String;[J)V
+member net/fabricmc/fabric/api/serialization/v1/value/FabricValueOutput putByteArray (Ljava/lang/String;[B)V
+member net/fabricmc/fabric/api/tag/FabricTagKey getTranslationKey ()Ljava/lang/String;
+member net/fabricmc/fabric/api/tag/FabricTagKey getName ()Lnet/minecraft/network/chat/Component;
+member net/fabricmc/fabric/api/tag/v1/FabricTagFile remove ()Ljava/util/List;

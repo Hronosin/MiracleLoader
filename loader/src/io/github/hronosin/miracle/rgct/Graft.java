@@ -52,23 +52,28 @@ final class Graft {
      * has {@code method} set and its whole descriptor as {@code descriptor}.
      */
     record Slot(String name, String descriptor, boolean getter, boolean setter, String owner, String member,
-                boolean method, String egg, boolean henshin) {
+                boolean method, String egg, boolean henshin, String nomen) {
         Slot(String name, String descriptor, boolean getter, boolean setter) {
-            this(name, descriptor, getter, setter, null, null, false, null, false);
+            this(name, descriptor, getter, setter, null, null, false, null, false, null);
         }
 
         Slot(String name, String descriptor, boolean getter, boolean setter, String owner, String member, boolean method) {
-            this(name, descriptor, getter, setter, owner, member, method, null, false);
+            this(name, descriptor, getter, setter, owner, member, method, null, false, null);
         }
 
         /** Where it starts ({@link AbOvo}): the default method's name, else null. */
         Slot withEgg(String egg) {
-            return new Slot(name, descriptor, getter, setter, owner, member, method, egg, henshin);
+            return new Slot(name, descriptor, getter, setter, owner, member, method, egg, henshin, nomen);
         }
 
         /** A limb's setter of a final field that transforms ({@link Henshin}). */
         Slot withHenshin() {
-            return new Slot(name, descriptor, getter, setter, owner, member, method, egg, true);
+            return new Slot(name, descriptor, getter, setter, owner, member, method, egg, true, nomen);
+        }
+
+        /** The field's own name in the class ({@link Nomen}), else null: it's named as its accessors. */
+        Slot withNomen(String nomen) {
+            return new Slot(name, descriptor, getter, setter, owner, member, method, egg, henshin, nomen);
         }
 
         boolean isLimb() {
@@ -82,7 +87,8 @@ final class Graft {
             }
             String type = ClassDesc.ofDescriptor(descriptor).displayName();
             return isLimb() ? "limb " + member + " " + type + (henshin ? " (henshin!)" : "")
-                    : name.substring(name.indexOf('$') + 1) + " " + type + (egg != null ? " (ab ovo)" : "");
+                    : name.substring(name.indexOf('$') + 1) + " " + type + (egg != null ? " (ab ovo)" : "")
+                    + (nomen != null ? " (nomen " + nomen + ")" : "");
         }
     }
 
@@ -170,6 +176,7 @@ final class Graft {
         Set<String> defaults = new LinkedHashSet<>();
         Map<String, String> eggs = new LinkedHashMap<>();           // field's accessor name -> the egg: "name()T"
         Set<String> henshin = new LinkedHashSet<>();                // accessor names whose setter transforms its field
+        Map<String, String> nomina = new LinkedHashMap<>();         // accessor name -> the field's own name
         for (MethodModel mm : m.methods()) {
             String name = mm.methodName().stringValue();
             AccessFlags flags = mm.flags();
@@ -194,6 +201,22 @@ final class Graft {
             }
             if (has(mm, HENSHIN)) {
                 henshin.add(name);
+            }
+            String nomen = value(mm, NOMEN, "value");
+            if (nomen != null) {
+                if (!nomen.matches("[\\p{L}_$][\\p{L}\\p{N}_$]*")) {
+                    throw new IllegalArgumentException(who + ": " + name + desc + " names its field '" + nomen
+                            + "' (@Nomen), which isn't a field's name");
+                }
+                if (strict && !nomen.startsWith(prefix)) {
+                    throw new IllegalArgumentException(who + ": " + name + desc + " names its field " + nomen + " (@Nomen):"
+                            + " it has to be named " + prefix + "<something> too, so it can't meet another mod's or the game's");
+                }
+                String before = nomina.put(name, nomen);
+                if (before != null && !before.equals(nomen)) {
+                    throw new IllegalArgumentException(who + ": " + name + "'s getter and setter name its field twice (@Nomen "
+                            + before + ", " + nomen + "): one field, one name");
+                }
             }
             if (strict && (!name.startsWith(prefix) || name.length() == prefix.length())) {
                 throw new IllegalArgumentException(who + ": " + name + desc + " has to be named " + prefix
@@ -259,6 +282,18 @@ final class Graft {
                         + " is " + ClassDesc.ofDescriptor(slot.descriptor()).displayName());
             }
             slots.set(at, slot.withEgg(egg.substring(0, egg.indexOf('('))));
+        }
+        for (Map.Entry<String, String> e : nomina.entrySet()) {
+            for (int i = 0; i < slots.size(); i++) {
+                Slot slot = slots.get(i);
+                if (slot.name().equals(e.getKey()) && !slot.method()) {
+                    if (slot.isLimb()) {
+                        throw new IllegalArgumentException(who + ": " + e.getKey() + " is a limb, and names a field (@Nomen):"
+                                + " a limb's field is the class's own, already named");
+                    }
+                    slots.set(i, slot.withNomen(e.getValue()));
+                }
+            }
         }
         for (String n : henshin) {
             int at = -1;
@@ -348,6 +383,7 @@ final class Graft {
     private static final String LIMB = "L" + Limb.class.getName().replace('.', '/') + ";";
     private static final String ABOVO = "L" + AbOvo.class.getName().replace('.', '/') + ";";
     private static final String HENSHIN = "L" + Henshin.class.getName().replace('.', '/') + ";";
+    private static final String NOMEN = "L" + Nomen.class.getName().replace('.', '/') + ";";
 
     private static java.util.Optional<Annotation> annotation(MethodModel mm, String type) {
         return mm.findAttribute(Attributes.runtimeVisibleAnnotations()).flatMap(a -> a.annotations().stream()
@@ -456,6 +492,16 @@ final class Graft {
                     }
                     builder.withInterfaceSymbols(all);
                 }
+                // the names fields take: the class's own, then every graft field's accessors' name
+                java.util.Set<String> taken = new java.util.HashSet<>();
+                fields.keySet().forEach(k -> taken.add(k.substring(0, k.indexOf(':'))));
+                for (Patch g : grafts) {
+                    for (Slot s : g.slots()) {
+                        if (!s.method() && !s.isLimb()) {
+                            taken.add(s.name());
+                        }
+                    }
+                }
                 for (Patch g : grafts) {
                     for (Slot s : g.slots()) {
                         if (s.method()) {
@@ -468,8 +514,20 @@ final class Graft {
                         }
                         ClassDesc type = ClassDesc.ofDescriptor(s.descriptor());
                         TypeKind kind = TypeKind.from(type);
-                        builder.withField(s.name(), type, ClassFile.ACC_PRIVATE | ClassFile.ACC_SYNTHETIC);
-                        String hatched = s.name() + "$hatched";     // ab ovo: whether the egg has hatched, or the field was sown
+                        String own = s.name();
+                        if (s.nomen() != null && !s.nomen().equals(s.name())) {
+                            if (taken.add(s.nomen()) && !taken.contains(s.nomen() + "$hatched")) {
+                                own = s.nomen();
+                            } else {
+                                Log.warn("RGCT: " + g.modId() + "'s graft " + g.simpleName() + " names its field " + s.nomen()
+                                        + " on " + className + ", which already has one of that name: it's " + s.name() + " instead.");
+                            }
+                        }
+                        String field = own;
+                        // a named field is there to be found by reflection, and reached: public, as a mod's mixin field mostly is
+                        builder.withField(field, type, (field.equals(s.name()) ? ClassFile.ACC_PRIVATE : ClassFile.ACC_PUBLIC)
+                                | ClassFile.ACC_SYNTHETIC);
+                        String hatched = field + "$hatched";     // ab ovo: whether the egg has hatched, or the field was sown
                         if (s.egg() != null) {
                             builder.withField(hatched, ConstantDescs.CD_boolean, ClassFile.ACC_PRIVATE | ClassFile.ACC_SYNTHETIC);
                         }
@@ -481,10 +539,10 @@ final class Graft {
                                     cb.aload(0).getfield(self, hatched, ConstantDescs.CD_boolean).ifne(ready);
                                     cb.aload(0).iconst_1().putfield(self, hatched, ConstantDescs.CD_boolean);
                                     cb.aload(0).aload(0).invokeinterface(iface, s.egg(), MethodTypeDesc.of(type))
-                                            .putfield(self, s.name(), type);
+                                            .putfield(self, field, type);
                                     cb.labelBinding(ready);
                                 }
-                                cb.aload(0).getfield(self, s.name(), type).return_(kind);
+                                cb.aload(0).getfield(self, field, type).return_(kind);
                             });
                         }
                         if (s.setter()) {
@@ -492,7 +550,7 @@ final class Graft {
                                 if (s.egg() != null) {
                                     cb.aload(0).iconst_1().putfield(self, hatched, ConstantDescs.CD_boolean);
                                 }
-                                cb.aload(0).loadLocal(kind, 1).putfield(self, s.name(), type).return_();
+                                cb.aload(0).loadLocal(kind, 1).putfield(self, field, type).return_();
                             });
                         }
                     }

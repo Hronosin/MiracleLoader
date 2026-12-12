@@ -59,19 +59,24 @@ public class Scripture {
 
     /** Startup: notes the mod's jar; one hook for every mod's pack is installed by {@link #installPsalter}. */
     static void install(Rgct rgct, boolean revealNow) {
-        Path jar = Mods.of(rgct.modId()).jar();
+        install(rgct.modId(), revealNow);
+    }
+
+    /** The same for a mod by id: a translated Fabric mod's pack, in the library's own name. */
+    static void install(String modId, boolean revealNow) {
+        Path jar = Mods.of(modId).jar();
         Set<String> namespaces = namespaces(jar);
         if (namespaces.isEmpty() && !revealNow) {
-            io.github.hronosin.miracle.Log.warn("MiracleToolChain: " + rgct.modId() + " reveals its scripture, but "
+            io.github.hronosin.miracle.Log.warn("MiracleToolChain: " + modId + " reveals its scripture, but "
                     + jar.getFileName() + " has no data/<namespace>/ or assets/<namespace>/ folders. Nothing to reveal.");
         }
-        Faithful.foresee(rgct.modId(), KEY);
-        List<Boolean> revealed = Faithful.list(rgct.modId(), KEY);
+        Faithful.foresee(modId, KEY);
+        List<Boolean> revealed = Faithful.list(modId, KEY);
         if (revealNow) {
             revealed.add(Boolean.TRUE);
         }
         if (!namespaces.isEmpty()) {
-            PSALTER.add(new Psalm(rgct.modId(), new Holy(jar), revealed));
+            PSALTER.add(new Psalm(modId, new Holy(jar), revealed));
         }
     }
 

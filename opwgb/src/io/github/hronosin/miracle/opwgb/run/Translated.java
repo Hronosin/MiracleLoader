@@ -49,6 +49,52 @@ public final class Translated implements MiracleMod {
     @Override
     public void transform(Rgct rgct) {
         id = rgct.modId();
+        synchronized (ALL) {
+            ALL.add(this);
+            if (!hooked) {
+                hooked = true;
+                if (clientDeferred()) {
+                    // Fabric runs main and client entrypoints in the game client's constructor, once it
+                    // knows its thread (its pack repository made, Minecraft.getInstance() answering) and
+                    // before it makes its options (so mods' keys get saved): so do we, for all.
+                    rgct.target("net.minecraft.client.Minecraft")
+                            .method("<init>", "(Lnet/minecraft/client/main/GameConfig;)V")
+                            .afterCall(Rgct.sow("net.minecraft.client.Minecraft", "gameThread", "Ljava/lang/Thread;"),
+                                    self -> clientStart());
+                }
+                if (has(REGISTRIES)) {
+                    // Fabric mods register into the game's registries while they start: the bootstrap
+                    // leaves the registries open for them (their contents made and frozen after),
+                    // as Fabric API does. On a server they start right there, the rest bootstrapped.
+                    rgct.target("net.minecraft.server.Bootstrap").method("bootStrap", "()V")
+                            .wrapVoid(Rgct.call(registries(), "bootStrap", "()V"), (io.github.hronosin.miracle.rgct.Redirect.WrapDo0) original -> {
+                                if (!clientDeferred()) {
+                                    serverStart();
+                                    original.call();
+                                }
+                            })
+                            .wrapVoid(Rgct.call(CHECKS.get(0), "validate", "()V"),
+                                    (io.github.hronosin.miracle.rgct.Redirect.WrapDo0) original -> {
+                                        if (!clientDeferred()) {
+                                            original.call();
+                                        }
+                                    })
+                            .wrapVoid(Rgct.call(CHECKS.get(1), "validate", "()V"),
+                                    (io.github.hronosin.miracle.rgct.Redirect.WrapDo0) original -> {
+                                        if (!clientDeferred()) {
+                                            original.call();
+                                        }
+                                    });
+                    if (clientDeferred()) {
+                        // the client's main checks the bootstrap too, before it makes the client: later as well
+                        rgct.target("net.minecraft.client.main.Main").method("main", "([Ljava/lang/String;)V")
+                                .wrapVoid(Rgct.call("net.minecraft.server.Bootstrap", "validate", "()V"),
+                                        (io.github.hronosin.miracle.rgct.Redirect.WrapDo0) original -> {
+                                        });
+                    }
+                }
+            }
+        }
         Path jar = Mods.of(id).jar();
         List<String> lines;
         try (JarFile jf = new JarFile(jar.toFile())) {
@@ -95,6 +141,11 @@ public final class Translated implements MiracleMod {
                     opened++;
                 }
                 case "inject-interface" -> rgct.target(f[1]).graftAsIs(load(f[2], loader));
+                case "implement" -> {
+                    if (mixin == null || target != null) {            // a mixin's: only when it applies
+                        rgct.target(f[1]).implement(f[2]);
+                    }
+                }
                 case "config" -> {
                     String pkg = f[2];
                     plugin = f[3].equals("-") ? null : plugins.computeIfAbsent(f[3], p -> plugin(p, pkg, loader));
@@ -136,6 +187,10 @@ public final class Translated implements MiracleMod {
                         wrap(target, f, loader, mixin);
                     }
                 }
+                case "client-only" -> {
+                    System.out.println("[OPWGB] " + id + ": a client mod, left out on a dedicated server (as under Fabric)");
+                    return;
+                }
                 default -> throw new IllegalStateException("OPWGB: " + PLAN + " of " + id + " says '" + f[0]
                         + "', which this OPWGB doesn't know: translated by a newer one? Delete .miracle/translated to translate again.");
             }
@@ -146,27 +201,96 @@ public final class Translated implements MiracleMod {
                 + (opened == 0 ? "" : ", " + opened + " thing(s) of the game opened for it (its access widener, what its mixins reach)"));
     }
 
+    private static final List<Translated> ALL = new ArrayList<>();
+    private static final String REGISTRIES = "net/minecraft/core/registries/BuiltInRegistries.class";
+    private static boolean hooked;
+    /** What the bootstrap checks once the registries are done: left, with them, for after the mods start. */
+    private static final List<String> CHECKS = List.of("net.minecraft.world.item.CreativeModeTabs",
+            "net.minecraft.world.level.storage.loot.parameters.LootContextParamSets");
+    private static volatile boolean serverStarted;
+
+    /**
+     * As Fabric runs them: {@code preLaunch} ones now, before the game starts; on a server
+     * {@code main} then {@code server} ones too. On a client, {@code main} and {@code client}
+     * wait for the game's client to exist ({@link #clientStart}).
+     */
     @Override
     public void onLaunch() {
+        run("preLaunch");
+        if (Mods.game().client() ? !clientDeferred() : !has(REGISTRIES)) {
+            run("main");
+            run(Mods.game().client() ? "client" : "server");
+        }
+    }
+
+    /** Whether main and client entrypoints wait for the game's client: on a client that has one (not a test's stand-in game). */
+    private static boolean clientDeferred() {
+        return Mods.game().client() && has("net/minecraft/client/Minecraft.class");
+    }
+
+    private static boolean has(String resource) {
+        return Translated.class.getClassLoader().getResource(resource) != null;
+    }
+
+    /** On a server, at the registries' freeze: every translated mod's {@code main}, then every one's {@code server}. */
+    static void serverStart() {
+        if (serverStarted) {
+            return;
+        }
+        serverStarted = true;
+        List<Translated> all;
+        synchronized (ALL) {
+            all = List.copyOf(ALL);
+        }
+        all.forEach(t -> t.run("main"));
+        all.forEach(t -> t.run("server"));
+    }
+
+    /** In the game client's constructor: every translated mod's {@code main}, then every one's {@code client}. */
+    static void clientStart() {
+        List<Translated> all;
+        synchronized (ALL) {
+            all = List.copyOf(ALL);
+        }
+        all.forEach(t -> t.run("main"));
+        all.forEach(t -> t.run("client"));
+        if (has(REGISTRIES)) {
+            try {
+                // what the bootstrap left for them: the registries' contents and freeze, then its checks
+                ClassLoader loader = Translated.class.getClassLoader();
+                Class.forName(registries(), true, loader).getMethod("bootStrap").invoke(null);
+                for (String check : CHECKS) {
+                    Class.forName(check, true, loader).getMethod("validate").invoke(null);
+                }
+                Class.forName("net.minecraft.server.Bootstrap", true, loader).getMethod("validate").invoke(null);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw e.getCause() instanceof RuntimeException r ? r : new IllegalStateException(e.getCause());
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("OPWGB: can't finish the game's registries after the Fabric mods started", e);
+            }
+        }
+    }
+
+    private static String registries() {
+        return REGISTRIES.replace('/', '.').replace(".class", "");
+    }
+
+    private void run(String side) {
         ClassLoader loader = Translated.class.getClassLoader();
-        boolean client = Mods.game().client();
-        // as Fabric runs them: preLaunch first, then main, then the side's own
-        for (String side : List.of("preLaunch", "main", client ? "client" : "server")) {
-            for (String[] e : entrypoints) {
-                if (!e[1].equals(side)) {
-                    continue;
+        for (String[] e : entrypoints) {
+            if (!e[1].equals(side)) {
+                continue;
+            }
+            Loader.Entry entry = new Loader.Entry(id, side, e[2], loader);
+            try {
+                switch (side) {
+                    case "preLaunch" -> Loader.INSTANCE.make(entry, PreLaunchEntrypoint.class).onPreLaunch();
+                    case "main" -> Loader.INSTANCE.make(entry, ModInitializer.class).onInitialize();
+                    case "client" -> Loader.INSTANCE.make(entry, ClientModInitializer.class).onInitializeClient();
+                    default -> Loader.INSTANCE.make(entry, DedicatedServerModInitializer.class).onInitializeServer();
                 }
-                Loader.Entry entry = new Loader.Entry(id, side, e[2], loader);
-                try {
-                    switch (side) {
-                        case "preLaunch" -> Loader.INSTANCE.make(entry, PreLaunchEntrypoint.class).onPreLaunch();
-                        case "main" -> Loader.INSTANCE.make(entry, ModInitializer.class).onInitialize();
-                        case "client" -> Loader.INSTANCE.make(entry, ClientModInitializer.class).onInitializeClient();
-                        default -> Loader.INSTANCE.make(entry, DedicatedServerModInitializer.class).onInitializeServer();
-                    }
-                } catch (ClassCastException ex) {
-                    throw new IllegalStateException("OPWGB: " + id + "'s " + side + " entrypoint " + e[2] + " isn't one", ex);
-                }
+            } catch (ClassCastException ex) {
+                throw new IllegalStateException("OPWGB: " + id + "'s " + side + " entrypoint " + e[2] + " isn't one", ex);
             }
         }
     }

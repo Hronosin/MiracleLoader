@@ -102,8 +102,13 @@ public final class Nested {
 
     /** What isn't for OPWGB to bring: Fabric API (Miracle Embroidery's), Fabric Loader, MixinExtras (OPWGB stands in). */
     static boolean provided(String id) {
-        return id.equals("fabricloader") || id.equals("fabric-api") || id.startsWith("fabric-") || id.equals("fabric")
+        return id.equals("fabricloader") || id.equals("fabric-api") || fabricApiModule(id) || id.equals("fabric")
                 || id.equals("mixinextras") || id.startsWith("mixinextras-");
+    }
+
+    /** One of Fabric API's modules ({@code fabric-networking-api-v1}, {@code fabric-api-base}), not another mod named fabric-something (Fabric Language Kotlin). */
+    static boolean fabricApiModule(String id) {
+        return id.startsWith("fabric-") && (id.matches("fabric-.*-v\\d+") || id.equals("fabric-api-base"));
     }
 
     /** A jar's id and version: its {@code fabric.mod.json}'s, or, for a plain library, its file name's. */

@@ -70,6 +70,7 @@ final class Mixins {
     static final String LIMB = "Lio/github/hronosin/miracle/rgct/Limb;";
     static final String OVO = "Lio/github/hronosin/miracle/rgct/AbOvo;";
     static final String HENSHIN = "Lio/github/hronosin/miracle/rgct/Henshin;";
+    static final String NOMEN = "Lio/github/hronosin/miracle/rgct/Nomen;";
     static final String MIXIN = Dig.MIXIN;
     static final String CI = "org/spongepowered/asm/mixin/injection/callback/CallbackInfo";
     static final String CIR = "org/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable";
@@ -157,6 +158,15 @@ final class Mixins {
                 ours.orElse(theirs).orElse(ClassHierarchyResolver.defaultResolver())));
     }
 
+    /**
+     * Whether an interface a mixin implements goes on the target by name ({@code implement}), not
+     * as one the graft extends: the game's (and the JDK's), which loading the graft would load
+     * while the mods transform, before their patches are in.
+     */
+    boolean byName(String iface) {
+        return !game.inJar(iface) && game.get(iface).isPresent();
+    }
+
     /** The graft interface for a class mixin's target number {@code i} of {@code n}. */
     static String graftName(String mixin, int i, int n) {
         return mixin + "$Opwgb" + (n > 1 ? String.valueOf(i + 1) : "");
@@ -172,15 +182,28 @@ final class Mixins {
 
     // --- an accessor mixin --------------------------------------------------------------------------
 
-    void accessor(String name, byte[] bytes, String side, List<String> targets) {
+    /**
+     * An interface mixin: accessors and invokers become limbs, and it's grafted as it is; its
+     * static injectors are handlers like a class mixin's. Without accessors there's no graft. The
+     * game's interfaces it extends go (a graft on a class gets them by name), so loading it loads
+     * nothing of the game.
+     */
+    void accessor(String name, byte[] bytes, String side, List<String> targets, int defaultRequire) {
         ClassModel cm = ClassFile.of().parse(bytes);
         if (targets.size() != 1) {
             problem(name, "an accessor mixin for " + targets.size() + " classes: a limb reaches into one");
             return;
         }
         String t = targets.getFirst();
+        tag = name.substring(name.lastIndexOf('/') + 1).replace('$', '_');
+        targetCount = 1;
+        boolean limbs = cm.methods().stream().anyMatch(m -> m.flags().has(AccessFlag.ABSTRACT));
         List<String> wrong = new ArrayList<>();
         byte[] out = cf.transformClass(cm, (cb, e) -> {
+            if (e instanceof java.lang.classfile.Interfaces ifs) {
+                cb.withInterfaceSymbols(ifs.interfaces().stream().filter(i -> !byName(i.asInternalName())).map(ClassEntry::asSymbol).toList());
+                return;
+            }
             if (e instanceof MethodModel m && m.flags().has(AccessFlag.STATIC) && !m.methodName().equalsString("<clinit>")) {
                 staticAccessor(cb, m, t, wrong);
                 return;
@@ -236,8 +259,23 @@ final class Mixins {
             wrong.forEach(w -> problem(name, w));
             return;
         }
+        int problemsBefore = problems.size();
+        List<String> lines = new ArrayList<>();
+        lines.add(String.join("\t", "mixin", dots(name), side, dots(t), limbs ? dots(name) : "-"));
+        if (limbs && !game.isInterface(t)) {
+            for (ClassEntry iface : cm.interfaces()) {
+                if (byName(iface.asInternalName())) {
+                    lines.add(String.join("\t", "implement", dots(t), dots(iface.asInternalName())));
+                }
+            }
+        }
+        Parts p = parts(name, cm);
+        handlers(name, cm, p, t, name, renames(p), defaultRequire, lines);
+        if (problems.size() > problemsBefore) {
+            return;
+        }
         classes.put(name + ".class", out);
-        plan.add(String.join("\t", "mixin", dots(name), side, dots(t), dots(name)));
+        plan.addAll(lines);
     }
 
     /**
@@ -251,7 +289,15 @@ final class Mixins {
         Annotation acc = Dig.find(ma, MIXIN + "gen/Accessor;");
         Annotation inv = Dig.find(ma, MIXIN + "gen/Invoker;");
         if (acc == null && inv == null) {
-            cb.with(m);
+            if (m.flags().has(AccessFlag.PRIVATE)) {        // a handler, perhaps: OPWGB's runtime calls it
+                cb.withMethod(m.methodName(), m.methodType(), publicize(m.flags().flagsMask()), mb -> m.forEach(me -> {
+                    if (!(me instanceof AccessFlags)) {
+                        mb.with(me);
+                    }
+                }));
+            } else {
+                cb.with(m);
+            }
             return;
         }
         String mname = m.methodName().stringValue();
@@ -415,6 +461,11 @@ final class Mixins {
             boolean empty = p.instance.isEmpty() && p.ownFields.isEmpty() && p.shadowFields.isEmpty()
                     && p.staticShadowMethods.containsAll(p.shadowMethods.keySet()) && cm.interfaces().isEmpty();
             lines.add(String.join("\t", "mixin", dots(name), side, dots(t), empty ? "-" : dots(g)));
+            for (ClassEntry iface : cm.interfaces()) {
+                if (byName(iface.asInternalName())) {
+                    lines.add(String.join("\t", "implement", dots(t), dots(iface.asInternalName())));
+                }
+            }
             handlers(name, cm, p, t, g, renamed, defaultRequire, lines);
             byte[] graft = empty ? null : graft(name, cm, p, t, g, renamed);
             if (graft != null) {
@@ -569,7 +620,7 @@ final class Mixins {
     private byte[] graft(String m, ClassModel cm, Parts p, String t, String g, Map<String, String> renamed) {
         String view = t;
         openClass(t);
-        List<ClassDesc> ducks = cm.interfaces().stream().map(ClassEntry::asSymbol).toList();
+        List<ClassDesc> ducks = cm.interfaces().stream().filter(i -> !byName(i.asInternalName())).map(ClassEntry::asSymbol).toList();
         List<String> wrong = new ArrayList<>();
         Map<String, List<CodeElement>> eggs = eggs(m, p);
         byte[] out;
@@ -611,7 +662,10 @@ final class Mixins {
                 for (var e : p.ownFields.entrySet()) {
                     ClassDesc type = map(e.getValue().fieldTypeSymbol(), m, g);
                     String acc = accessorName(e.getKey());
-                    cb.withMethod(acc, MethodTypeDesc.of(type), ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, mb -> { });
+                    // the field keeps the mixin's name in the class, as under Mixin: mods reach for it by reflection
+                    Annotation nomen = Annotation.of(ClassDesc.ofDescriptor(NOMEN), AnnotationElement.ofString("value", e.getKey()));
+                    cb.withMethod(acc, MethodTypeDesc.of(type), ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT,
+                            mb -> mb.with(RuntimeVisibleAnnotationsAttribute.of(nomen)));
                     cb.withMethod(acc, MethodTypeDesc.of(ConstantDescs.CD_void, type), ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, mb -> { });
                     List<CodeElement> egg = eggs.get(e.getKey());
                     if (egg != null) {

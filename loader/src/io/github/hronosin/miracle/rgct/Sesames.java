@@ -31,13 +31,26 @@ final class Sesames {
         }
     }
 
-    /** The transform opening up the class as asked; warns about members it doesn't have. */
-    static ClassTransform apply(String className, List<Patch> patches) {
+    /** An interface put on the class by name (since 1.23): its methods the class's own, or a graft's defaults. */
+    record Implement(String modId, String iface) {
+        String label() {
+            return "implements " + iface;
+        }
+    }
+
+    /** The transform opening up the class as asked, and adding interfaces; warns about members it doesn't have. */
+    static ClassTransform apply(String className, List<Patch> patches, List<Implement> added) {
         List<Patch> unmet = new ArrayList<>(patches.stream().filter(p -> p.member() != null).toList());
         return new ClassTransform() {
+            boolean interfacesSeen;
+
             @Override
             public void accept(java.lang.classfile.ClassBuilder b, ClassElement e) {
                 switch (e) {
+                    case java.lang.classfile.Interfaces ifs -> {
+                        interfacesSeen = true;
+                        b.withInterfaceSymbols(withAdded(ifs.interfaces().stream().map(i -> i.asSymbol()).toList(), added));
+                    }
                     case AccessFlags f -> b.withFlags(classFlags(f.flagsMask(), patches));
                     case InnerClassesAttribute ic -> b.with(InnerClassesAttribute.of(ic.classes().stream().map(i -> {
                         if (!i.innerClass().asInternalName().replace('/', '.').equals(className)) {
@@ -107,12 +120,26 @@ final class Sesames {
 
             @Override
             public void atEnd(java.lang.classfile.ClassBuilder b) {
+                if (!interfacesSeen && !added.isEmpty()) {
+                    b.withInterfaceSymbols(withAdded(List.of(), added));
+                }
                 for (Patch p : unmet) {
                     Log.warn("RGCT: mod '" + p.modId() + "' opens " + className + "'s " + p.label().substring(p.label().indexOf(' ') + 1)
                             + ", which it doesn't have. Nothing to open.");
                 }
             }
         };
+    }
+
+    private static List<java.lang.constant.ClassDesc> withAdded(List<java.lang.constant.ClassDesc> had, List<Implement> added) {
+        List<java.lang.constant.ClassDesc> all = new ArrayList<>(had);
+        for (Implement i : added) {
+            java.lang.constant.ClassDesc d = java.lang.constant.ClassDesc.of(i.iface());
+            if (!all.contains(d)) {
+                all.add(d);
+            }
+        }
+        return all;
     }
 
     private static int open(int flags) {
