@@ -304,6 +304,11 @@ public final class TransformRegistry {
             throw new IllegalArgumentException("mod '" + modId + "', hook at a call in " + className + "#" + method + ": "
                     + member.label() + " is a new, which hooks at a call don't take: redirect it (Foo::new) instead");
         }
+        if (member.isLambda()) {
+            throw new IllegalArgumentException("mod '" + modId + "', hook at a call in " + className + "#" + method + ": "
+                    + member.label() + " is a lambda made: modifyResult takes it, the hooks at a call don't");
+        }
+
         if (member.encore() >= 0) {         // call.encore(n): the same as the nth argument
             if (nth >= 0 && nth != member.encore()) {
                 throw new IllegalArgumentException("mod '" + modId + "', hook at a call in " + className + "#" + method
@@ -339,6 +344,10 @@ public final class TransformRegistry {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("mod '" + modId + "', redirect in " + className + "#" + method + ": "
                     + e.getMessage(), e);
+        }
+        if (member.isStore() || member.isLambda()) {
+            throw new IllegalArgumentException("mod '" + modId + "', redirect in " + className + "#" + method + ": "
+                    + member.label() + " can't be redirected");
         }
         if (member.isNew() && member.encore() >= 0) {
             throw new IllegalArgumentException("mod '" + modId + "', redirect in " + className + "#" + method + ": "
@@ -383,6 +392,12 @@ public final class TransformRegistry {
             member = CallScan.call(call);
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(who + e.getMessage().replace("the call to redirect", "the call"), e);
+        }
+        if (member.isStore()) {
+            throw new IllegalArgumentException(who + member.label() + " is a store: atCall or afterCall it");
+        }
+        if (member.isLambda() && kind != Wraps.Kind.MODIFY_RESULT) {
+            throw new IllegalArgumentException(who + member.label() + " is a lambda made: only modifyResult takes it");
         }
         MethodTypeDesc type = MethodTypeDesc.ofDescriptor(member.desc());
         if (member.isNew()) {
@@ -1385,6 +1400,8 @@ public final class TransformRegistry {
         private final List<Lv> lvt;
         private final boolean fields;     // a patch here names a field: field instructions are looked at too
         private final boolean constants;  // a patch here names a constant: constant loads are looked at too
+        private final boolean stores;     // a hook here is at a store to a local: stores are looked at too
+        private final boolean lambdas;    // a patch here names a lambda made: invokedynamic is looked at too
         private final Set<String> elementFields;   // array fields whose element reads a patch here names
         private FieldInstruction pendingElement;   // such a field, just read: the next array load is its element
         private final Map<AtCall, int[]> seen = new IdentityHashMap<>();   // how many of its call so far, in this method
@@ -1392,6 +1409,7 @@ public final class TransformRegistry {
         private int returnTemp = -1;
         private int at = -1;                    // which element of the original code is being looked at
         private boolean made;                   // in a constructor, past super(...) or this(...): this is an object (since 1.24)
+        private int scopeAhead;                 // 1 after a store: the stored local's scope starts at the next element
         private boolean superJustCalled;
         private final java.util.ArrayDeque<String> newsOpen = new java.util.ArrayDeque<>();
 
@@ -1404,6 +1422,8 @@ public final class TransformRegistry {
                     || atCalls.stream().anyMatch(a -> a.call().isField());
             this.constants = redirects.stream().anyMatch(r -> r.call().isConstant()) || wraps.stream().anyMatch(w -> w.call().isConstant())
                     || atCalls.stream().anyMatch(a -> a.call().isConstant());
+            this.stores = atCalls.stream().anyMatch(a -> a.call().isStore());
+            this.lambdas = wraps.stream().anyMatch(w -> w.call().isLambda());
             Set<String> elements = new HashSet<>();
             java.util.stream.Stream.of(redirects.stream().map(RedirectPatch::call), wraps.stream().map(WrapPatch::call),
                             atCalls.stream().map(AtCall::call)).flatMap(x -> x)
@@ -1484,7 +1504,13 @@ public final class TransformRegistry {
             InvokeInstruction ii = newLayers != null ? asNew((InvokeInstruction) e)
                     : e instanceof InvokeInstruction call ? call
                     : e instanceof FieldInstruction f && fields ? asCall(f)
-                    : e instanceof java.lang.classfile.instruction.ConstantInstruction c && constants ? asConstant(c) : null;
+                    : e instanceof java.lang.classfile.instruction.ConstantInstruction c && constants ? asConstant(c)
+                    : e instanceof java.lang.classfile.instruction.StoreInstruction st && stores ? asStore(st)
+                    : e instanceof java.lang.classfile.instruction.InvokeDynamicInstruction indy && lambdas ? asLambda(indy) : null;
+            boolean lambdaMade = ii != null && ii.name().stringValue().startsWith(Rgct.LAMBDA);
+            if (lambdaMade) {
+                b.with(e);                      // a lambda made: made first, then what's made is changed
+            }
             if (!elementFields.isEmpty()) {
                 if (e instanceof FieldInstruction f && elementFields.contains(f.name().stringValue())
                         && (f.opcode() == java.lang.classfile.Opcode.GETFIELD || f.opcode() == java.lang.classfile.Opcode.GETSTATIC)
@@ -1549,9 +1575,10 @@ public final class TransformRegistry {
                     }
                 } else if (replaced != null) {
                     b.invokedynamic(DynamicCallSiteDesc.of(BOOTSTRAP, "redirect", replaced.siteType(ii), replaced.id()));
-                } else {
+                } else if (!lambdaMade) {
                     b.with(e);
                 }
+                scopeAhead = ii.name().stringValue().startsWith(Rgct.STORE) ? 1 : 0;
                 for (AtCall a : here) {
                     for (int id : a.after()) {
                         emitFire(b, id, selfAvailableAtHead());
@@ -1560,6 +1587,7 @@ public final class TransformRegistry {
                         emitIntercept(b, a.afterSite(), selfAvailableAtHead());    // what the call left stays below
                     }
                 }
+                scopeAhead = 0;
                 return;
             }
             if (e instanceof ReturnInstruction) {
@@ -1612,6 +1640,40 @@ public final class TransformRegistry {
             return InvokeInstruction.of(isStatic ? java.lang.classfile.Opcode.INVOKESTATIC : java.lang.classfile.Opcode.INVOKEVIRTUAL, ref);
         }
 
+        /**
+         * A store to a local as the call it acts as: {@code static void <store>name(T)}, the local
+         * named by the table of locals there (its scope starts at the store or right after); null for a
+         * local the table doesn't name.
+         */
+        private InvokeInstruction asStore(java.lang.classfile.instruction.StoreInstruction st) {
+            for (Lv v : lvt) {
+                if (v.slot() == st.slot() && v.from() <= at + 1 && at + 1 < v.to()) {
+                    var pool = java.lang.classfile.constantpool.ConstantPoolBuilder.of();
+                    var ref = pool.methodRefEntry(pool.classEntry(ConstantDescs.CD_Object),
+                            pool.nameAndTypeEntry(Rgct.STORE + v.name(), MethodTypeDesc.ofDescriptor("(" + v.desc() + ")V")));
+                    return InvokeInstruction.of(java.lang.classfile.Opcode.INVOKESTATIC, ref);
+                }
+            }
+            return null;
+        }
+
+        /**
+         * A lambda or method reference made ({@code invokedynamic} of {@code LambdaMetafactory}) as a
+         * call that takes the object made and returns it: {@code static T <lambda>name desc(T)}, the
+         * name its method's; null for any other {@code invokedynamic}.
+         */
+        private static InvokeInstruction asLambda(java.lang.classfile.instruction.InvokeDynamicInstruction indy) {
+            if (!indy.bootstrapMethod().owner().descriptorString().equals("Ljava/lang/invoke/LambdaMetafactory;")
+                    || indy.bootstrapArgs().size() < 2 || !(indy.bootstrapArgs().get(1) instanceof DirectMethodHandleDesc impl)) {
+                return null;
+            }
+            ClassDesc made = indy.typeSymbol().returnType();
+            var pool = java.lang.classfile.constantpool.ConstantPoolBuilder.of();
+            var ref = pool.methodRefEntry(pool.classEntry(impl.owner()),
+                    pool.nameAndTypeEntry(Rgct.LAMBDA + impl.methodName() + impl.lookupDescriptor(), MethodTypeDesc.of(made, made)));
+            return InvokeInstruction.of(java.lang.classfile.Opcode.INVOKESTATIC, ref);
+        }
+
         /** A constructor call ({@code new}) as the call it acts as: {@code static T <new>(args)}, the object made and returned. */
         private static InvokeInstruction asNew(InvokeInstruction init) {
             var pool = java.lang.classfile.constantpool.ConstantPoolBuilder.of();
@@ -1643,6 +1705,10 @@ public final class TransformRegistry {
             return InvokeInstruction.of(java.lang.classfile.Opcode.INVOKESTATIC, ref);
         }
 
+        private static final DirectMethodHandleDesc IDENTITY_HANDLE = MethodHandleDesc.ofMethod(
+                DirectMethodHandleDesc.Kind.STATIC, ClassDesc.of("java.lang.invoke.MethodHandles"), "identity",
+                MethodTypeDesc.of(ConstantDescs.CD_MethodHandle, ConstantDescs.CD_Class));
+
         private static final DirectMethodHandleDesc CONSTANT_HANDLE = MethodHandleDesc.ofMethod(
                 DirectMethodHandleDesc.Kind.STATIC, ClassDesc.of("java.lang.invoke.MethodHandles"), "constant",
                 MethodTypeDesc.of(ConstantDescs.CD_MethodHandle, ConstantDescs.CD_Class, ConstantDescs.CD_Object));
@@ -1664,6 +1730,11 @@ public final class TransformRegistry {
         /** The call itself, as a constant method handle: what the innermost layer calls. */
         private static java.lang.constant.ConstantDesc original(InvokeInstruction ii) {
             String name = ii.name().stringValue();
+            if (name.startsWith(Rgct.LAMBDA)) {                // a lambda made: it's made already, what's made goes through
+                ClassDesc type = ii.typeSymbol().returnType();
+                return java.lang.constant.DynamicConstantDesc.ofNamed(ConstantDescs.BSM_INVOKE, "identity",
+                        ConstantDescs.CD_MethodHandle, IDENTITY_HANDLE, type);
+            }
             if (name.equals(NEW)) {                            // a new: the constructor, making the object
                 return MethodHandleDesc.ofConstructor(ii.owner().asSymbol(), ii.typeSymbol().parameterArray());
             }
@@ -1812,7 +1883,7 @@ public final class TransformRegistry {
 
         /** The locals in scope here, parameters first, then by slot. */
         private List<Lv> inScope() {
-            int here = Math.max(at, 0);
+            int here = Math.max(at, 0) + scopeAhead;
             List<Lv> out = new ArrayList<>();
             for (Lv v : lvt) {
                 // this rides along too, for Here.self(): not in a constructor, where it may not be made yet

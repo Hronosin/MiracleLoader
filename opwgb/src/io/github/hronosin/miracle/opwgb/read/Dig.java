@@ -478,6 +478,9 @@ public final class Dig {
             return new Item(what, handler, target, Verdict.NEEDS, "old-style local capture (LocalCapture) on a " + kind);
         }
         String here = sugarLocals || locals ? ", locals by name" : "";
+        if (atValue.equals("MIXINEXTRAS:EXPRESSION")) {
+            return expression(what, handler, target, kind, m, at, methods, game, targets, here);
+        }
         return switch (kind) {
             case "@Inject" -> switch (atValue) {
                 case "HEAD" -> ok(what, handler, target, "interceptHead" + here);
@@ -487,6 +490,7 @@ public final class Dig {
                         : shift.equals("BY") ? needs(what, handler, target, "an intercept some instructions off a call (shift BY)")
                         : shift.equals("AFTER") ? ok(what, handler, target, "interceptAfterCall(" + call + enc + ")" + here)
                         : ok(what, handler, target, "interceptCall(" + call + enc + ")" + here);
+                case "INVOKE_ASSIGN" -> assign(what, handler, target, atTarget, at, enc, here);
                 default -> needs(what, handler, target, "@At(\"" + atValue + "\")");
             };
             case "@Redirect" -> call == null ? needs(what, handler, target, at == null ? "no @At" : "@At(\"" + atValue + "\")")
@@ -506,9 +510,12 @@ public final class Dig {
                         ? needs(what, handler, target, "a target it can't read: " + atTarget)
                         : ok(what, handler, target, (shift.equals("AFTER") ? "interceptAfterCall(" : "interceptCall(") + call + enc
                         + "), setting it" + here);
+                case "INVOKE_ASSIGN" -> assign(what, handler, target, atTarget, at, enc, ", setting it" + here);
+                case "STORE" -> ok(what, handler, target, "interceptAfterCall(Rgct.store(...)" + enc + ") at each store to it, setting it" + here);
                 default -> needs(what, handler, target, "a local changed at @At(\"" + atValue + "\")");
             };
-            case "@ModifyArgs" -> needs(what, handler, target, "all of a call's arguments at once (Args)");
+            case "@ModifyArgs" -> call == null || !atValue.equals("INVOKE") ? needs(what, handler, target, "@At(\"" + atValue + "\")")
+                    : ok(what, handler, target, "wrap(" + call + "): its arguments as Args, then the call");
             case "@ModifyConstant" -> {
                 List<String> cs = new ArrayList<>();
                 for (AnnotationValue v : values(element(a, "constant"))) {
@@ -523,10 +530,76 @@ public final class Dig {
                         : sugarLocals ? needs(what, handler, target, "@Local at a constant")
                         : ok(what, handler, target, "modifyResult(" + String.join(", ", cs) + ")");
             }
-            case "@ModifyReceiver" -> needs(what, handler, target, "a call's receiver changed");
+            case "@ModifyReceiver" -> call == null || call.endsWith(".element()") || call.startsWith("Rgct.constant") || call.startsWith("Rgct.construct")
+                    ? needs(what, handler, target, "@At(\"" + atValue + "\")")
+                    : ok(what, handler, target, "wrap(" + call + enc + "): the call on the receiver its handler gives" + here);
             case "@WrapMethod" -> ok(what, handler, target, "wrapMethod, its body as original");
             default -> needs(what, handler, target, "unknown to the translator: " + kind);
         };
+    }
+
+    /** INVOKE_ASSIGN: after the store of the call's result (RGCT's store), or after the call when it isn't stored. */
+    static Item assign(String what, String handler, String target, String atTarget, Annotation at, String enc, String here) {
+        String call = call("INVOKE", atTarget, at);
+        return call == null ? needs(what, handler, target, "a target it can't read: " + atTarget)
+                : ok(what, handler, target, "interceptAfterCall(Rgct.store(...)) at the local " + call + enc + " sets" + here);
+    }
+
+    /**
+     * An injection at a MixinExtras expression: read, and matched against the game's method when the
+     * game is here, to the point it comes to (a call, a field, a constant, a new, a store, a lambda).
+     */
+    static Item expression(String what, String handler, String target, String kind, MethodModel m, Annotation at,
+                           List<String> methods, Function<String, byte[]> game, List<String> targets, String here) {
+        String verb = switch (kind) {
+            case "@Inject" -> "intercept";
+            case "@ModifyVariable" -> "intercept, setting it,";
+            case "@ModifyExpressionValue" -> "modifyResult";
+            case "@WrapOperation" -> "wrap";
+            case "@WrapWithCondition" -> "wrapVoid";
+            case "@ModifyArg" -> "modifyArg";
+            case "@ModifyArgs" -> "wrap (Args)";
+            case "@ModifyReceiver" -> "wrap (its receiver)";
+            case "@Redirect" -> "redirect";
+            default -> null;
+        };
+        if (verb == null) {
+            return needs(what, handler, target, "an expression for a " + kind);
+        }
+        String unread = Expressions.readable(m);
+        if (unread != null) {
+            return needs(what, handler, target, unread);
+        }
+        byte[] tb = game == null || targets.size() != 1 ? null : game.apply(targets.getFirst());
+        if (tb == null) {
+            return new Item(what, handler, target, Verdict.CAVEAT, verb + " where the expression comes to: matched against the game's "
+                    + "method when translating" + here);
+        }
+        boolean inject = kind.equals("@Inject") || kind.equals("@ModifyVariable");
+        List<String> where = new ArrayList<>();
+        for (MethodModel tm : ClassFile.of().parse(tb).methods()) {
+            for (String want : methods) {
+                String plain = want.startsWith("L") && want.contains(";") ? want.substring(want.indexOf(';') + 1) : want;
+                int paren = plain.indexOf('(');
+                String name = paren < 0 ? plain : plain.substring(0, paren);
+                if (!tm.methodName().equalsString(name) || paren >= 0 && !tm.methodType().equalsString(plain.substring(paren))) {
+                    continue;
+                }
+                var found = Expressions.find(m, at, tm, inject);
+                if (found.why() != null) {
+                    return needs(what, handler, target, found.why());
+                }
+                for (var p : found.points()) {
+                    String point = Expressions.describe(p);
+                    if (!inject && (p.kind().equals("store") || p.kind().equals("lambda") && !kind.equals("@ModifyExpressionValue"))) {
+                        return needs(what, handler, target, "the expression comes to " + point + ", which a " + kind + " can't change");
+                    }
+                    where.add(inject ? (p.after() ? "interceptAfterCall(" : "interceptCall(") + point + ")" : verb + "(" + point + ")");
+                }
+            }
+        }
+        return where.isEmpty() ? needs(what, handler, target, "the expression's method isn't in the game")
+                : ok(what, handler, target, String.join(", ", where) + here);
     }
 
     /**

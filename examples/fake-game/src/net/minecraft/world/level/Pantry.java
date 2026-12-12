@@ -7,6 +7,7 @@ package net.minecraft.world.level;
 public class Pantry extends Cupboard {
     private static int made;
     private final String secret;
+    private int jars = 7;
 
     public Pantry() {
         made++;
@@ -45,6 +46,17 @@ public class Pantry extends Cupboard {
 
     public String box() {
         return new StringBuilder().append("box").toString();
+    }
+
+    /** Some arithmetic, a local and a lambda: something for a translated mixin's expressions. */
+    public String shelf(int n) {
+        int room = this.jars / 2 - 1;
+        java.util.function.IntFunction<String> name = this::jarName;
+        return "jar" + room + name.apply(n);
+    }
+
+    private String jarName(int k) {
+        return "#" + k;
     }
 
     /** An override: something for a translated mixin's super call to get past. */

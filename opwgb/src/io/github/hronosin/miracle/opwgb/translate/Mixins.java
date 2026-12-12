@@ -1,6 +1,7 @@
 package io.github.hronosin.miracle.opwgb.translate;
 
 import io.github.hronosin.miracle.opwgb.read.Dig;
+import io.github.hronosin.miracle.opwgb.read.Expressions;
 
 import java.lang.classfile.AccessFlags;
 import java.lang.classfile.Annotation;
@@ -50,6 +51,7 @@ import java.lang.constant.MethodHandleDesc;
 import java.lang.constant.MethodTypeDesc;
 import java.lang.reflect.AccessFlag;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -1360,6 +1362,82 @@ final class Mixins {
                 problem(m, what + ": a non-static handler for the static " + s.name());
                 continue;
             }
+            List<Expressions.Point> points = Collections.singletonList(null);
+            if (atValue.equals("MIXINEXTRAS:EXPRESSION")) {
+                if (tm == null) {
+                    problem(m, what + ": an expression needs the game's method, to read it");
+                    continue;
+                }
+                Expressions.Found found = Expressions.find(mm, at, tm, kind.equals("Inject") || kind.equals("ModifyVariable"));
+                if (found.why() != null) {
+                    if (require > 0) {
+                        problem(m, what + ": " + found.why());
+                    }
+                    continue;
+                }
+                points = found.points();
+            } else if (atValue.equals("STORE") && kind.equals("ModifyVariable")) {
+                // after each store to the local the handler changes
+                if (tm == null || params < 1) {
+                    if (tm == null) {
+                        problem(m, what + ": STORE needs the game's method, to find the stores");
+                    }
+                    continue;
+                }
+                Frames.Ask ask = new Frames.Ask(h.parameterType(0).descriptorString(), Dig.intValue(Dig.element(a, "ordinal"), -1),
+                        Dig.intValue(Dig.element(a, "index"), -1), Dig.strings(Dig.element(a, "name")),
+                        Dig.boolValue(Dig.element(a, "argsOnly")));
+                List<CodeElement> code = tm.code().orElseThrow().elementList();
+                points = new ArrayList<>();
+                int seen = 0;
+                for (int i = 0; i < code.size(); i++) {
+                    if (!(code.get(i) instanceof StoreInstruction st)) {
+                        continue;
+                    }
+                    List<Frames.Var> frame = Frames.at(tm, i + 1);
+                    Frames.Var v = frame == null ? null : Frames.pick(frame, ask);
+                    if (v == null || v.slot() != st.slot() || ordinal >= 0 && seen++ != ordinal) {
+                        continue;
+                    }
+                    Expressions.Point p = Expressions.afterStore(tm, i);
+                    if (p != null) {
+                        points.add(p);
+                    }
+                }
+                if (points.isEmpty()) {
+                    if (require > 0) {
+                        problem(m, what + ": the game's " + dots(t) + "." + s.name() + " stores no " + ask.label()
+                                + (ordinal >= 0 ? " #" + ordinal : ""));
+                    }
+                    continue;
+                }
+            } else if (atValue.equals("INVOKE_ASSIGN") && (kind.equals("Inject") || kind.equals("ModifyVariable"))) {
+                // after the call's result is stored to a local: a store RGCT names, else the call
+                Call invoked = call("INVOKE", atTarget, opcode, args);
+                if (invoked == null || !invoked.kind().equals("call")) {
+                    continue;                           // the reader said why
+                }
+                if (tm == null) {
+                    problem(m, what + ": INVOKE_ASSIGN needs the game's method, to find the store");
+                    continue;
+                }
+                points = new ArrayList<>();
+                for (int i : Frames.calls(tm, "call", invoked.owner(), invoked.name(), invoked.desc(), ordinal)) {
+                    Expressions.Point p = Expressions.afterAssign(tm, i);
+                    if (p != null) {
+                        points.add(p);
+                    }
+                }
+                if (points.isEmpty()) {
+                    if (require > 0) {
+                        problem(m, what + ": the game's " + dots(t) + "." + s.name() + " has no " + invoked.name()
+                                + (ordinal >= 0 ? " #" + ordinal : "") + " whose result is kept");
+                    }
+                    continue;
+                }
+            }
+            for (Expressions.Point pt : points) {
+            int atNth = pt != null ? pt.nth() : ordinal;
             switch (kind) {
                 case "Inject", "ModifyVariable" -> {
                     boolean inject = kind.equals("Inject");
@@ -1372,12 +1450,17 @@ final class Mixins {
                             yield call == null || call.kind().equals("element") ? null
                                     : shift.isEmpty() || shift.equals("BEFORE") ? "call" : shift.equals("AFTER") ? "aftercall" : null;
                         }
+                        case "MIXINEXTRAS:EXPRESSION", "INVOKE_ASSIGN", "STORE" -> {
+                            call = asCall(pt);
+                            yield pt.after() ? "aftercall" : "call";
+                        }
                         default -> null;
                     };
                     if (where == null) {
                         continue;                       // the reader said why
                     }
-                    List<Integer> spots = spots(tm, where, call, ordinal);
+                    List<Integer> spots = pt != null ? List.of(pt.index() + (pt.after() && pt.kind().equals("store") ? 1 : 0))
+                            : spots(tm, where, call, ordinal);
                     if (spots != null && spots.isEmpty()) {
                         if (require > 0) {
                             problem(m, what + ": the game's " + dots(t) + "." + s.name() + " has no "
@@ -1436,7 +1519,7 @@ final class Mixins {
                     lines.add(String.join("\t", inject ? "inject" : "variable", s.name(), s.desc(), where, owner, hname, hdesc, self,
                             inject ? (cancellable ? "1" : "0") : var, String.valueOf(require),
                             call == null ? "-" : call.kind(), call == null ? "-" : dots(call.owner()), call == null ? "-" : call.name(),
-                            call == null ? "-" : call.desc(), String.valueOf(ordinal), locals));
+                            call == null ? "-" : call.desc(), String.valueOf(atNth), locals));
                 }
                 case "ModifyReturnValue" -> {
                     if (params != 1) {
@@ -1502,20 +1585,27 @@ final class Mixins {
                             td.returnType().equals(ConstantDescs.CD_void) ? "1" : "0", isStatic ? "0" : "1",
                             owner, hname, hdesc, self, "-"));
                 }
-                case "Redirect", "WrapOperation", "WrapWithCondition", "ModifyArg", "ModifyExpressionValue" -> {
-                    Call call = call(atValue, atTarget, opcode, args);
+                case "Redirect", "WrapOperation", "WrapWithCondition", "ModifyArg", "ModifyArgs", "ModifyExpressionValue", "ModifyReceiver" -> {
+                    Call call = pt != null ? asCall(pt) : call(atValue, atTarget, opcode, args);
                     if (call == null) {
                         continue;                       // the reader said why
+                    }
+                    if (call.kind().equals("store") || call.kind().equals("lambda") && !kind.equals("ModifyExpressionValue")) {
+                        problem(m, what + ": the expression comes to " + (call.kind().equals("store") ? "a store to a local"
+                                : "a lambda made") + ", which a @" + kind + " can't change: not yet");
+                        continue;
                     }
                     String k = switch (kind) {
                         case "Redirect" -> "redirect";
                         case "WrapOperation" -> "operation";
                         case "WrapWithCondition" -> "condition";
                         case "ModifyArg" -> "modifyarg";
+                        case "ModifyArgs" -> "args";
+                        case "ModifyReceiver" -> "receiver";
                         default -> "expression";
                     };
                     if (call.kind().equals("new")) {
-                        if (k.equals("condition") || k.equals("modifyarg")) {
+                        if (k.equals("condition") || k.equals("modifyarg") || k.equals("args")) {
                             problem(m, what + ": at a new: not yet");
                             continue;
                         }
@@ -1527,13 +1617,22 @@ final class Mixins {
                             }
                         }
                     }
-                    if (call.kind().equals("constant") && (k.equals("redirect") || k.equals("modifyarg") || !sugar.isEmpty())) {
+                    if (call.kind().equals("constant") && (k.equals("redirect") || k.equals("modifyarg") || k.equals("args") || !sugar.isEmpty())) {
                         problem(m, what + ": " + (sugar.isEmpty() ? "a constant can't be redirected" : "@Local at a constant") + ": not yet");
                         continue;
                     }
                     int n = call.values();
+                    if (k.equals("receiver") && (call.kind().equals("call") || call.kind().startsWith("harvest") || call.kind().equals("sow"))
+                            && n == (call.kind().equals("call") ? MethodTypeDesc.ofDescriptor(call.desc()).parameterCount() : call.kind().equals("sow") ? 1 : 0)) {
+                        problem(m, what + ": a static " + (call.kind().equals("call") ? "call" : "field") + " has no receiver to change");
+                        continue;
+                    }
+                    if (k.equals("receiver") && !(call.kind().equals("call") || call.kind().equals("harvest") || call.kind().equals("sow"))) {
+                        problem(m, what + ": a receiver of a " + call.kind() + ": not yet");
+                        continue;
+                    }
                     int extra = switch (k) {
-                        case "redirect", "condition" -> params - n;
+                        case "redirect", "condition", "receiver" -> params - n;
                         case "operation" -> params - n - 1;
                         default -> params - 1;
                     };
@@ -1547,6 +1646,14 @@ final class Mixins {
                         continue;
                     }
                     int index = -1;
+                    if (k.equals("args")) {
+                        if (!h.parameterType(0).descriptorString().equals("Lorg/spongepowered/asm/mixin/injection/invoke/arg/Args;")
+                                || !h.returnType().equals(ConstantDescs.CD_void)) {
+                            problem(m, what + ": takes the call's Args first and returns nothing, and doesn't");
+                            continue;
+                        }
+                        index = n - MethodTypeDesc.ofDescriptor(call.desc()).parameterCount();   // the receiver, or none
+                    }
                     if (k.equals("modifyarg")) {
                         index = Dig.intValue(Dig.element(a, "index"), -1);
                         MethodTypeDesc ct = MethodTypeDesc.ofDescriptor(call.desc());
@@ -1579,7 +1686,7 @@ final class Mixins {
                             problem(m, what + ": @Local at an array's element: not yet");
                             continue;
                         }
-                        locals = resolve(m, what, tm, spots(tm, "call", call, ordinal), sugar);
+                        locals = resolve(m, what, tm, pt != null ? List.of(pt.index()) : spots(tm, "call", call, ordinal), sugar);
                         if (locals == null) {
                             continue;
                         }
@@ -1597,14 +1704,20 @@ final class Mixins {
                         }
                     }
                     lines.add(String.join("\t", "wrap", s.name(), s.desc(), k, call.kind(), dots(call.owner()), call.name(), call.desc(),
-                            String.valueOf(ordinal), String.valueOf(n), call.isVoid() ? "1" : "0", String.valueOf(index),
+                            String.valueOf(atNth), String.valueOf(n), call.isVoid() ? "1" : "0", String.valueOf(index),
                             owner, hname, hdesc, self, locals));
                 }
                 default -> {
                     // the reader said why
                 }
             }
+            }
         }
+    }
+
+    /** An expression's point as the plan's call. */
+    private static Call asCall(Expressions.Point p) {
+        return new Call(p.kind(), p.owner(), p.name(), p.desc(), p.values(), p.isVoid());
     }
 
     // --- locals: @Local, @ModifyVariable, old-style capture -------------------------------------------------

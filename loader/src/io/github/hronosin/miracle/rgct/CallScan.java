@@ -79,6 +79,9 @@ final class CallScan {
          * naming a subclass, a subinterface or an implementing class matches too. It calls the same method.
          */
         boolean matches(InvokeInstruction ii, Supers supers) {
+            if (isLambda()) {               // the pseudo-call's type is the object made's, which strings don't say
+                return ii.name().equalsString(name) && ii.owner().asInternalName().equals(owner);
+            }
             if (!ii.name().equalsString(name) || !ii.type().equalsString(desc)) {
                 return false;
             }
@@ -91,7 +94,7 @@ final class CallScan {
                 }
                 String site = ii.owner().asInternalName();
                 return (site.equals(owner) || supers != null && supers.isSubtype(site, owner))
-                        && (supers == null || isField() || isElement() || isConstant() || supers.has(owner, name, desc));   // strings name a real method, or nothing
+                        && (supers == null || isField() || isElement() || isConstant() || isStore() || supers.has(owner, name, desc));   // strings name a real method, or nothing
             }
             Opcode want = switch (kind) {
                 case MethodHandleInfo.REF_invokeStatic -> Opcode.INVOKESTATIC;
@@ -121,6 +124,16 @@ final class CallScan {
             return name.startsWith(Rgct.ELEMENT);
         }
 
+        /** A store to a local ({@link Rgct#store}): a pseudo-method {@code <store>name (T)V}. */
+        boolean isStore() {
+            return name.startsWith(Rgct.STORE);
+        }
+
+        /** A lambda made ({@link Rgct#lambda}): a pseudo-method {@code <lambda>name desc}, the object made through it. */
+        boolean isLambda() {
+            return name.startsWith(Rgct.LAMBDA);
+        }
+
         /** A constant the code loads ({@link Rgct#constant}): a pseudo-method {@code <constant>T:value}. */
         boolean isConstant() {
             return name.startsWith(Rgct.CONSTANT);
@@ -132,6 +145,13 @@ final class CallScan {
         }
 
         private String what() {
+            if (isStore()) {
+                return "store to " + name.substring(Rgct.STORE.length());
+            }
+            if (isLambda()) {
+                String rest = name.substring(Rgct.LAMBDA.length());
+                return "lambda " + owner.replace('/', '.') + "::" + rest.substring(0, rest.indexOf('('));
+            }
             if (isConstant()) {
                 String rest = name.substring(Rgct.CONSTANT.length());
                 return "constant " + rest.substring(rest.indexOf(':') + 1) + ":" + rest.substring(0, rest.indexOf(':'));

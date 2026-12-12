@@ -59,7 +59,7 @@ public abstract class PlayerMixin implements Duck {
     private void fixture$noSuchLocal(int amount, CallbackInfoReturnable<Integer> cir, @Local(ordinal = 4) int nope) {
     }
 
-    @ModifyVariable(method = "heal", at = @At("STORE"))
+    @ModifyVariable(method = "heal", at = @At("LOAD"))
     private int fixture$var(int x) {
         return x;
     }

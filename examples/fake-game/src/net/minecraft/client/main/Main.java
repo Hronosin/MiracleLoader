@@ -39,6 +39,9 @@ public class Main {
         Pantry pantry = new Pantry();
         System.out.println("[FakeMinecraft] pantry=" + pantry.stock(3) + " count=" + pantry.count("figs") + " secret=" + pantry.reveal());
         System.out.println("[FakeMinecraft] pantry bag=" + pantry.bag("figs") + " box=" + pantry.box());
+        System.out.println("[FakeMinecraft] pantry shelf=" + pantry.shelf(3));
+        java.util.function.Function<Object, String> show = String::valueOf;     // a method reference made
+        System.out.println("[FakeMinecraft] shown=" + show.apply(42));
         System.out.println("[FakeMinecraft] done");
     }
 }

@@ -28,15 +28,18 @@ Scouting covered the 30 most popular Fabric mods for 26.3 and both builds of Cre
 
 - [x] 1.24: the translator's third round: `@WrapMethod` (RGCT's `wrapMethod`, the body moved into a method of its own), `@At("NEW")` (wraps of a `new`), `@ModifyConstant` and `@At("CONSTANT")` (`Rgct.constant`), a mixin's `super` calls (super limbs), `this` in a constructor past `super(...)`. Embroidery 0.2: client commands, `PlayerLookup`, connection `INIT`s and per-connection receivers. GeckoLib, Entity Model Features and Not Enough Animations run on 26.3's client. Of the 30 scouted jars, 18 translate whole
 
+- [x] 1.25: the translator's fourth round: MixinExtras' expressions (the game's code read back into expressions when translating, each match a point RGCT names), `INVOKE_ASSIGN`, `@ModifyVariable` at `STORE`, `@ModifyArgs`, `@ModifyReceiver`; RGCT: stores to locals (`Rgct.store`) and lambdas made (`Rgct.lambda`) as calls. Embroidery 0.3: screen events and `Screens.getWidgets`, the client's lifecycle. Mod Menu runs on 26.3's client. Of the 30 scouted jars, 19 translate whole
+
 Next, by priority:
 
-1. What the scouted jars still need of the translator: MixinExtras' expressions (`@At("MIXINEXTRAS:EXPRESSION")`, 9), `@ModifyArgs` (6), `@ModifyReceiver` (4), wildcard method targets (4), `@Inject` at a `NEW` (4), `@ModifyVariable` at `STORE`/`LOAD`, `@At("INVOKE_ASSIGN")`, `shift = BY`, a slice, `super` of an interface's default, `@WrapMethod` with `@Share`, calls of more than 9 values.
-2. Embroidery's next round, by what OPWGB says the scouted jars miss: screen events (Mod Menu, JEI), client lifecycle events, the renderer API (`emitQuads`, `QuadEmitter`, sprite finders: Sodium, Continuity), item and block extras injected into the game (`getCreatorNamespace`, `canBeEnchantedWith`, `getCraftingRemainder`: JEI, Jade, Architectury), data attachments, the whole permission API, more events. Each comes when a mod needs it.
-3. Fabric Language Kotlin as a library mod, so Veinminer, Zoomify and other Kotlin mods can run.
-4. Readable names in the report on obfuscated versions.
-5. Lensing's particle pipelines on 26.4: translucent particles are drawn there in stages (order-independent transparency), each stage with a pipeline of its own; Lensing needs a pipeline per stage from a mod's one shader. Until then they draw the game's way on 26.4.
-6. The other loaders' libraries after Embroidery (below).
-7. Create, the boss.
+1. Embroidery's next round, by what OPWGB says the scouted jars miss: the renderer API (`emitQuads`, `QuadEmitter`, meshes, sprite finders: Sodium, Continuity, More Culling), more events (client entities and chunks, chat messages, tags loaded, recipes synced: Jade, JEI, Architectury), item and block extras injected into the game (`getCreatorNamespace`, `canBeEnchantedWith`, `getCraftingRemainder`), the lookup and transfer APIs (Lithium), data attachments, biome modifications. Each comes when a mod needs it, a module whole once one does.
+2. What the scouted jars still need of the translator: wildcard method targets (5), a slice (3), `shift = BY` (3), `@Inject` at a `NEW`, a comparison in an expression, `@ModifyVariable` at `LOAD`, `super` of an interface's default, `@WrapMethod` with `@Share`, calls of more than 9 values.
+3. Embroidery's smaller leftovers: screens' keyboard and mouse events (`ScreenKeyboardEvents`, `ScreenMouseEvents`), the whole permission API.
+4. Fabric Language Kotlin as a library mod, so Veinminer, Zoomify and other Kotlin mods can run.
+5. Readable names in the report on obfuscated versions.
+6. Lensing's particle pipelines on 26.4: translucent particles are drawn there in stages (order-independent transparency), each stage with a pipeline of its own; Lensing needs a pipeline per stage from a mod's one shader. Until then they draw the game's way on 26.4.
+7. The other loaders' libraries after Embroidery (below).
+8. Create, the boss.
 
 #### The other loaders' libraries, in MiracleLoader's words
 
@@ -51,6 +54,7 @@ Order, by how many mods each would bring: Embroidery, Mosaic, New Forging, Black
 
 ## Proposed earlier
 
+- **A WINE for other loaders' mods** (Hronosin, 2026-12-12): growing Embroidery as first planned, the way WINE grew. OPWGB is the translating half (closer to Rosetta 2: mixins translated once, ahead of time, and cached), Embroidery the reimplemented API. Lessons taken from WINE: behaving like the original matters more than elegance; a module is done whole once a mod touches it, not one method at a time; Embroidery stands on MiracleToolChain where the meaning is the same (so both kinds of mod share one machinery and Penrose's conflict rules), with hooks of its own where Fabric's exact timing matters. A public compatibility list (WineHQ's AppDB, ProtonDB) from the scouted jars: what runs, what translates, what's missing.
 - **Time tricks, in MiracleToolChain's experimental channel** (Hronosin, 2026-12-12): the game's time and ticks as something mods play with. Slowing or speeding the tick rate for a while, time running at its own speed in an area or for one entity, freezing a block's or a mob's ticks, scheduled moments of the day as events. Experimental first, as Quasar was, since mods fighting over one clock need merge rules (Penrose's, probably).
 
 - **Just Boring Sand**: sand as a cellular automaton.

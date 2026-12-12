@@ -81,6 +81,7 @@ expect_code vanilla 0
 expect vanilla "Found 0 mod(s)."
 expect vanilla "Vanilla, but with extra steps."
 expect vanilla "Steve jumps"
+expect vanilla "[FakeMinecraft] pantry shelf=jar2#3"
 expect vanilla "[FakeMinecraft] done"
 expect vanilla "[FakeMinecraft] shelf=apple,cake weight=10 label=shelf of alex sound=creak biggest=7 shout=ALEX"
 expect vanilla "Cool :D"                                              # the last word of a good ending
@@ -893,7 +894,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.24.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.25.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -994,6 +995,14 @@ expect wrap-arg "takes 2 argument(s), counted from 0 without the receiver: there
 JAVA_OPTS="-Dwrap.bad=shape" run_with wrap-shape "$T/wrap-mod.jar"
 expect_code wrap-shape 1
 expect wrap-shape "the wrapper's original is a Call0, but the call takes 1 value(s), its receiver first: it's a Redirect.Call1"
+
+# --- stores and lambdas as calls (1.25): hooks around a local's store, a method reference changed -------
+JAVA_OPTS="-Dwrap.store=true" run_with wrap-store "$T/wrap-mod.jar"
+expect_code wrap-store 0
+expect wrap-store "[wrap] before the note's store, total 106"              # total changed after its own store, before this one
+expect wrap-store "[FakeMinecraft] pantry=x107"                         # total, 6 when stored, then 106, + 1
+expect wrap-store "[FakeMinecraft] shown=<42>"
+expect wrap-store "modifyResult      <- wrap-mod  [lambda java.lang.String::valueOf]"
 
 # --- wrapped news (1.24): every one, and the first one's argument --------------------------------------
 JAVA_OPTS="-Dwrap.new=true" run_with wrap-new "$T/wrap-mod.jar"
@@ -1185,7 +1194,7 @@ expect exhume "ok    @Inject@TAIL fixture\$hurt [hurt]: interceptReturn (one ret
 expect exhume "redirect(Rgct.call(\"net.minecraft.world.entity.player.Player\", \"motd\", \"()Ljava/lang/String;\")), one mod per call"
 expect exhume "wrap(Rgct.harvest(\"net.minecraft.world.entity.player.Player\", \"health\", \"I\").encore(1))"
 expect exhume "ok    @Inject@INVOKE fixture\$afterPrint [heal]: interceptAfterCall(Rgct.call(\"java.io.PrintStream\", \"println\""
-expect exhume "NOT   @ModifyVariable@STORE fixture\$var [heal]: a local changed at @At(\"STORE\")"
+expect exhume "NOT   @ModifyVariable@LOAD fixture\$var [heal]: a local changed at @At(\"LOAD\")"
 expect exhume "NOT   @Inject@HEAD fixture\$missing [nothingLikeThis]: the game's net.minecraft.world.entity.player.Player has no nothingLikeThis"
 expect exhume "ok*   @Inject@HEAD fixture\$optional [fromAnotherVersion]: optional (require = 0)"
 expect exhume "ok    implements [test/fabric/Duck]: graft: the target implements test.fabric.Duck"
@@ -1223,9 +1232,14 @@ expect opwgb-shelf "[shelfmod] widened: brand acme, secret honeyhoney (mutable)"
 expect opwgb-shelf "intercept@AFTER_CALL net.minecraft.world.level.Pantry.add(II)I"              # shift = AFTER
 expect opwgb-shelf "[shelfmod] pantry: after add, n 4, seen 12, open:2, made 42, brand acme, 2 doors, pantry over cupboard"   # @Share, inherited, static @Shadows, a super call
 expect opwgb-shelf "super limb label()Ljava/lang/String;"
-expect opwgb-shelf "[FakeMinecraft] pantry=y1214 count=[figs4/4/2] secret=jamjam"                # @ModifyVariable, @Local, LocalRef, old-style capture, constants (x3, +2); @WrapMethod around them
+expect opwgb-shelf "[FakeMinecraft] pantry=y1232 count=[figs4/4/2] secret=jamjam"                # @ModifyVariable, @Local, LocalRef, old-style capture, constants (x3, +2), @ModifyArgs (x10); @WrapMethod around them
 expect opwgb-shelf "stock(I)Ljava/lang/String;   modifyResult      <- shelfmod  [constant 1:I]"      # @ModifyConstant
-expect opwgb-shelf "[FakeMinecraft] pantry bag=FIGS! box=crate:box"                                # @At("NEW"): wrapped, redirected
+expect opwgb-shelf "[FakeMinecraft] pantry bag=FIGS~! box=crate:box"                               # @At("NEW"): wrapped, redirected; @ModifyReceiver
+expect opwgb-shelf "[shelfmod] pantry: add's result kept, total 32"                              # INVOKE_ASSIGN: after the store
+expect opwgb-shelf "[shelfmod] pantry: before the room's sum, n 3"                               # MixinExtras expressions: before a sum,
+expect opwgb-shelf "[FakeMinecraft] pantry shelf=jar1106<#3>"                                      # @(a field) in it, after a store, a lambda; @ModifyVariable at STORE
+expect opwgb-shelf "shelf(I)Ljava/lang/String;   intercept@AFTER_CALL store to room #0 <- shelfmod"     # the store, as RGCT names it
+expect opwgb-shelf "stock(I)Ljava/lang/String;   intercept@AFTER_CALL store to total #1 <- shelfmod"    # INVOKE_ASSIGN: the second store to total
 expect opwgb-shelf "count(Ljava/lang/String;)Ljava/lang/String; wrapMethod        <- shelfmod  [the whole method]"
 # array element redirect, cancellable @Inject, @WrapOperation with a lambda, implicit overwrite, static @ModifyArg,
 # static @Redirect then @ModifyReturnValue
@@ -1252,7 +1266,7 @@ expect opwgb-nested "OPWGB: translating shelfmod-"                              
 expect opwgb-nested "Nest Mod (nestmod 1.0.0)"
 expect opwgb-nested "Shelf Mod (shelfmod 2.0.0)"
 expect opwgb-nested "plain-lib (plain-lib 1.2), a library"                                       # the plain one: a library mod as it is
-expect opwgb-nested "[FakeMinecraft] pantry=y1214 count=[figs4/4/2] secret=jamjam"
+expect opwgb-nested "[FakeMinecraft] pantry=y1232 count=[figs4/4/2] secret=jamjam"
 run_with opwgb-nested-twice "$ROOT/build/opwgb.jar" "$NEST/fabric-nest.jar" "$T/fabric-shelf.jar"
 expect_code opwgb-nested-twice 0
 expect_not opwgb-nested-twice "OPWGB: translating shelfmod-"                                   # mods/ has it: not the one inside
@@ -1269,14 +1283,14 @@ expect_code opwgb-refused 1
 expect opwgb-refused "A Fabric mod can't come back yet (OPWGB's translator can't do everything they ask)"
 expect opwgb-refused "fabric-fixture.jar, for:"
 expect opwgb-refused "it needs Fabric API (event), which is Miracle Embroidery's to bring: put miracle-embroidery.jar into mods/ too"
-expect opwgb-refused "PlayerMixin: @ModifyVariable@STORE fixture\$var: a local changed at @At(\"STORE\")"
+expect opwgb-refused "PlayerMixin: @ModifyVariable@LOAD fixture\$var: a local changed at @At(\"LOAD\")"
 expect opwgb-refused "PlayerMixin: @Inject fixture\$noSuchLocal: @Local int #4: not one such there. In scope: amount: int, before: int, after: int, note: String"
 expect_not opwgb-refused "access widener"
 expect_not opwgb-refused "PlayerMixin: @Inject fixture\$missing: the game's"                    # said once, by the reader                                                     # opened by sesame now
 rerun opwgb-refused
 expect_code opwgb-refused-again 1
 expect_not opwgb-refused-again "OPWGB: translating"                                             # the reasons are kept too
-expect opwgb-refused-again "PlayerMixin: @ModifyVariable@STORE fixture\$var: a local changed at @At(\"STORE\")"
+expect opwgb-refused-again "PlayerMixin: @ModifyVariable@LOAD fixture\$var: a local changed at @At(\"LOAD\")"
 
 # --- channels: a library's stable and experimental versions --------------------------------------
 run_with chan-stable "$T/chan-user.jar" "$T/chan-lib.jar"

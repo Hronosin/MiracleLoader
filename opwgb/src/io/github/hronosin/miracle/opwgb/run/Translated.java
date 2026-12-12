@@ -599,8 +599,10 @@ public final class Translated implements MiracleMod {
                 }
             }
             default -> {
-                int extra = h.params() - n - (kind.equals("operation") ? 1 : 0) - sugar.length;
-                MethodHandle body = MethodHandles.insertArguments(WRAP, 0, kind, h, n, extra, isVoid, sugar)
+                int extra = kind.equals("args") ? h.params() - 1 - sugar.length
+                        : h.params() - n - (kind.equals("operation") ? 1 : 0) - sugar.length;
+                String how = kind.equals("args") ? "args" + arg : kind;   // args: how many of the values are the receiver
+                MethodHandle body = MethodHandles.insertArguments(WRAP, 0, how, h, n, extra, isVoid, sugar)
                         .asCollector(Object[].class, n + 1);
                 try {
                     Class<?> shape = Class.forName(Redirect.class.getName() + "$" + (isVoid ? "WrapDo" : "WrapCall") + n);
@@ -678,6 +680,8 @@ public final class Translated implements MiracleMod {
             case "sow" -> Rgct.sow(owner, name, desc);
             case "element" -> Rgct.harvest(owner, name, desc).element();
             case "new" -> Rgct.construct(owner, desc);
+            case "store" -> Rgct.store(name, desc);
+            case "lambda" -> Rgct.lambda(owner, name, desc);
             case "constant" -> switch (desc) {
                 case "I" -> Rgct.constant(Integer.parseInt(name));
                 case "J" -> Rgct.constant(Long.parseLong(name));
@@ -713,6 +717,28 @@ public final class Translated implements MiracleMod {
         Object original = all[n];
         Here here = h.self || extra > 0 || sugar.length > 0 ? here(original) : null;
         Object[] locals = sugar.length == 0 ? NONE : fetch(here, sugar);
+        if (kind.startsWith("args")) {
+            // @ModifyArgs: the call's arguments (not its receiver) as one Args, changed in place, then the call
+            int receiver = kind.charAt(4) - '0';
+            Arguments a = new Arguments(java.util.Arrays.copyOfRange(all, receiver, n));
+            Object[] v = new Object[(h.self ? 1 : 0) + 1 + extra + locals.length];
+            int i = 0;
+            if (h.self) {
+                v[i++] = here.self();
+            }
+            v[i++] = a;
+            for (int k = 0; k < extra; k++) {
+                v[i++] = here.arg(k);
+            }
+            for (Object x : locals) {
+                v[i++] = x;
+            }
+            h.call(v);
+            store(here, sugar, locals);
+            Object[] full = java.util.Arrays.copyOf(all, n);
+            System.arraycopy(a.all(), 0, full, receiver, n - receiver);
+            return original(original, isVoid, full);
+        }
         Object[] v = new Object[(h.self ? 1 : 0) + n + (kind.equals("operation") ? 1 : 0) + extra + locals.length];
         int i = 0;
         if (h.self) {
@@ -730,6 +756,13 @@ public final class Translated implements MiracleMod {
         for (Object x : locals) {
             v[i++] = x;
         }
+        if (kind.equals("receiver")) {
+            // @ModifyReceiver: the call on what the handler gives back
+            Object[] full = java.util.Arrays.copyOf(all, n);
+            full[0] = h.call(v);
+            store(here, sugar, locals);
+            return original(original, isVoid, full);
+        }
         if (kind.equals("condition")) {
             boolean go = Boolean.TRUE.equals(h.call(v));
             store(here, sugar, locals);
@@ -741,6 +774,42 @@ public final class Translated implements MiracleMod {
         Object r = h.call(v);
         store(here, sugar, locals);
         return r;
+    }
+
+    /** Mixin's {@code Args}, as a handler of {@code @ModifyArgs} gets it: the arguments, each settable, none added. */
+    static final class Arguments extends org.spongepowered.asm.mixin.injection.invoke.arg.Args {
+        Arguments(Object[] values) {
+            super(values);
+        }
+
+        Object[] all() {
+            return values;
+        }
+
+        @Override
+        public <T> void set(int index, T value) {
+            if (index < 0 || index >= values.length) {
+                throw new IndexOutOfBoundsException("Args: the call has " + values.length + " argument(s), not an argument " + index);
+            }
+            if (value == null && values[index] != null && isBox(values[index])) {
+                throw new IllegalArgumentException("Args: argument " + index + " is a primitive, not null");
+            }
+            values[index] = value;
+        }
+
+        @Override
+        public void setAll(Object... all) {
+            if (all.length != values.length) {
+                throw new IllegalArgumentException("Args: the call has " + values.length + " argument(s), not " + all.length);
+            }
+            for (int i = 0; i < all.length; i++) {
+                set(i, all[i]);
+            }
+        }
+
+        private static boolean isBox(Object o) {
+            return o instanceof Number || o instanceof Boolean || o instanceof Character;
+        }
     }
 
     /** A change of one value: the value, and where it is. */

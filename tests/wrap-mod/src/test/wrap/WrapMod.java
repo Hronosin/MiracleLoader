@@ -33,6 +33,19 @@ public final class WrapMod implements MiracleMod {
                             original.call(out, s + " as a " + original.here().self().getClass().getSimpleName()));
             return;
         }
+        if (Boolean.getBoolean("wrap.store")) {
+            rgct.target("net.minecraft.world.level.Pantry")
+                    .method("stock", "(I)Ljava/lang/String;")
+                    .interceptCall(Rgct.store("note", "Ljava/lang/String;"), ctx ->              // before: not stored yet
+                            System.out.println("[wrap] before the note's store, total " + ctx.local("total")))
+                    .interceptAfterCall(Rgct.store("total", "I").encore(0), ctx ->               // after: there
+                            ctx.setLocal("total", (Integer) ctx.local("total") + 100));
+            rgct.target("net.minecraft.client.main.Main")
+                    .method("main")
+                    .modifyResult(Rgct.lambda("java.lang.String", "valueOf", "(Ljava/lang/Object;)Ljava/lang/String;"),
+                            (java.util.function.Function<Object, String> f) -> (java.util.function.Function<Object, String>) o -> "<" + f.apply(o) + ">");
+            return;
+        }
         if (Boolean.getBoolean("wrap.constant")) {
             rgct.target(PLAYER)
                     .method("getJumpPower", "()F")

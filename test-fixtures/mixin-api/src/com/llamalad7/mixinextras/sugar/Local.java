@@ -18,4 +18,7 @@ public @interface Local {
     String[] name() default {};
 
     boolean argsOnly() default false;
+
+    /** In a {@code @Definition}: the local's type. */
+    Class<?> type() default void.class;
 }

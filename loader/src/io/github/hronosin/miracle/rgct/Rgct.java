@@ -1,5 +1,8 @@
 package io.github.hronosin.miracle.rgct;
 
+import java.lang.constant.ClassDesc;
+import java.lang.constant.MethodTypeDesc;
+
 import java.lang.classfile.ClassTransform;
 
 /**
@@ -182,6 +185,40 @@ public final class Rgct {
             throw new IllegalArgumentException("a constant string, not null");
         }
         return constantCall("Ljava/lang/String;", value);
+    }
+
+    /** A store to a local ({@link #store}): {@code <store>} and the local's name. */
+    static final String STORE = "<store>";
+
+    /** A lambda or method reference made ({@link #lambda}): {@code <lambda>}, the method's name and descriptor. */
+    static final String LAMBDA = "<lambda>";
+
+    /**
+     * The code storing a value into a local, named as the class file's table of locals names it
+     * (since 1.24): a point for the hooks at a call, as at a static call {@code void store(T value)}:
+     * {@code atCall} and {@code interceptCall} before the store, {@code afterCall} and
+     * {@code interceptAfterCall} after it, the local holding the value ({@code Here.local} reads it
+     * there and {@code setLocal} changes it). A store isn't wrapped or redirected. {@code descriptor} is the
+     * local's type ({@code "I"}, {@code "Lnet/minecraft/world/entity/Entity;"}). Each store counts
+     * for {@code encore}. A class built without its table of locals has no named locals to store to.
+     */
+    public static Call store(String local, String descriptor) {
+        if (local == null || local.isBlank()) {
+            throw new IllegalArgumentException("a store names its local");
+        }
+        ClassDesc.ofDescriptor(descriptor);
+        return new Call("java.lang.Object", STORE + local, "(" + descriptor + ")V", false);
+    }
+
+    /**
+     * A lambda or a method reference the patched method makes ({@code this::canHit},
+     * {@code x -> x.isAlive()}), named by the method it runs: its class, name and descriptor (a
+     * lambda's is the synthetic {@code lambda$...} javac writes). Since 1.24, for {@code modifyResult}
+     * only: the object made, changed or replaced before the code gets it.
+     */
+    public static Call lambda(String owner, String method, String descriptor) {
+        MethodTypeDesc.ofDescriptor(descriptor);
+        return new Call(owner, LAMBDA + method + descriptor, "(Ljava/lang/Object;)Ljava/lang/Object;", false);
     }
 
     private static Call constantCall(String type, String text) {

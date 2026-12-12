@@ -2,6 +2,7 @@ package io.github.hronosin.miracle.embroidery;
 
 import io.github.hronosin.miracle.rgct.Redirect;
 import io.github.hronosin.miracle.rgct.Rgct;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
@@ -333,6 +334,44 @@ final class Stitches {
     }
 
     private static void clientOnly(Rgct rgct, Pattern p, List<String> done) {
+        if (p.names("client/screen/v1/ScreenEvents") || p.names("client/screen/v1/Screens")) {
+            String screen = "net.minecraft.client.gui.screens.Screen";
+            String gui = "net.minecraft.client.gui.Gui";
+            String draw = "(" + GGE + "IIF)V";
+            for (String m : List.of("init", "resize")) {
+                rgct.target(screen).method(m, "(II)V")
+                        .interceptHead(ctx -> Scenes.beforeInit(ctx.self(), ctx.arg(0), ctx.arg(1)))
+                        .interceptReturn(ctx -> Scenes.afterInit(ctx.self(), ctx.arg(0), ctx.arg(1)));
+            }
+            Rgct.Call tick = Rgct.call(screen, "tick", "()V");
+            rgct.target(gui).method("tick", "()V")
+                    .interceptCall(tick, ctx -> Scenes.tick(ctx.self(), true))
+                    .interceptAfterCall(tick, ctx -> Scenes.tick(ctx.self(), false));
+            rgct.target(gui).method("setScreen", "(L" + screen.replace('.', '/') + ";)V")
+                    .interceptCall(Rgct.call(screen, "removed", "()V"), ctx -> Scenes.removed(ctx.self()));
+            rgct.target(screen).method("extractRenderStateWithTooltipAndSubtitles", draw)
+                    .interceptHead(ctx -> Scenes.extract(0, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)))
+                    .interceptAfterCall(Rgct.call(screen, "extractBackground", draw),
+                            ctx -> Scenes.extract(1, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)))
+                    .interceptAfterCall(Rgct.call(screen, "extractRenderState", draw),
+                            ctx -> Scenes.extract(2, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)))
+                    .interceptReturn(ctx -> Scenes.extract(3, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)));
+            done.add("screens");
+        }
+        String life = "client/event/lifecycle/v1/ClientLifecycleEvents";
+        if (p.names(life, "CLIENT_STARTED")) {
+            rgct.target("net.minecraft.client.Minecraft").method("run", "()V")
+                    .interceptAfterCall(Rgct.sow("net.minecraft.client.Minecraft", "gameThread", "Ljava/lang/Thread;").encore(0),
+                            ctx -> ClientLifecycleEvents.CLIENT_STARTED.invoker().onClientStarted((Minecraft) ctx.self()));
+        }
+        if (p.names(life, "CLIENT_STOPPING")) {
+            rgct.target("net.minecraft.client.Minecraft").method("exitWorldAndClose", "()V")
+                    .interceptAfterCall(Rgct.call("org.slf4j.Logger", "info", "(Ljava/lang/String;)V").encore(0),
+                            ctx -> ClientLifecycleEvents.CLIENT_STOPPING.invoker().onClientStopping((Minecraft) ctx.self()));
+        }
+        if (p.names(life, "CLIENT_STARTED") || p.names(life, "CLIENT_STOPPING")) {
+            done.add("client lifecycle");
+        }
         if (p.names("client/keymapping/v1/KeyMappingHelper")) {
             rgct.target("net.minecraft.client.Options").method("load", "()V").atHead(self -> Keys.load(self));
             done.add("keys");
