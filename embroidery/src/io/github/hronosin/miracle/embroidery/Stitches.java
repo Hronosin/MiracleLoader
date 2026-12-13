@@ -9,7 +9,12 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import io.github.hronosin.miracle.embroidery.applique.Applique;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.Commands;
@@ -357,6 +362,51 @@ final class Stitches {
                             ctx -> Scenes.extract(2, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)))
                     .interceptReturn(ctx -> Scenes.extract(3, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)));
             done.add("screens");
+        }
+        if (p.namesUnder("client/renderer/v1/")) {
+            // a mod's model that emits its own quads: sewn onto the game's, as its quads (Applique)
+            rgct.target("net.minecraft.client.renderer.block.ModelBlockRenderer")
+                    .method("tesselateBlock", "(Lnet/minecraft/client/renderer/block/BlockQuadOutput;FFF"
+                            + "Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;"
+                            + "Lnet/minecraft/world/level/block/state/BlockState;"
+                            + "Lnet/minecraft/client/renderer/block/dispatch/BlockStateModel;J)V")
+                    .interceptHead(ctx -> {
+                        if (Applique.ours()) {
+                            ctx.setArg(7, Applique.sewn((BlockStateModel) ctx.arg(7), (BlockAndTintGetter) ctx.arg(4),
+                                    (BlockPos) ctx.arg(5), (BlockState) ctx.arg(6)));
+                        }
+                    });
+            done.add("the renderer");
+        }
+        if (p.namesUnder("client/model/loading/v1/")) {
+            String bakery = "net.minecraft.client.resources.model.ModelBakery";
+            rgct.target("net.minecraft.client.resources.model.ModelManager").method("reload",
+                    "(Lnet/minecraft/server/packs/resources/PreparableReloadListener$SharedState;Ljava/util/concurrent/Executor;"
+                            + "Lnet/minecraft/server/packs/resources/PreparableReloadListener$PreparationBarrier;"
+                            + "Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;")
+                    .interceptHead(ctx -> Looms.reloading(ctx.arg(0), ctx.arg(1)));
+            rgct.target(bakery).method("<init>", "(Lnet/minecraft/client/model/geom/EntityModelSet;"
+                            + "Lnet/minecraft/client/resources/model/sprite/SpriteGetter;Lnet/minecraft/client/renderer/PlayerSkinRenderCache;"
+                            + "Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Lnet/minecraft/client/resources/model/ResolvedModel;)V")
+                    .interceptReturn(ctx -> Looms.bakery());
+            String root = "net.minecraft.client.renderer.block.dispatch.BlockStateModel$UnbakedRoot";
+            rgct.target(bakery).method("lambda$bakeModels$0", "(Lnet/minecraft/client/resources/model/ModelBakery$ModelBakerImpl;"
+                            + "Lnet/minecraft/world/level/block/state/BlockState;L" + root.replace('.', '/') + ";)"
+                            + "Lnet/minecraft/client/renderer/block/dispatch/BlockStateModel;")
+                    .wrap(Rgct.call(root, "bake", "(Lnet/minecraft/world/level/block/state/BlockState;"
+                                    + "Lnet/minecraft/client/resources/model/ModelBaker;)Lnet/minecraft/client/renderer/block/dispatch/BlockStateModel;"),
+                            (Object r, Object state, Object baker, Redirect.Call3<Object, Object, Object, Object> original) ->
+                                    Looms.bakeBlock(r, state, baker, (r2, b2) -> original.call(r2, state, b2)));
+            String item = "net.minecraft.client.renderer.item.ItemModel$Unbaked";
+            rgct.target(bakery).method("lambda$bakeModels$1", "(Lnet/minecraft/client/resources/model/ModelBakery$ModelBakerImpl;"
+                            + "Lnet/minecraft/client/resources/model/ModelBakery$MissingModels;Lnet/minecraft/resources/Identifier;"
+                            + "Lnet/minecraft/client/renderer/item/ClientItem;)Lnet/minecraft/client/renderer/item/ItemModel;")
+                    .interceptHead(ctx -> Looms.item(ctx.arg(2)))
+                    .wrap(Rgct.call(item, "bake", "(Lnet/minecraft/client/renderer/item/ItemModel$BakingContext;Lorg/joml/Matrix4fc;)"
+                                    + "Lnet/minecraft/client/renderer/item/ItemModel;"),
+                            (Object u, Object c, Object t, Redirect.Call3<Object, Object, Object, Object> original) ->
+                                    Looms.bakeItem(u, c, t, original::call));
+            done.add("model loading");
         }
         String life = "client/event/lifecycle/v1/ClientLifecycleEvents";
         if (p.names(life, "CLIENT_STARTED")) {

@@ -1,7 +1,16 @@
 package io.github.hronosin.miracle.embroidery;
 
+import io.github.hronosin.miracle.embroidery.applique.Applique;
+import net.fabricmc.fabric.api.client.renderer.v1.Renderer;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableMesh;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadAtlas;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.fabricmc.fabric.api.client.renderer.v1.model.ModelHelper;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.EventFactory;
+import net.fabricmc.fabric.api.util.TriState;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 
 import java.io.IOException;
@@ -17,7 +26,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The parts of Embroidery that need no running game: events and their phases, and its lists of
+ * The parts of Embroidery that need no running game: events and their phases, the renderer's
+ * quads, emitters and meshes, and its lists of
  * what Fabric API injects and opens. Run by test.sh with the game's classes on the class path:
  * {@code java -cp miracle-loader.jar:miracle-embroidery.jar:<26.3's> io.github.hronosin.miracle.embroidery.SelfTest}.
  * One line per check; exits 1 if any failed.
@@ -88,6 +98,72 @@ final class SelfTest {
         List<String> heard = fire(cycle);
         check("a cycle of phases still has everyone heard", heard.size() == 3 && heard.containsAll(List.of("x", "y", "d")));
         check("a phase can't come before itself", throwsWith(() -> cycle.addPhaseOrdering(x, x), "can't come before itself"));
+
+        // Embroidery's renderer (Applique): quads, as far as they go without a running game
+        Renderer renderer = Renderer.get();
+        check("the renderer is Embroidery's own (Applique) until a mod brings one", renderer instanceof Applique && Applique.ours());
+        List<Direction> lit = new ArrayList<>();
+        List<Direction> culled = new ArrayList<>();
+        QuadEmitter emitter = renderer.quadEmitter(q -> {
+            lit.add(q.lightFace());
+            culled.add(q.cullFace());
+        });
+        for (Direction d : Direction.values()) {
+            emitter.square(d, 0, 0, 1, 1, 0).emit();
+        }
+        check("a square on each face faces out of it (lit as that face)", lit.equals(List.of(Direction.values())));
+        check("a square on a face is culled with it", culled.equals(List.of(Direction.values())));
+        emitter.square(Direction.UP, 0.25f, 0.25f, 0.75f, 0.75f, 0.5f);
+        check("a square in from the face isn't culled; it's where it was asked", emitter.cullFace() == null
+                && emitter.y(0) == 0.5f && emitter.x(0) == 0.25f && emitter.z(0) == 0.25f && emitter.nominalFace() == Direction.UP);
+        emitter.clear();
+        check("a clear quad is white, unlit, untinted, of the block atlas", emitter.color(2) == -1 && emitter.lightmap(1) == 0
+                && emitter.tintIndex() == -1 && emitter.atlas() == QuadAtlas.BLOCK && emitter.ambientOcclusion() == TriState.DEFAULT);
+        emitter.square(Direction.NORTH, 0, 0, 1, 1, 0).translate(1, 2, 3).multiplyColor(0xFF808080);
+        check("translate moves, multiplyColor darkens", emitter.x(0) == 2 && emitter.y(0) == 3 && emitter.z(0) == 3
+                && emitter.color(0) == 0xFF808080);
+        emitter.uvUnitSquare();
+        check("uvUnitSquare goes round the corners as the game's quads do", emitter.u(0) == 0 && emitter.v(1) == 1
+                && emitter.u(2) == 1 && emitter.v(3) == 0);
+        boolean[] glowing = {true};
+        QuadEmitter watched = renderer.quadEmitter(q -> glowing[0] &= q.emissive());
+        watched.pushTransform(q -> q.nominalFace() != Direction.DOWN);
+        watched.pushTransform(q -> {
+            q.emissive(true);
+            return true;
+        });
+        for (Direction d : Direction.values()) {
+            watched.square(d, 0, 0, 1, 1, 0).emit();
+        }
+        check("transforms change each quad emitted", glowing[0]);
+        int[] count = {0};
+        QuadEmitter dropping = renderer.quadEmitter(q -> count[0]++);
+        dropping.pushTransform(q -> q.nominalFace() != Direction.DOWN);
+        for (Direction d : Direction.values()) {
+            dropping.square(d, 0, 0, 1, 1, 0).emit();
+        }
+        dropping.popTransform();
+        dropping.square(Direction.DOWN, 0, 0, 1, 1, 0).emit();
+        check("a transform saying false drops the quad; popped, it's gone", count[0] == 6);
+        MutableMesh mesh = renderer.mutableMesh();
+        mesh.emitter().square(Direction.EAST, 0, 0, 1, 1, 0).color(0, 0xFF00FF00).emit();
+        mesh.emitter().square(Direction.WEST, 0, 0, 1, 1, 0).emit();
+        Mesh fixed = mesh.immutableCopy();
+        mesh.clear();
+        List<Direction> out = new ArrayList<>();
+        fixed.outputTo(renderer.quadEmitter(q -> out.add(q.nominalFace())));
+        List<Integer> colors = new ArrayList<>();
+        fixed.forEach(q -> colors.add(q.color(0)));
+        check("a mesh keeps copies of what was emitted into it, cleared or not", fixed.size() == 2 && mesh.size() == 0
+                && out.equals(List.of(Direction.EAST, Direction.WEST)));
+        check("a mesh's quads are read as they were made", colors.equals(List.of(0xFF00FF00, -1)));
+        check("face indexes go both ways; 6 is no face", ModelHelper.toFaceIndex(null) == ModelHelper.NULL_FACE_ID
+                && ModelHelper.faceFromIndex(ModelHelper.toFaceIndex(Direction.SOUTH)) == Direction.SOUTH
+                && ModelHelper.faceFromIndex(6) == null);
+        check("a second renderer can't be registered", throwsWith(() -> {
+            Renderer.register(renderer);
+            Renderer.register(renderer);
+        }, "registered already"));
 
         // what Embroidery stands in for of Fabric API's injected interfaces: only what Fabric API has, as it has it
         String injects = resource(Injects.FILE);

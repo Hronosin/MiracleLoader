@@ -1538,6 +1538,9 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest " 0 failed"
     expect embroidery-selftest "ok    phases ordered later fall in place"
     expect embroidery-selftest "ok    each injected interface stood in for has only Fabric API's methods"
+    expect embroidery-selftest "ok    a square on each face faces out of it (lit as that face)"
+    expect embroidery-selftest "ok    a transform saying false drops the quad; popped, it's gone"
+    expect embroidery-selftest "ok    a mesh keeps copies of what was emitted into it, cleared or not"
 fi
 
 # --- consecrate: installing into a (fake) Prism Launcher ------------------------------------

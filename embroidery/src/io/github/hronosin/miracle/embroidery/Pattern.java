@@ -94,6 +94,16 @@ final class Pattern {
         return names.contains(IMPL + cls);
     }
 
+    /** Whether a mod names any class below the package (below net/fabricmc/fabric/api/). */
+    boolean namesUnder(String pkg) {
+        for (String n : names) {
+            if (n.startsWith(API + pkg)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Whether a mod names the class (below net/fabricmc/fabric/api/). */
     boolean names(String cls) {
         return names.contains(API + cls);
