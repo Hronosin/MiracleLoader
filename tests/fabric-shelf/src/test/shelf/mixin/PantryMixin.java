@@ -137,6 +137,18 @@ public abstract class PantryMixin extends Cupboard {
         room.set(room.get() + 100);
     }
 
+    /** A local changed as it's loaded, in a constructor, after super(): the handler is the object's own. */
+    @ModifyVariable(method = "<init>", at = @At("LOAD"), name = "flavor")
+    private String pantry$flavor(String flavor) {
+        return flavor + (this instanceof Object ? "!" : "?");
+    }
+
+    /** A local changed as it's loaded. */
+    @ModifyVariable(method = "shelf", at = @At("LOAD"), name = "room")
+    private int pantry$roomAsRead(int room) {
+        return room + 1;
+    }
+
     /** A local changed as it's stored. */
     @ModifyVariable(method = "shelf", at = @At("STORE"), name = "room")
     private int pantry$bigRoom(int room) {

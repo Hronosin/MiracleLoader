@@ -9,9 +9,11 @@ import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
 import net.fabricmc.fabric.api.client.renderer.v1.model.ModelHelper;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.EventFactory;
+import net.fabricmc.fabric.api.resource.v1.reloader.ResourceReloaderKeys;
 import net.fabricmc.fabric.api.util.TriState;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.PreparableReloadListener;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -165,6 +167,24 @@ final class SelfTest {
             Renderer.register(renderer);
         }, "registered already"));
 
+        // reload listeners in order: the game's as they are, mods' after them unless ordered otherwise
+        Reloads loader = new Reloads();
+        List<PreparableReloadListener> game = List.of(listener("game1"), listener("game2"));
+        PreparableReloadListener a = listener("a");
+        PreparableReloadListener b = listener("b");
+        PreparableReloadListener leader = listener("leader");
+        loader.registerReloadListener(Identifier.fromNamespaceAndPath("test", "a"), a);
+        loader.registerReloadListener(Identifier.fromNamespaceAndPath("test", "b"), b);
+        loader.registerReloadListener(Identifier.fromNamespaceAndPath("test", "leader"), leader);
+        check("mods' listeners go after the game's, as registered", loader.order(game).equals(List.of(game.get(0), game.get(1), a, b, leader)));
+        loader.addListenerOrdering(Identifier.fromNamespaceAndPath("test", "b"), Identifier.fromNamespaceAndPath("test", "a"));
+        loader.addListenerOrdering(Identifier.fromNamespaceAndPath("test", "leader"), ResourceReloaderKeys.BEFORE_VANILLA);
+        List<PreparableReloadListener> ordered = loader.order(new ArrayList<>(List.of(game.get(0), a, game.get(1))));
+        check("orderings are kept: among mods', and before the game's", ordered.equals(List.of(leader, game.get(0), game.get(1), b, a)));
+        loader.addListenerOrdering(Identifier.fromNamespaceAndPath("test", "a"), Identifier.fromNamespaceAndPath("test", "b"));
+        check("orderings in a circle leave the mods' after the game's, as registered",
+                loader.order(game).equals(List.of(game.get(0), game.get(1), a, b, leader)));
+
         // what Embroidery stands in for of Fabric API's injected interfaces: only what Fabric API has, as it has it
         String injects = resource(Injects.FILE);
         Set<String> members = new HashSet<>();
@@ -232,6 +252,23 @@ final class SelfTest {
         } catch (RuntimeException e) {
             return String.valueOf(e.getMessage()).contains(part);
         }
+    }
+
+    /** A reload listener that does nothing; its class's name is {@code name}'s place in nothing. */
+    private static PreparableReloadListener listener(String name) {
+        return new PreparableReloadListener() {
+            @Override
+            public java.util.concurrent.CompletableFuture<Void> reload(PreparableReloadListener.SharedState state,
+                    java.util.concurrent.Executor prepare, PreparableReloadListener.PreparationBarrier barrier,
+                    java.util.concurrent.Executor apply) {
+                return java.util.concurrent.CompletableFuture.completedFuture(null);
+            }
+
+            @Override
+            public String toString() {
+                return name;
+            }
+        };
     }
 
     private static void check(String what, boolean ok) {

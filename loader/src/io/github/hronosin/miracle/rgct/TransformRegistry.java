@@ -345,7 +345,7 @@ public final class TransformRegistry {
             throw new IllegalArgumentException("mod '" + modId + "', redirect in " + className + "#" + method + ": "
                     + e.getMessage(), e);
         }
-        if (member.isStore() || member.isLambda()) {
+        if (member.isStore() || member.isLoad() || member.isLambda()) {
             throw new IllegalArgumentException("mod '" + modId + "', redirect in " + className + "#" + method + ": "
                     + member.label() + " can't be redirected");
         }
@@ -393,8 +393,9 @@ public final class TransformRegistry {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(who + e.getMessage().replace("the call to redirect", "the call"), e);
         }
-        if (member.isStore()) {
-            throw new IllegalArgumentException(who + member.label() + " is a store: atCall or afterCall it");
+        if (member.isStore() || member.isLoad()) {
+            throw new IllegalArgumentException(who + member.label() + " is a " + (member.isStore() ? "store" : "load")
+                    + ": atCall or afterCall it");
         }
         if (member.isLambda() && kind != Wraps.Kind.MODIFY_RESULT) {
             throw new IllegalArgumentException(who + member.label() + " is a lambda made: only modifyResult takes it");
@@ -1401,6 +1402,7 @@ public final class TransformRegistry {
         private final boolean fields;     // a patch here names a field: field instructions are looked at too
         private final boolean constants;  // a patch here names a constant: constant loads are looked at too
         private final boolean stores;     // a hook here is at a store to a local: stores are looked at too
+        private final boolean loads;      // a hook here is at a load of a local: loads are looked at too
         private final boolean lambdas;    // a patch here names a lambda made: invokedynamic is looked at too
         private final Set<String> elementFields;   // array fields whose element reads a patch here names
         private FieldInstruction pendingElement;   // such a field, just read: the next array load is its element
@@ -1423,6 +1425,7 @@ public final class TransformRegistry {
             this.constants = redirects.stream().anyMatch(r -> r.call().isConstant()) || wraps.stream().anyMatch(w -> w.call().isConstant())
                     || atCalls.stream().anyMatch(a -> a.call().isConstant());
             this.stores = atCalls.stream().anyMatch(a -> a.call().isStore());
+            this.loads = atCalls.stream().anyMatch(a -> a.call().isLoad());
             this.lambdas = wraps.stream().anyMatch(w -> w.call().isLambda());
             Set<String> elements = new HashSet<>();
             java.util.stream.Stream.of(redirects.stream().map(RedirectPatch::call), wraps.stream().map(WrapPatch::call),
@@ -1452,6 +1455,11 @@ public final class TransformRegistry {
 
         private boolean selfAvailableAtHead() {
             return !shape.isStatic() && !shape.isCtor();
+        }
+
+        /** Whether {@code this} is there for a hook here: not static, and in a constructor past super(...) or this(...) (since 1.26). */
+        private boolean selfNow() {
+            return !shape.isStatic() && (!shape.isCtor() || made);
         }
 
         @Override
@@ -1506,6 +1514,7 @@ public final class TransformRegistry {
                     : e instanceof FieldInstruction f && fields ? asCall(f)
                     : e instanceof java.lang.classfile.instruction.ConstantInstruction c && constants ? asConstant(c)
                     : e instanceof java.lang.classfile.instruction.StoreInstruction st && stores ? asStore(st)
+                    : e instanceof java.lang.classfile.instruction.LoadInstruction ld && loads ? asLoad(ld)
                     : e instanceof java.lang.classfile.instruction.InvokeDynamicInstruction indy && lambdas ? asLambda(indy) : null;
             boolean lambdaMade = ii != null && ii.name().stringValue().startsWith(Rgct.LAMBDA);
             if (lambdaMade) {
@@ -1581,10 +1590,10 @@ public final class TransformRegistry {
                 scopeAhead = ii.name().stringValue().startsWith(Rgct.STORE) ? 1 : 0;
                 for (AtCall a : here) {
                     for (int id : a.after()) {
-                        emitFire(b, id, selfAvailableAtHead());
+                        emitFire(b, id, selfNow());
                     }
                     if (a.afterSite() >= 0) {
-                        emitIntercept(b, a.afterSite(), selfAvailableAtHead());    // what the call left stays below
+                        emitIntercept(b, a.afterSite(), selfNow());    // what the call left stays below
                     }
                 }
                 scopeAhead = 0;
@@ -1651,6 +1660,22 @@ public final class TransformRegistry {
                     var pool = java.lang.classfile.constantpool.ConstantPoolBuilder.of();
                     var ref = pool.methodRefEntry(pool.classEntry(ConstantDescs.CD_Object),
                             pool.nameAndTypeEntry(Rgct.STORE + v.name(), MethodTypeDesc.ofDescriptor("(" + v.desc() + ")V")));
+                    return InvokeInstruction.of(java.lang.classfile.Opcode.INVOKESTATIC, ref);
+                }
+            }
+            return null;
+        }
+
+        /**
+         * A load of a local as the call it acts as: {@code static T <load>name()}, the local named by
+         * the table of locals there; null for a local the table doesn't name.
+         */
+        private InvokeInstruction asLoad(java.lang.classfile.instruction.LoadInstruction ld) {
+            for (Lv v : lvt) {
+                if (v.slot() == ld.slot() && v.from() <= at && at < v.to()) {
+                    var pool = java.lang.classfile.constantpool.ConstantPoolBuilder.of();
+                    var ref = pool.methodRefEntry(pool.classEntry(ConstantDescs.CD_Object),
+                            pool.nameAndTypeEntry(Rgct.LOAD + v.name(), MethodTypeDesc.ofDescriptor("()" + v.desc())));
                     return InvokeInstruction.of(java.lang.classfile.Opcode.INVOKESTATIC, ref);
                 }
             }
@@ -1798,10 +1823,10 @@ public final class TransformRegistry {
         /** Observers, then the intercept site, right before the call: its arguments stay on the stack, untouched. */
         private void before(CodeBuilder b, AtCall a) {
             for (int id : a.before()) {
-                emitFire(b, id, selfAvailableAtHead());
+                emitFire(b, id, selfNow());
             }
             if (a.site() >= 0) {
-                emitIntercept(b, a.site(), selfAvailableAtHead());
+                emitIntercept(b, a.site(), selfNow());
             }
         }
 

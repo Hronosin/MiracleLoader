@@ -57,8 +57,8 @@ final class Injects {
                 continue;                                       // a client class, on a server
             }
             boolean wanted = p.names(iface.substring("net/fabricmc/fabric/api/".length()));
-            // the renderer's faces of the game's models: Applique asks them, whatever a mod names
-            wanted |= iface.startsWith("net/fabricmc/fabric/api/client/renderer/v1/model/") && p.namesUnder("client/renderer/v1/");
+            // the renderer's faces of the game's classes: Applique asks them, and a mod may cast to them, whatever it names
+            wanted |= iface.startsWith("net/fabricmc/fabric/api/client/renderer/v1/") && p.namesUnder("client/renderer/v1/");
             for (String m : members.getOrDefault(iface, Set.of())) {
                 wanted |= p.calls(m);
             }

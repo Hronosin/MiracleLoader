@@ -512,6 +512,7 @@ public final class Dig {
                         + "), setting it" + here);
                 case "INVOKE_ASSIGN" -> assign(what, handler, target, atTarget, at, enc, ", setting it" + here);
                 case "STORE" -> ok(what, handler, target, "interceptAfterCall(Rgct.store(...)" + enc + ") at each store to it, setting it" + here);
+                case "LOAD" -> ok(what, handler, target, "interceptCall(Rgct.load(...)" + enc + ") before each load of it, setting it" + here);
                 default -> needs(what, handler, target, "a local changed at @At(\"" + atValue + "\")");
             };
             case "@ModifyArgs" -> call == null || !atValue.equals("INVOKE") ? needs(what, handler, target, "@At(\"" + atValue + "\")")

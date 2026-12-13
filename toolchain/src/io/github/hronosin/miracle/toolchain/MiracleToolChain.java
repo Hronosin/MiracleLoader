@@ -123,6 +123,9 @@ public final class MiracleToolChain implements MiracleMod {
             Gestures.install(rgct);
         }
         Scripture.installPsalter(rgct);
+        if (client) {
+            Canon.install(rgct);
+        }
     }
 
     /** Where OPWGB leaves its plan: a jar that has one is a translated Fabric mod. */

@@ -1064,6 +1064,21 @@ public final class Expressions {
         return p == null ? null : p.later();
     }
 
+    /** The load that's element {@code i} of {@code tm}, as the point before it; null if RGCT doesn't name it (no local's name). */
+    public static Point beforeLoad(MethodModel tm, int i) {
+        List<CodeElement> code = tm.code().orElseThrow().elementList();
+        if (!(code.get(i) instanceof LoadInstruction)) {
+            return null;
+        }
+        Locals locals = new Locals(tm);
+        String[] local = locals.at(((LoadInstruction) code.get(i)).slot(), i);
+        if (local == null) {
+            return null;
+        }
+        return new Point("load", "-", local[0], local[1], 0, false,
+                nth(code, i, x -> code.get(x) instanceof LoadInstruction y && Arrays.equals(local, locals.at(y.slot(), x))), false, i);
+    }
+
     /** The point as {@code Rgct} names it, for a report: {@code Rgct.store("total", "I").encore(0)}. */
     public static String describe(Point p) {
         String o = p.owner().replace('/', '.');
@@ -1073,6 +1088,7 @@ public final class Expressions {
             case "constant" -> "Rgct.constant(" + p.name() + ":" + p.desc() + ")";
             case "new" -> "Rgct.construct(\"" + o + "\", \"" + p.desc() + "\")";
             case "store" -> "Rgct.store(\"" + p.name() + "\", \"" + p.desc() + "\")";
+            case "load" -> "Rgct.load(\"" + p.name() + "\", \"" + p.desc() + "\")";
             default -> "Rgct.lambda(\"" + o + "\", \"" + p.name() + "\", \"" + p.desc() + "\")";
         };
         return call + ".encore(" + p.nth() + ")";

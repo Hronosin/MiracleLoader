@@ -41,8 +41,10 @@ public final class ModelHelper {
         }
         float w = sprite.getU1() - sprite.getU0();
         float h = sprite.getV1() - sprite.getV0();
-        return sprite.contents().computeTransparency((u0 - sprite.getU0()) / w, (v0 - sprite.getV0()) / h,
-                (u1 - sprite.getU0()) / w, (v1 - sprite.getV0()) / h);
+        // within the sprite (coordinates a little past its edges are the edges)
+        return sprite.contents().computeTransparency(Math.clamp((u0 - sprite.getU0()) / w, 0f, 1f),
+                Math.clamp((v0 - sprite.getV0()) / h, 0f, 1f), Math.clamp((u1 - sprite.getU0()) / w, 0f, 1f),
+                Math.clamp((v1 - sprite.getV0()) / h, 0f, 1f));
     }
 
     /** The game's material flags for the quad: translucent, animated (or with foil). */

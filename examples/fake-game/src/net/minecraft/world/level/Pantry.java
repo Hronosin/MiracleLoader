@@ -11,7 +11,8 @@ public class Pantry extends Cupboard {
 
     public Pantry() {
         made++;
-        secret = "jam";
+        String flavor = "jam";
+        secret = flavor;
     }
 
     private static String brand() {

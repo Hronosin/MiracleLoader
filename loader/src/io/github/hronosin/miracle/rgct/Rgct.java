@@ -190,6 +190,9 @@ public final class Rgct {
     /** A store to a local ({@link #store}): {@code <store>} and the local's name. */
     static final String STORE = "<store>";
 
+    /** A load of a local ({@link #load}): {@code <load>} and the local's name. */
+    static final String LOAD = "<load>";
+
     /** A lambda or method reference made ({@link #lambda}): {@code <lambda>}, the method's name and descriptor. */
     static final String LAMBDA = "<lambda>";
 
@@ -208,6 +211,22 @@ public final class Rgct {
         }
         ClassDesc.ofDescriptor(descriptor);
         return new Call("java.lang.Object", STORE + local, "(" + descriptor + ")V", false);
+    }
+
+    /**
+     * The code loading a local's value, named as the class file's table of locals names it (since
+     * 1.26): a point for the hooks at a call, as at a static call {@code T load()}: {@code atCall}
+     * and {@code interceptCall} before the load ({@code setLocal} there changes what's loaded),
+     * {@code afterCall} and {@code interceptAfterCall} after it. A load isn't wrapped or redirected.
+     * {@code descriptor} is the local's type. Each load counts for {@code encore}. A class built
+     * without its table of locals has no named locals to load.
+     */
+    public static Call load(String local, String descriptor) {
+        if (local == null || local.isBlank()) {
+            throw new IllegalArgumentException("a load names its local");
+        }
+        ClassDesc.ofDescriptor(descriptor);
+        return new Call("java.lang.Object", LOAD + local, "()" + descriptor, false);
     }
 
     /**

@@ -90,14 +90,11 @@ public class Scripture {
 
     /**
      * Startup, after every mod's install: one hook, in the library's name, that puts each mod's
-     * pack right above vanilla's in every resource manager the game makes (resource packs, data
+     * pack (then the {@link Canon}'s) right above vanilla's in every resource manager the game makes (resource packs, data
      * packs, /reload, the client's known packs). One hook for all, so mods never compete for the
      * same argument.
      */
     static void installPsalter(Rgct rgct) {
-        if (PSALTER.isEmpty()) {
-            return;
-        }
         rgct.target("net.minecraft.server.packs.resources.MultiPackResourceManager")
                 .method("<init>", "(Lnet/minecraft/server/packs/PackType;Ljava/util/List;)V")
                 .interceptHead(ctx -> {
@@ -118,6 +115,9 @@ public class Scripture {
                 mine.add(new PathPackResources(new PackLocationInfo("miracle/" + p.modId(), Component.literal(p.modId()),
                         PackSource.BUILT_IN, Optional.empty()), p.root().get()));
             }
+        }
+        for (Canon.Book b : Canon.BOOKS) {
+            mine.add(new PathPackResources(new PackLocationInfo(b.packId(), b.title(), PackSource.BUILT_IN, Optional.empty()), b.root()));
         }
         if (mine.isEmpty()) {
             return packs;

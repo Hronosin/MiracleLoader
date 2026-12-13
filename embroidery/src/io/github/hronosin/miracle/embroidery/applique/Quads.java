@@ -180,10 +180,17 @@ public final class Quads {
                 q.lightFace(), info);
     }
 
+    /** Whether the middle of the quad's texture coordinates is in the sprite. */
+    private static boolean within(TextureAtlasSprite sprite, QuadView q) {
+        float u = (q.u(0) + q.u(1) + q.u(2) + q.u(3)) / 4;
+        float v = (q.v(0) + q.v(1) + q.v(2) + q.v(3)) / 4;
+        return u >= sprite.getU0() && u <= sprite.getU1() && v >= sprite.getV0() && v <= sprite.getV1();
+    }
+
     /** The sprite a quad's texture is: its own when it came with one, else what its atlas has there. */
     public static TextureAtlasSprite sprite(QuadView q) {
-        if (q instanceof Quad own && own.sprite != null) {
-            return own.sprite;
+        if (q instanceof Quad own && own.sprite != null && within(own.sprite, q)) {
+            return own.sprite;         // the one it came with, as long as its coordinates are still in it
         }
         return Sprites.finder(q.atlas() == null ? QuadAtlas.BLOCK : q.atlas()).find(q);
     }

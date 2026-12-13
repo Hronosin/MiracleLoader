@@ -376,6 +376,10 @@ final class Stitches {
                                     (BlockPos) ctx.arg(5), (BlockState) ctx.arg(6)));
                         }
                     });
+            // what Embroidery's MeshQuadCollection needs of the game, as Fabric API opens it (widen.txt)
+            rgct.target("net.minecraft.client.resources.model.geometry.QuadCollection").sesame(Rgct.Sesame.ACCESSIBLE, "<init>",
+                    "(Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;"
+                            + "Ljava/util/List;Ljava/util/List;)V");
             done.add("the renderer");
         }
         if (p.namesUnder("client/model/loading/v1/")) {
@@ -407,6 +411,11 @@ final class Stitches {
                             (Object u, Object c, Object t, Redirect.Call3<Object, Object, Object, Object> original) ->
                                     Looms.bakeItem(u, c, t, original::call));
             done.add("model loading");
+        }
+        if (p.names("client/rendering/v1/InvalidateRenderStateCallback")) {
+            rgct.target("net.minecraft.client.renderer.LevelRenderer").method("allChanged", "()V")
+                    .interceptHead(ctx -> net.fabricmc.fabric.api.client.rendering.v1.InvalidateRenderStateCallback.EVENT.invoker().onInvalidate());
+            done.add("render state invalidated");
         }
         String life = "client/event/lifecycle/v1/ClientLifecycleEvents";
         if (p.names(life, "CLIENT_STARTED")) {

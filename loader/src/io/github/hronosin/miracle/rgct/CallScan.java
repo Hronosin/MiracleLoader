@@ -94,7 +94,7 @@ final class CallScan {
                 }
                 String site = ii.owner().asInternalName();
                 return (site.equals(owner) || supers != null && supers.isSubtype(site, owner))
-                        && (supers == null || isField() || isElement() || isConstant() || isStore() || supers.has(owner, name, desc));   // strings name a real method, or nothing
+                        && (supers == null || isField() || isElement() || isConstant() || isStore() || isLoad() || supers.has(owner, name, desc));   // strings name a real method, or nothing
             }
             Opcode want = switch (kind) {
                 case MethodHandleInfo.REF_invokeStatic -> Opcode.INVOKESTATIC;
@@ -129,6 +129,11 @@ final class CallScan {
             return name.startsWith(Rgct.STORE);
         }
 
+        /** A load of a local ({@link Rgct#load}): a pseudo-method {@code <load>name ()T}. */
+        boolean isLoad() {
+            return name.startsWith(Rgct.LOAD);
+        }
+
         /** A lambda made ({@link Rgct#lambda}): a pseudo-method {@code <lambda>name desc}, the object made through it. */
         boolean isLambda() {
             return name.startsWith(Rgct.LAMBDA);
@@ -147,6 +152,9 @@ final class CallScan {
         private String what() {
             if (isStore()) {
                 return "store to " + name.substring(Rgct.STORE.length());
+            }
+            if (isLoad()) {
+                return "load of " + name.substring(Rgct.LOAD.length());
             }
             if (isLambda()) {
                 String rest = name.substring(Rgct.LAMBDA.length());

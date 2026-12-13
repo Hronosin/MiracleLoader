@@ -306,7 +306,11 @@ public final class Build {
 
         say("==> Miracle Embroidery (Fabric API, for OPWGB's translated mods)");
         Path embroidery = OUT.resolve("miracle-embroidery.jar");
-        buildJar(Paths.get("embroidery"), embroidery, loaderJar + SEP + mcCp, libsCp);
+        // against the library (its packs), OPWGB's Fabric Loader (what Fabric API's signatures name),
+        // and the game with what Embroidery's own classes need of it opened (widen.txt)
+        Path widened = widen(Paths.get("embroidery", "widen.txt"), mcJar, OUT.resolve("widened").resolve("embroidery"));
+        buildJar(Paths.get("embroidery"), embroidery,
+                loaderJar + SEP + toolchain + SEP + OUT.resolve("opwgb.jar") + SEP + widened + SEP + mcCp, libsCp);
         runJar("--create", "--file", OUT.resolve("miracle-embroidery-sources.jar").toString(), "-C", "embroidery/src", ".");
         preach(embroidery);
 
@@ -406,6 +410,78 @@ public final class Build {
      * their class path, like cp but without the game jar) and hand-made variants
      * ({@code baked/<version>/src}, for the tests).
      */
+    /**
+     * Copies of the game's classes the spec names, with what it names opened (public, not final):
+     * for compiling against only, never packed. Lines: {@code class C}, {@code field C name desc},
+     * {@code method C name desc}.
+     */
+    static Path widen(Path spec, Path gameJar, Path out) throws IOException {
+        if (Files.exists(out)) {
+            deleteTree(out);
+        }
+        Files.createDirectories(out);
+        if (!Files.isRegularFile(spec)) {
+            return out;
+        }
+        Map<String, List<String[]>> byClass = new LinkedHashMap<>();
+        for (String line : Files.readAllLines(spec)) {
+            if (line.isBlank() || line.startsWith("#")) {
+                continue;
+            }
+            String[] f = line.trim().split(" ");
+            byClass.computeIfAbsent(f[1], k -> new ArrayList<>()).add(f);
+        }
+        try (ZipFile zip = new ZipFile(gameJar.toFile())) {
+            for (Map.Entry<String, List<String[]>> e : byClass.entrySet()) {
+                ZipEntry entry = zip.getEntry(e.getKey() + ".class");
+                if (entry == null) {
+                    throw new IOException(spec + ": the game has no " + e.getKey());
+                }
+                byte[] bytes;
+                try (InputStream in = zip.getInputStream(entry)) {
+                    bytes = in.readAllBytes();
+                }
+                List<String[]> wants = e.getValue();
+                java.lang.classfile.ClassFile cf = java.lang.classfile.ClassFile.of();
+                byte[] opened = cf.transformClass(cf.parse(bytes), (b, el) -> {
+                    if (el instanceof java.lang.classfile.MethodModel m && wants.stream().anyMatch(w -> w[0].equals("method")
+                            && m.methodName().equalsString(w[2]) && m.methodType().equalsString(w[3]))) {
+                        b.transformMethod(m, (mb, me) -> {
+                            if (me instanceof java.lang.classfile.AccessFlags) {
+                                mb.withFlags(open(m.flags().flagsMask()));
+                            } else {
+                                mb.with(me);
+                            }
+                        });
+                    } else if (el instanceof java.lang.classfile.FieldModel fm && wants.stream().anyMatch(w -> w[0].equals("field")
+                            && fm.fieldName().equalsString(w[2]) && fm.fieldType().equalsString(w[3]))) {
+                        b.transformField(fm, (fb, fe) -> {
+                            if (fe instanceof java.lang.classfile.AccessFlags) {
+                                fb.withFlags(open(fm.flags().flagsMask()));
+                            } else {
+                                fb.with(fe);
+                            }
+                        });
+                    } else if (el instanceof java.lang.classfile.AccessFlags af && wants.stream().anyMatch(w -> w[0].equals("class"))) {
+                        b.withFlags(open(af.flagsMask()));
+                    } else {
+                        b.with(el);
+                    }
+                });
+                Path to = out.resolve(e.getKey() + ".class");
+                Files.createDirectories(to.getParent());
+                Files.write(to, opened);
+            }
+        }
+        return out;
+    }
+
+    /** Public, not private, protected or final. */
+    private static int open(int flags) {
+        return (flags & ~(java.lang.reflect.Modifier.PRIVATE | java.lang.reflect.Modifier.PROTECTED | java.lang.reflect.Modifier.FINAL))
+                | java.lang.reflect.Modifier.PUBLIC;
+    }
+
     static void buildJar(Path src, Path jarFile, String cp, String fcp) throws IOException, InterruptedException {
         String name = jarFile.getFileName().toString().replaceFirst("\\.jar$", "");
         Path classes = OUT.resolve("classes").resolve(name);

@@ -1419,6 +1419,41 @@ final class Mixins {
                     }
                     continue;
                 }
+            } else if (atValue.equals("LOAD") && kind.equals("ModifyVariable")) {
+                // before each load of the local the handler changes
+                if (tm == null || params < 1) {
+                    if (tm == null) {
+                        problem(m, what + ": LOAD needs the game's method, to find the loads");
+                    }
+                    continue;
+                }
+                Frames.Ask ask = new Frames.Ask(h.parameterType(0).descriptorString(), Dig.intValue(Dig.element(a, "ordinal"), -1),
+                        Dig.intValue(Dig.element(a, "index"), -1), Dig.strings(Dig.element(a, "name")),
+                        Dig.boolValue(Dig.element(a, "argsOnly")));
+                List<CodeElement> code = tm.code().orElseThrow().elementList();
+                points = new ArrayList<>();
+                int seen = 0;
+                for (int i = 0; i < code.size(); i++) {
+                    if (!(code.get(i) instanceof LoadInstruction ld)) {
+                        continue;
+                    }
+                    List<Frames.Var> frame = Frames.at(tm, i);
+                    Frames.Var v = frame == null ? null : Frames.pick(frame, ask);
+                    if (v == null || v.slot() != ld.slot() || ordinal >= 0 && seen++ != ordinal) {
+                        continue;
+                    }
+                    Expressions.Point p = Expressions.beforeLoad(tm, i);
+                    if (p != null) {
+                        points.add(p);
+                    }
+                }
+                if (points.isEmpty()) {
+                    if (require > 0) {
+                        problem(m, what + ": the game's " + dots(t) + "." + s.name() + " loads no " + ask.label()
+                                + (ordinal >= 0 ? " #" + ordinal : ""));
+                    }
+                    continue;
+                }
             } else if (atValue.equals("INVOKE_ASSIGN") && (kind.equals("Inject") || kind.equals("ModifyVariable"))) {
                 // after the call's result is stored to a local: a store RGCT names, else the call
                 Call invoked = call("INVOKE", atTarget, opcode, args);
@@ -1458,7 +1493,7 @@ final class Mixins {
                             yield call == null || call.kind().equals("element") ? null
                                     : shift.isEmpty() || shift.equals("BEFORE") ? "call" : shift.equals("AFTER") ? "aftercall" : null;
                         }
-                        case "MIXINEXTRAS:EXPRESSION", "INVOKE_ASSIGN", "STORE" -> {
+                        case "MIXINEXTRAS:EXPRESSION", "INVOKE_ASSIGN", "STORE", "LOAD" -> {
                             call = asCall(pt);
                             yield pt.after() ? "aftercall" : "call";
                         }

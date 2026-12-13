@@ -681,6 +681,7 @@ public final class Translated implements MiracleMod {
             case "element" -> Rgct.harvest(owner, name, desc).element();
             case "new" -> Rgct.construct(owner, desc);
             case "store" -> Rgct.store(name, desc);
+            case "load" -> Rgct.load(name, desc);
             case "lambda" -> Rgct.lambda(owner, name, desc);
             case "constant" -> switch (desc) {
                 case "I" -> Rgct.constant(Integer.parseInt(name));

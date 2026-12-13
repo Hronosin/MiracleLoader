@@ -14,7 +14,9 @@ import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.geometry.ItemQuads;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -103,6 +105,33 @@ public final class Applique implements Renderer {
         }
         out.translate(x, y, z);
         out.emit();
+    }
+
+    // --- items: quads emitted into an item's layer ------------------------------------------------
+
+    private static final java.lang.reflect.Field LAYER_QUADS;
+
+    static {
+        try {
+            LAYER_QUADS = ItemStackRenderState.LayerRenderState.class.getDeclaredField("quads");
+            LAYER_QUADS.setAccessible(true);
+        } catch (NoSuchFieldException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    /** An emitter whose quads join the layer's, as the game's own (its solid and translucent ones sorted again). */
+    public static QuadEmitter layerEmitter(ItemStackRenderState.LayerRenderState layer) {
+        return new Quad(q -> {
+            try {
+                ItemQuads had = (ItemQuads) LAYER_QUADS.get(layer);
+                List<BakedQuad> all = new ArrayList<>(had == null ? List.of() : had.all());
+                all.add(q.toBakedQuad(Quads.sprite(q)));
+                layer.setQuads(ItemQuads.split(all));
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e);
+            }
+        });
     }
 
     // --- the game's side: a mod's model as one of the game's ---------------------------------------

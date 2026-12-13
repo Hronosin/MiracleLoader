@@ -4,6 +4,7 @@ import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadAtlas;
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadView;
 import net.fabricmc.fabric.api.client.renderer.v1.sprite.SpriteFinder;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.SpriteLoader;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 
@@ -46,19 +47,26 @@ public final class Sprites {
         }
         Finder f = FINDERS.get(atlas);
         if (f == null || f.sprites != sprites) {
-            f = new Finder(atlas, sprites);
+            f = new Finder(atlas.missingSprite(), sprites);
             FINDERS.put(atlas, f);
         }
         return f;
     }
 
+    private static final Map<SpriteLoader.Preparations, Finder> PREPARED = new WeakHashMap<>();
+
+    /** The finder of an atlas being made (a reload's {@code Preparations}): its sprites, as they'll be. */
+    public static synchronized SpriteFinder finder(SpriteLoader.Preparations preparations) {
+        return PREPARED.computeIfAbsent(preparations, p -> new Finder(p.missing(), List.copyOf(p.regions().values())));
+    }
+
     private static final class Finder implements SpriteFinder {
         final List<TextureAtlasSprite> sprites;
-        private final TextureAtlas atlas;
+        private final TextureAtlasSprite missing;
         private final List<List<TextureAtlasSprite>> cells = new ArrayList<>();
 
-        Finder(TextureAtlas atlas, List<TextureAtlasSprite> sprites) {
-            this.atlas = atlas;
+        Finder(TextureAtlasSprite missing, List<TextureAtlasSprite> sprites) {
+            this.missing = missing;
             this.sprites = sprites;
             for (int i = 0; i < CELLS * CELLS; i++) {
                 cells.add(new ArrayList<>());
@@ -100,7 +108,7 @@ public final class Sprites {
                     return s;
                 }
             }
-            return atlas.missingSprite();
+            return missing;
         }
     }
 }

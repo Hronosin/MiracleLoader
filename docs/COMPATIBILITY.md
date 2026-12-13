@@ -2,18 +2,19 @@
 
 Which Fabric mods run on MiracleLoader, through OPWGB (the translator) and Miracle Embroidery (Fabric API, written again). Like WINE's AppDB or ProtonDB, but kept by hand: a mod goes into "Runs" only after it has actually run.
 
-Checked with **MiracleLoader 1.25.0**, OPWGB 1.4.0, Miracle Embroidery 0.3.0, on **Minecraft 26.3**, 2026-12-12.
+Checked with **MiracleLoader 1.26.0**, OPWGB 1.5.0, Miracle Embroidery 0.4.0, on **Minecraft 26.3**, 2026-12-13.
 
 To use them, put into `mods/`, next to the Fabric mods: `opwgb-<version>.jar`, `miracle-embroidery-<version>.jar`, `miracle-toolchain-<version>.jar`. **Not Fabric API**: Embroidery stands in for it.
 
 ## Runs
 
-Checked in the real game, all of them at once: the client starts, joins a single-player world and plays; the dedicated server starts and stops cleanly. "Runs" means that, plus what the notes say was seen working. It isn't a test of every feature of every mod.
+Checked in the real game, all of them at once (16, since 1.26): the client starts, joins a single-player world and plays; the dedicated server starts and stops cleanly. "Runs" means that, plus what the notes say was seen working. It isn't a test of every feature of every mod.
 
 | Mod | Version | Client | Server | Seen working |
 |---|---|---|---|---|
 | AppleSkin | 3.0.10 | yes | yes | |
 | Cloth Config | 26.3.161 | yes | yes | |
+| Continuity | 3.0.1 | yes | client mod | Connected textures: glass seen joined into one pane, with its default pack (`continuity:default`, which Continuity offers turned off) turned on in the resource pack menu |
 | Entity Culling | 1.12.2 | yes | yes (nothing to do there) | |
 | Entity Model Features | 3.3.15 | yes | client mod | |
 | Entity Texture Features | 7.2.8 | yes | client mod | |
@@ -44,12 +45,11 @@ What OPWGB says the mod needs, the biggest things first. `miracle exhume <jar>` 
 
 | Mod | Version | What it needs |
 |---|---|---|
-| Sodium | 0.9.4 | Fabric API's renderer (`emitQuads`, meshes, fluid rendering); wildcard targets; `super` of an interface's default |
+| Sodium | 0.9.4 | The rest of Fabric API's renderer (the submit API, fluid rendering); wildcard targets; `super` of an interface's default |
 | Sodium Extra | 0.9.7 | A wrap of more than 9 values; a `@ModifyReturnValue` with an extra argument |
 | Iris | 1.11.7 | A comparison in an expression; a wrapped method of 10 values; Sodium |
 | Lithium | 0.26.4 | Fabric API's lookup and transfer APIs; slices; `super` of an interface's default; a few other mixin features |
-| Continuity | 3.0.1 | Fabric API's model loading and renderer; `@ModifyVariable` at `LOAD` |
-| More Culling | 1.9.2 | Fabric API's meshes; `@Inject` at a `NEW` |
+| More Culling | 1.9.2 | Fabric API's Indigo renderer's insides (it reaches into them); `@Inject` at a `NEW`; a constructor's field worked out from other things |
 | ImmediatelyFast | 1.17.1 | `CTOR_HEAD`; a wildcard target; a wrap of 13 values |
 | JEI | 31.24.0 | More Fabric API events (chat messages, recipes synced); item extras Fabric API adds to the game |
 | Jade | 26.3.5 | More Fabric API events (client entities, tags loaded); the lookup API; item and block extras; `@Share` in a `@WrapMethod` |
