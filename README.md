@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.26.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.27.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -940,7 +940,7 @@ Everything you need, and several things you don't, in `miracle-toolchain.jar`. E
 
 | part | alias | what |
 |---|---|---|
-| `Omens` | `Events` | things that happen: `serverStarted`, `serverStopping`, `serverTick`, `playerJoined`, `playerLeft`, `playerJumped`, `chat` (cancellable), `blockBroken` (cancellable), `entityHurt` (cancellable), `entityDied`, `clientTick` |
+| `Omens` | `Events` | things that happen: `serverStarted`, `serverStopping`, `serverTick`, `playerJoined`, `playerLeft`, `playerJumped`, `chat` (cancellable), `blockBroken` (cancellable), `entityHurt` (cancellable), `entityDied`, `clientTick`, and the moments of the day: `dawn`, `noon`, `dusk`, `midnight` (since 1.27) |
 | `Blessings` | `Tweaks` | well-known values with merge rules: `jumpPower`, `movementSpeed`, `fallDamage`, `damageTaken` |
 | `Sermons` | `ChatCommands` | commands, in plain Brigadier; they survive `/reload` |
 | `Commandments` | `Config` | `config/<mod id>.toml`, written with defaults and comments the first time |
@@ -948,6 +948,8 @@ Everything you need, and several things you don't, in `miracle-toolchain.jar`. E
 | `Proclamations` | `Notices` | overlay lines, titles and broadcasts, the same on every version (the game renamed these; the packets stayed) |
 | `Creation` | `Content` | new items, blocks and entities, with block items, spawn eggs and creative tabs; entities look like a vanilla mob, like their item, like your own renderer, or like a model you made in Blockbench (`sculpted()`), and turn up by themselves in the biomes you name (`spawns(...)`); `miracle scribe` writes models, placeholder textures, names and loot tables |
 | `Shrine`, `Sanctuary`, `Reliquary`, `Vision` | | block entities: `Creation.shrine` makes the type, a `Sanctuary` block holds it, ticks it (`Vigil`) and opens its menu; a `Reliquary` is a chest of your own in one line; `Hallowed` shows its data to clients; `enshrines(slot)` floats an item above the block, `Altarpiece` draws whatever you like, on every version; `Creation.vision` makes a menu, with the chest screen, your own screen, or a caption line that works on every version |
+| `Spring` | | (since 1.27) a fluid of your own, from `Creation.fluid`: its source and flowing halves, the block and the bucket; a color or textures, light, how fast and far it spreads, whether it's infinite; a `Spring.Flow` of your own for one that behaves differently |
+| `Joshua` | `TickRate` | (since 1.27) the whole game faster, slower or standing still for a while; several mods' decrees merge by Penrose's rules |
 | `Telepathy` | `Networking` | messages between client and server: per-tick batches, hashed channel names, typed `Scroll`s, and the Inquisition watching for forged packets |
 | `Rites` | `Animations` | play a sculpted being's animation from code, on every client that sees it (since 1.6) |
 | `Gestures` | `Keybinds` | keys players can rebind in Controls, by name (`"G"`, `"LEFT_ALT"`, `"F6"`) |
@@ -1083,6 +1085,8 @@ MiracleToolChain covers what most mods need. Event Horizon covers what they don'
 | `Lensing` | Shaders | bring your own shaders: write GLSL the way you're used to, the 1.21.11–26.2 way or the 26.3 way, and every shader of your mod is translated to the running version's dialect as it loads. Post effects from the server (26.3+, stacking) or the client (any version), their uniforms from code every frame, and a broken one switched off instead of crashing the game. Pipelines of your own (0.5): your shaders on your sculpted beings, built from the game's own entity pipelines, and (0.6) on your particles |
 | `Chirp` | Sounds | plays sounds by id with nothing to register: from a place, from a mob, to one player, as one player's music, or on the client |
 | `Quasar` | Lights | *experimental channel, 1.1:* light that moves and changes, through the game's own light: on entities (following them), on spots, in hands (a torch you hold lights the cave), on anything a test is true for (whatever's burning); flickering, pulsing, blinking, fading in and out, or any curve you like; from the server for everyone near, or on one client |
+| `Jet` | Upward fluid | *experimental channel, 1.2:* a fluid that falls up, made with MiracleToolChain's `Creation.fluid(name, Jet::new)`: it rises to the ceiling, spreads under it, and lifts whatever swims in it |
+| `Dilation` | Local time | *experimental channel, 1.2:* time at its own speed in a sphere, around an entity or for one entity: stopped, slowed or sped up, for mobs, block entities and growing crops; bubbles merge by Penrose's rules |
 
 ```java
 Singularity.Hit hit = Singularity.look(player, 32);
@@ -1184,6 +1188,22 @@ Nothing of the game's light engine is replaced: the world's own light stays as i
 
 Checked on 26.3, 26.2, 26.1 and 1.21.11 clients and a 26.3 dedicated server, at midnight on a stone floor: spots from the server, a torch in an armor stand's hand, burning zombies, a halo pulsing around the player and fading out when turned off, a strobe blinking every half second.
 
+### Jet and Dilation: fluids that fall up, time of its own (experimental channel, 1.2)
+
+```java
+// onLaunch(): a fluid of MiracleToolChain's, made with Event Horizon's Jet
+ANTI_WATER = Creation.fluid("anti_water", Jet::new).color(0xC040FF);
+
+// server, any time
+Dilation.around(level, altar, 8, 0).lasting(100);   // 8 blocks of stopped time, for 5 seconds
+Dilation.around(wizard, 6, 0.25);                   // everything near the wizard at quarter speed
+Dilation.of(zombie, 3);                             // one zombie at triple speed, until .end()
+```
+
+A `Jet` rises from its source until a ceiling stops it, spreads along the ceiling the way water spreads along the floor, and carries up whatever swims in it. `Dilation` slows, speeds up or stops mobs, block entities (furnaces, hoppers) and the random ticks that grow crops, in a sphere or for one entity; players keep their own time, and overlapping bubbles multiply by Penrose's rules. For the whole game at once there's MiracleToolChain's `Joshua`.
+
+Checked on a 26.3 client: a jet of anti water rose 6 blocks to a glass roof and covered the 7 blocks under it, a pool of golden holy water glowed at light 8, a zombie in a stopped bubble hung in the air without moving a hair for 100 ticks while a chicken at triple speed aged 300, the game ran at 40 ticks a second under `Joshua.rate(2, ...)` and went back to 20, and `noon` fired at 6000.
+
 ## What a mod reaches for
 
 Every start, the loader reads the mods' classes (without loading them) and says, for each mod that names something notable outside the game, what: `Reach: some-mod starts processes, uses the network. (miracle zandatsu shows where.)`. `miracle zandatsu some-mod.jar` lays out the rest: which classes, naming what. A mod that only uses the game and the library gets no line at all.
@@ -1280,6 +1300,7 @@ Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md]
 - [x] 1.24: OPWGB's third round: `@WrapMethod` (RGCT's `wrapMethod`), `@At("NEW")` (wraps of a `new`), `@ModifyConstant` (`Rgct.constant`), super calls (super limbs); Embroidery 0.2 with client commands; GeckoLib, Entity Model Features and Not Enough Animations run on 26.3; a class loaded too early names who loaded it
 - [x] 1.25: OPWGB's fourth round: MixinExtras' expressions, `INVOKE_ASSIGN`, `@ModifyVariable` at `STORE`, `@ModifyArgs`, `@ModifyReceiver`; RGCT: stores to locals and lambdas made as calls; Embroidery 0.3 with screens; Mod Menu runs on 26.3
 - [x] 1.26: Embroidery 0.4: Fabric's renderer API (Applique), model loading, the resource loader's orderings and built-in packs; RGCT: loads of locals as calls, hooks at calls in a constructor after `super()` see `this`; OPWGB: `@ModifyVariable` at `LOAD`; **Continuity runs**, its connected textures drawn
+- [x] 1.27: MiracleToolChain's fluids (`Creation.fluid`, `miracle scribe fluid`), `Joshua` (the game's tick rate, merged) and the day's moments as omens; Event Horizon's experimental `Jet` (a fluid that falls up) and `Dilation` (time of its own in an area or for one entity)
 - [x] 1.25.1: [the compatibility list](docs/COMPATIBILITY.md) (15 Fabric mods checked running together); a mixin with several targets and fields of its own translates (Entity Culling)
 - [x] Windows: `build.cmd`, `miracle.cmd`, and one Java build for every OS; `miracle consecrate` installs into Prism anywhere
 - [x] MiracleToolChain specification ([docs/SPEC.md](docs/SPEC.md))

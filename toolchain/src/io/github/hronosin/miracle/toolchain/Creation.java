@@ -92,6 +92,7 @@ public class Creation {
     private static final List<Being<?>> BEINGS = new ArrayList<>();
     private static final List<Shrine<?>> SHRINES = new ArrayList<>();
     private static final List<Vision<?>> VISIONS = new ArrayList<>();
+    private static final List<Spring> SPRINGS = new ArrayList<>();
     /** Filled when the registries are built; read by Sanctuaries and screens. */
     private static final Map<Block, Shrine<?>> SHRINE_OF = new IdentityHashMap<>();
     private static final Map<Object, Vision<?>> VISION_OF = new IdentityHashMap<>();
@@ -132,6 +133,42 @@ public class Creation {
         ITEMS.add(item);
         ITEM_MAKERS.add(null); // a block item: made from its block
         return r;
+    }
+
+    /**
+     * A new fluid, spreading like water until told otherwise: its source, its flowing half, the
+     * block it stands in the world as, and a bucket. See {@link Spring}.
+     */
+    public static Spring fluid(String name) {
+        return fluid(name, Spring.Flow::new);
+    }
+
+    /**
+     * A new fluid whose halves your own {@link Spring.Flow} makes ({@code MyFlow::new}), for one
+     * that behaves differently from water.
+     */
+    public static synchronized Spring fluid(String name, Spring.Flow.Maker maker) {
+        Mods.Mod mod = open("Creation.fluid", name);
+        String ns = namespace(mod.id());
+        for (Relic<Block> b : BLOCKS) {
+            if (b.namespace().equals(ns) && b.path().equals(name)) {
+                throw new IllegalArgumentException(ns + ":" + name + " was already created. Once is enough.");
+            }
+        }
+        relic("Creation.fluid", name + "_bucket"); // checks the bucket's name is free
+        Spring s = new Spring(ns, name, maker);
+        SPRINGS.add(s);
+        BLOCKS.add(s.block);
+        BLOCK_MAKERS.add(p -> Spring.block(s));
+        ITEMS.add(s.bucket);
+        ITEM_MAKERS.add(p -> new net.minecraft.world.item.BucketItem(s.source(),
+                p.craftRemainder(net.minecraft.world.item.Items.BUCKET).stacksTo(1)));
+        return s;
+    }
+
+    /** The fluids mods created, for their looks. */
+    static synchronized List<Spring> springs() {
+        return List.copyOf(SPRINGS);
     }
 
     /**
@@ -297,6 +334,7 @@ public class Creation {
     /** Every id created, in the order the game numbers them. The same on both sides, or they can't play. */
     static synchronized List<String> inventory() {
         List<String> ids = new ArrayList<>();
+        SPRINGS.forEach(s -> ids.add("fluid " + s));
         BLOCKS.forEach(r -> ids.add("block " + r));
         BEINGS.forEach(b -> ids.add("entity " + b));
         ITEMS.forEach(r -> ids.add("item " + r));
@@ -478,6 +516,9 @@ public class Creation {
                 return;
             }
             done = true;
+            for (Spring s : SPRINGS) {
+                s.make();
+            }
             for (int i = 0; i < BLOCKS.size(); i++) {
                 Relic<Block> r = BLOCKS.get(i);
                 ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, r.id());
@@ -517,6 +558,9 @@ public class Creation {
             if (!BLOCKS.isEmpty() || !ITEMS.isEmpty() || !BEINGS.isEmpty() || !SHRINES.isEmpty() || !VISIONS.isEmpty()) {
                 StringBuilder what = new StringBuilder("MiracleToolChain: created " + BLOCKS.size() + " block(s), "
                         + ITEMS.size() + " item(s), " + BEINGS.size() + " kind(s) of entity");
+                if (!SPRINGS.isEmpty()) {
+                    what.append(", ").append(SPRINGS.size()).append(" fluid(s)");
+                }
                 if (!SHRINES.isEmpty() || !VISIONS.isEmpty()) {
                     what.append(", ").append(SHRINES.size()).append(" kind(s) of block entity and ")
                             .append(VISIONS.size()).append(" menu(s)");

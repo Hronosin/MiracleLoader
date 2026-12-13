@@ -708,6 +708,18 @@ expect heretic-model "geometry 64x64: body, rightLeg, leftLeg, head, rightArm, l
 pcli scribe item wafer --model
 expect_code scribe-model-item 1
 expect scribe-model-item "--model is for entities"
+pcli scribe fluid holy_water
+expect_code scribe-fluid 0
+expect scribe-fluid "wrote assets/holy_hops/blockstates/holy_water.json"
+expect scribe-fluid "wrote assets/holy_hops/items/holy_water_bucket.json"
+expect scribe-fluid "wrote data/minecraft/tags/fluid/water.json"
+expect scribe-fluid 'Creation.fluid("holy_water")'
+pcli scribe fluid wine
+out="$(cat "$CLI_HOME/holy-hops/resources/data/minecraft/tags/fluid/water.json")"
+expect scribe-fluid-tag '"holy_hops:flowing_holy_water",'
+expect scribe-fluid-tag '"holy_hops:flowing_wine"'
+out="$(cat "$CLI_HOME/holy-hops/resources/assets/holy_hops/lang/en_us.json")"
+expect scribe-fluid-names '"item.holy_hops.holy_water_bucket": "Holy Water Bucket"'
 pcli scribe particle spark
 expect_code scribe-particle 0
 expect scribe-particle "wrote assets/holy_hops/particles/spark.json"
@@ -894,7 +906,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.26.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.27.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1

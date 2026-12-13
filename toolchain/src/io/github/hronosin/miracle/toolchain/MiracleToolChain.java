@@ -50,6 +50,8 @@ public final class MiracleToolChain implements MiracleMod {
         boolean telepathy = false;
         boolean gestures = false;
         boolean rites = false;
+        boolean fluids = false;
+        boolean joshua = false;
         for (Mods.Mod mod : Mods.all()) {
             if (translated(mod)) {
                 // a Fabric mod translated by OPWGB: under Fabric every mod's data and assets are a
@@ -83,6 +85,7 @@ public final class MiracleToolChain implements MiracleMod {
                 visions |= f.visions();
                 shrineLooks |= f.shrineLooks();
                 spawns |= f.spawns();
+                fluids |= f.fluids();
             }
             if (f.telepathy()) {
                 Faithful.foresee(mod.id(), Telepathy.KEY);
@@ -92,6 +95,10 @@ public final class MiracleToolChain implements MiracleMod {
                 Communion.bind(mod.id(), f.creation()); // both sides need it, and in the same version
             }
             rites |= f.rites();
+            if (f.joshua()) {
+                Faithful.foresee(mod.id(), Joshua.KEY);
+                joshua = true;
+            }
             if (f.gestures()) {
                 Faithful.foresee(mod.id(), Gestures.KEY);
                 gestures = true;
@@ -106,6 +113,12 @@ public final class MiracleToolChain implements MiracleMod {
         }
         if (spawns) {
             Exodus.install(rgct);
+        }
+        if (fluids && client) {
+            Fountain.install(rgct);
+        }
+        if (joshua) {
+            Joshua.install(rgct);
         }
         if (Communion.enabled) {
             Communion.install(rgct, client);

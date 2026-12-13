@@ -14,7 +14,7 @@ import java.util.List;
  */
 public final class Miracle {
 
-    static final String VERSION = "1.26.0";
+    static final String VERSION = "1.27.0";
 
     /** A user error: printed without a stack trace. */
     static final class Heresy extends RuntimeException {
@@ -218,7 +218,7 @@ public final class Miracle {
                   miracle dictionary <v|26.*|>=1.21.11|latest>...  (mappings)  fetch what baking needs; --list
                   miracle bonfire [list|rest [name]]  (backup)  checkpoint the worlds in run/; rest to go back
                   miracle grace ...                         the same, for the Tarnished
-                  miracle scribe item|block|entity <name>  (assets) models, placeholder texture, names, loot table
+                  miracle scribe item|block|entity|fluid <name>  (assets) models, placeholder texture, names, loot table
                       --title "Holy Wafer"   the English name   --force   overwrite
                       --egg zombie           entity: borrow a vanilla spawn egg's look instead of a placeholder
                       --no-egg               entity: no spawn egg, no loot (a projectile, say)

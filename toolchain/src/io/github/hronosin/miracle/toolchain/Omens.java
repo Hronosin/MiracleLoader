@@ -5,6 +5,7 @@ import io.github.hronosin.miracle.rgct.Rgct;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.PlayerChatMessage;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerPlayerGameMode;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -85,7 +86,11 @@ public class Omens {
         BLOCK_BROKEN("blockBroken"),
         ENTITY_HURT("entityHurt"),
         ENTITY_DIED("entityDied"),
-        CLIENT_TICK("clientTick");
+        CLIENT_TICK("clientTick"),
+        DAWN("dawn"),
+        NOON("noon"),
+        DUSK("dusk"),
+        MIDNIGHT("midnight");
 
         final String method;
 
@@ -121,6 +126,32 @@ public class Omens {
     /** After every server tick: 20 times a second, if the server keeps up. */
     public static void serverTick(Consumer<MinecraftServer> handler) {
         Faithful.join("Omens.serverTick", Omen.SERVER_TICK, handler);
+    }
+
+    // --- the day ----------------------------------------------------------------------------
+
+    /**
+     * The sun rises in the overworld (day time 0, 6 in the morning). Handlers get the overworld.
+     * Like the other moments of the day, it fires when the time passes it, once, whether by
+     * ticking or by {@code /time add}; turning time back with {@code /time set} fires nothing.
+     */
+    public static void dawn(Consumer<ServerLevel> handler) {
+        Faithful.join("Omens.dawn", Omen.DAWN, handler);
+    }
+
+    /** Noon in the overworld (day time 6000). */
+    public static void noon(Consumer<ServerLevel> handler) {
+        Faithful.join("Omens.noon", Omen.NOON, handler);
+    }
+
+    /** The sun sets in the overworld (day time 12000). */
+    public static void dusk(Consumer<ServerLevel> handler) {
+        Faithful.join("Omens.dusk", Omen.DUSK, handler);
+    }
+
+    /** Midnight in the overworld (day time 18000). */
+    public static void midnight(Consumer<ServerLevel> handler) {
+        Faithful.join("Omens.midnight", Omen.MIDNIGHT, handler);
     }
 
     // --- players ----------------------------------------------------------------------------
@@ -287,6 +318,31 @@ public class Omens {
                 rgct.target("net.minecraft.server.level.ServerPlayer")
                         .method("die", "(Lnet/minecraft/world/damagesource/DamageSource;)V")
                         .interceptHead(ctx -> hs.forEach(h -> h.accept((LivingEntity) ctx.self(), (DamageSource) ctx.arg(0))));
+            }
+            case DAWN, NOON, DUSK, MIDNIGHT -> {
+                List<Consumer<ServerLevel>> hs = Faithful.list(mod, omen);
+                long mark = switch (omen) {
+                    case DAWN -> 0;
+                    case NOON -> 6000;
+                    case DUSK -> 12000;
+                    default -> 18000;
+                };
+                long[] last = {Long.MIN_VALUE};
+                rgct.target("net.minecraft.server.MinecraftServer")
+                        .method("tickServer", "(Ljava/util/function/BooleanSupplier;)V")
+                        .atReturn(self -> {
+                            MinecraftServer server = (MinecraftServer) self;
+                            long now = Hours.now(server);
+                            long before = last[0];
+                            last[0] = now;
+                            if (Hours.passed(before, now, mark)) {
+                                ServerLevel overworld = server.overworld();
+                                hs.forEach(h -> h.accept(overworld));
+                            }
+                        });
+                rgct.target("net.minecraft.server.MinecraftServer")
+                        .method("stopServer", "()V")
+                        .atHead(self -> last[0] = Long.MIN_VALUE);
             }
             case CLIENT_TICK -> {
                 if (Mods.game().client()) {

@@ -5,7 +5,7 @@
  * unprofessional:
  * <ul>
  *   <li>{@link io.github.hronosin.miracle.toolchain.Omens} / {@link io.github.hronosin.miracle.toolchain.Events}
- *       — things that happen: joins, jumps, chat, ticks, broken blocks, damage, deaths.</li>
+ *       — things that happen: joins, jumps, chat, ticks, broken blocks, damage, deaths, the moments of the day.</li>
  *   <li>{@link io.github.hronosin.miracle.toolchain.Blessings} / {@link io.github.hronosin.miracle.toolchain.Tweaks}
  *       — well-known values with merge rules: jump power, speed, fall damage, damage taken.</li>
  *   <li>{@link io.github.hronosin.miracle.toolchain.Sermons} / {@link io.github.hronosin.miracle.toolchain.ChatCommands}
@@ -21,7 +21,10 @@
  *       {@link io.github.hronosin.miracle.toolchain.Vigil}, an inventory in a
  *       {@link io.github.hronosin.miracle.toolchain.Reliquary}, synced by
  *       {@link io.github.hronosin.miracle.toolchain.Hallowed}); menus and their screens
- *       ({@link io.github.hronosin.miracle.toolchain.Vision}).</li>
+ *       ({@link io.github.hronosin.miracle.toolchain.Vision}); fluids
+ *       ({@link io.github.hronosin.miracle.toolchain.Spring}).</li>
+ *   <li>{@link io.github.hronosin.miracle.toolchain.Joshua} / {@link io.github.hronosin.miracle.toolchain.TickRate}
+ *       — the whole game faster, slower or standing still for a while.</li>
  *   <li>{@link io.github.hronosin.miracle.toolchain.Telepathy} / {@link io.github.hronosin.miracle.toolchain.Networking}
  *       — messages between client and server, batched per tick, watched by the Inquisition.</li>
  *   <li>{@link io.github.hronosin.miracle.toolchain.Gestures} / {@link io.github.hronosin.miracle.toolchain.Keybinds}

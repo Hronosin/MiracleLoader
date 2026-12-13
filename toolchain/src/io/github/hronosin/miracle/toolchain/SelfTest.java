@@ -137,6 +137,12 @@ final class SelfTest {
         check("creation fingerprints follow order", Communion.fingerprint(List.of("item a:b", "item a:c"))
                 != Communion.fingerprint(List.of("item a:c", "item a:b")));
 
+        // the omens of the day: once when time passes the mark, never when it's turned back
+        check("dawn when the day rolls over", Hours.passed(23990, 24010, 0) && !Hours.passed(Long.MIN_VALUE, 24010, 0));
+        check("noon once, on the tick it's reached", Hours.passed(5999, 6000, 6000) && !Hours.passed(6000, 6001, 6000));
+        check("time turned back fires nothing", !Hours.passed(30000, 1000, 6000) && !Hours.passed(1000, 1000, 6000));
+        check("a long jump fires once", Hours.passed(1000, 100000, 18000) && !Hours.passed(13000, 17999, 18000));
+
         // Bedrock geometry -> Java model parts: a zombie's head and right arm, in both editions' numbers.
         Clay.Model zombie = Clay.read("""
                 {"format_version": "1.12.0", "minecraft:geometry": [{

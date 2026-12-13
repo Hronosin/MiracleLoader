@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * {@code miracle scribe item|block|entity <name>} (alias {@code assets}): writes the files a new
+ * {@code miracle scribe item|block|entity|fluid <name>} (alias {@code assets}): writes the files a new
  * item, block or entity needs besides code: model definitions, models, a placeholder texture, the
  * English name, for blocks a blockstate and a loot table that drops the block, and for entities
  * an empty loot table and a spawn egg (its own placeholder, or a vanilla egg's look with
@@ -47,8 +47,8 @@ final class Scribe {
         if (music) {
             throw new Miracle.Heresy("--music is for sounds: miracle scribe sound <name> <file> --music");
         }
-        if (args.size() < 2 || !List.of("item", "block", "entity", "particle", "nebula").contains(args.get(0))) {
-            throw new Miracle.Heresy("scribe what? miracle scribe item <name>, block <name>, entity <name>, particle <name>,"
+        if (args.size() < 2 || !List.of("item", "block", "entity", "particle", "nebula", "fluid").contains(args.get(0))) {
+            throw new Miracle.Heresy("scribe what? miracle scribe item <name>, block <name>, entity <name>, fluid <name>, particle <name>,"
                     + " nebula <name>, or sound <name> <file>");
         }
         if (egg != null && !args.get(0).equals("entity")) {
@@ -97,6 +97,34 @@ final class Scribe {
             kept.forEach(f -> System.out.println("  kept  " + f + " (exists; --force to overwrite)"));
             System.out.println("It is written. " + id + " has its scripture; now make it in code (Event Horizon):"
                     + " Hawking.nebula(\"" + id + "\"). Snowstorm's export can take the file's place as it is.");
+            return 0;
+        }
+        if (kind.equals("fluid")) {
+            // The block is drawn by the fluid's own renderer: its model only names a particle.
+            write(assets.resolve("blockstates/" + name + ".json"), """
+                    {
+                      "variants": { "": { "model": "%s:block/%s" } }
+                    }
+                    """.formatted(ns, name), force, wrote, kept, res);
+            write(assets.resolve("models/block/" + name + ".json"), """
+                    {
+                      "textures": { "particle": "minecraft:block/water_still" }
+                    }
+                    """, force, wrote, kept, res);
+            write(assets.resolve("items/" + name + "_bucket.json"), """
+                    {
+                      "model": { "type": "minecraft:model", "model": "minecraft:item/water_bucket" }
+                    }
+                    """, force, wrote, kept, res);
+            tag(res.resolve("data/minecraft/tags/fluid/water.json"), List.of(id, ns + ":flowing_" + name), wrote, kept, res);
+            lang(assets.resolve("lang/en_us.json"), "block." + ns + "." + name.replace('/', '.'), pretty, force, wrote, kept, res);
+            lang(assets.resolve("lang/en_us.json"), "item." + ns + "." + name.replace('/', '.') + "_bucket", pretty + " Bucket",
+                    force, wrote, kept, res);
+            wrote.forEach(f -> System.out.println("  wrote " + f));
+            kept.forEach(f -> System.out.println("  kept  " + f + " (exists; --force to overwrite)"));
+            System.out.println("It is written. " + id + " has its scripture; now make it in code: Creation.fluid(\"" + name
+                    + "\"). It swims like water: data/minecraft/tags/fluid/water.json says so (lava.json makes it burn)."
+                    + " The bucket borrows the water bucket's look until it has its own.");
             return 0;
         }
         if (kind.equals("item")) {
@@ -206,6 +234,32 @@ final class Scribe {
         }
         Files.createDirectories(file.getParent());
         Files.writeString(file, text);
+        wrote.add(root.relativize(file).toString());
+    }
+
+    /** Adds ids to a tag file, keeping what's there: several fluids share the game's water tag. */
+    private static void tag(Path file, List<String> ids, List<String> wrote, List<String> kept, Path root) throws IOException {
+        List<Object> values = new java.util.ArrayList<>();
+        if (Files.exists(file)) {
+            Object v = Json.get(Json.parse(Files.readString(file)), "values");
+            if (v != null) {
+                values.addAll(Json.arr(v));
+            }
+        }
+        if (values.containsAll(ids)) {
+            kept.add(root.relativize(file).toString());
+            return;
+        }
+        for (String id : ids) {
+            if (!values.contains(id)) {
+                values.add(id);
+            }
+        }
+        Map<String, Object> tag = new java.util.LinkedHashMap<>();
+        tag.put("replace", false);
+        tag.put("values", values);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, Json.write(tag));
         wrote.add(root.relativize(file).toString());
     }
 
