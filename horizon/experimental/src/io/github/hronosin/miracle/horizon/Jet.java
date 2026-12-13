@@ -27,9 +27,10 @@ import net.minecraft.world.phys.Vec3;
  *
  * <p>Its own way of spreading, simpler than the game's: no looking ahead for the way up, it
  * spreads evenly; two sources side by side under a ceiling make a third if its Spring is
- * {@code infinite}. Every block of it is drawn full, ceiling sheets included: the game draws a
- * fluid's surface on top, and a jet has its surface below. On 26.4 it's the same, through a
- * fallback (fluids changed there).
+ * {@code infinite}. It's drawn upside down ({@link JetLooks}): the game's own fluid drawing, its
+ * surface at the bottom of a block, a sheet hanging from the ceiling, its flow running up the
+ * sides. Things in it count as fully in it, however little of it there is. On 26.4 and 1.21.11
+ * it's the same, through fallbacks (fluids and their drawing changed there).
  */
 @Experimental
 public class Jet extends Spring.Flow {
@@ -124,11 +125,7 @@ public class Jet extends Spring.Flow {
         return state.getType() instanceof Spring.Flow f && f.spring() == spring;
     }
 
-    @Override
-    public float getOwnHeight(FluidState state) {
-        return 1f;
-    }
-
+    /** For what's in it, it fills its block: a sheet is as deep at the ceiling as on the floor. Its look keeps its levels. */
     @Override
     public float getHeight(FluidState state, BlockGetter level, BlockPos pos) {
         return 1f;

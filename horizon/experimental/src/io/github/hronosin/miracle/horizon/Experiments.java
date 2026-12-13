@@ -5,7 +5,7 @@ import io.github.hronosin.miracle.toolchain.Omens;
 
 import java.util.function.BiConsumer;
 
-/** What only the experimental channel has, plugged in: Quasar (lights), Dilation (local time); Jet needs no wiring. */
+/** What only the experimental channel has, plugged in: Quasar (lights), Dilation (local time), Jet's look (clients). */
 final class Experiments {
 
     private Experiments() {
@@ -14,6 +14,9 @@ final class Experiments {
     static void transform(Rgct rgct) {
         QuasarWiring.install(rgct);
         DilationWiring.install(rgct);
+        if (io.github.hronosin.miracle.api.Mods.game().client()) {
+            JetLooks.install(rgct);
+        }
     }
 
     static void wire() {
