@@ -23,6 +23,8 @@ public final class Creation {
 
     static native void create();
 
+    static native java.util.List<Spring> springs();
+
     static native void enlistBeings(Function<EntityType<?>, EntityRendererProvider<?>> theirs,
                                     BiConsumer<EntityType<?>, EntityRendererProvider<?>> add);
 

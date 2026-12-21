@@ -29,6 +29,31 @@ Checked in the real game, all of them at once (16, since 1.26): the client start
 | Xaero's World Map | 1.47.2 | yes | client mod | |
 | YACL (Yet Another Config Lib) | 3.9.7 | yes | client mod | |
 
+### On Minecraft 26.4.1
+
+Checked 2026-12-21 with MiracleLoader 1.28.0 (OPWGB 1.5.1, Miracle Embroidery 0.5.0 with its variant for 26.4), the same way: all 16 at once, each in its build for 26.4 (Continuity's 26.3 build says it runs on 26.4 too). The client starts, makes a world and plays through a scripted scene; the dedicated server (with the seven that have a server side) starts and stops cleanly.
+
+| Mod | Version | Client | Server | Seen working |
+|---|---|---|---|---|
+| AppleSkin | 3.0.10 | yes | yes | |
+| Cloth Config | 26.4.173 | yes | yes | |
+| Continuity | 3.0.1 | yes | client mod | |
+| Entity Culling | 1.12.3 | yes | yes | |
+| Entity Model Features | 3.3.16 | yes | client mod | |
+| Entity Texture Features | 7.2.10 | yes | client mod | |
+| FerriteCore | 9.0.0 | yes | yes | |
+| GeckoLib | 5.6 | yes | yes | |
+| Mod Menu | 22.0.0-rc.3 | yes | client mod | |
+| Not Enough Animations | 1.12.8 | yes | client mod | |
+| Placeholder API | 3.3.0 | yes | yes | |
+| Simple Voice Chat | 2.6.28 | yes | yes | Its voice server starts; `/voicechat` answers |
+| Skin Layers 3D | 1.12.0 | yes | client mod | |
+| Xaero's Minimap | 26.6.4 | yes | client mod | The minimap draws |
+| Xaero's World Map | 1.47.5 | yes | client mod | |
+| YACL (Yet Another Config Lib) | 3.9.12 | yes | client mod | |
+
+26.4 builds the client's own registries (entity renderers, particle providers, the debug screen's entries...) before the client starts; OPWGB leaves their freeze for after the Fabric mods start, as it does the game's other registries, and as Fabric API does.
+
 ## Translates, but doesn't run yet
 
 OPWGB translates the whole mod, but something else stops it.

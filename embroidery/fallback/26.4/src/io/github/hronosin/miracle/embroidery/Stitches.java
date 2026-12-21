@@ -1,0 +1,117 @@
+package io.github.hronosin.miracle.embroidery;
+
+import io.github.hronosin.miracle.rgct.Rgct;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.Commands;
+
+import java.util.List;
+
+/**
+ * 26.4: commands come from Commands#registerVanillaCommands into a dispatcher it's handed, the
+ * client's in a SuggestionBox; screens and the HUD are drawn without the mouse and the delta.
+ */
+final class Stitches {
+
+    private static final String GGE = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;";
+    private static final String G = "(" + GGE + ")V";
+    private static final String HUD = "net.minecraft.client.gui.Hud";
+    private static final String SPECTATOR = "net.minecraft.client.gui.components.spectator.SpectatorGui";
+    private static final String BAR = "net.minecraft.client.gui.contextualbar.ContextualBar";
+
+    private record Anchor(String path, String inOwner, String in, String inDesc, String owner, String name, String desc) {
+
+        Anchor(String path, String in, String inDesc, String owner, String name, String desc) {
+            this(path, HUD, in, inDesc, owner, name, desc);
+        }
+    }
+
+    static List<Anchor> anchors() {
+        String player = "Lnet/minecraft/world/entity/player/Player;";
+        return List.of(
+                new Anchor("misc_overlays", "extractRenderState", G, HUD, "extractCameraOverlays", G),
+                new Anchor("crosshair", "extractRenderState", G, HUD, "extractCrosshair", G),
+                new Anchor("spectator_menu", SPECTATOR, "extractRenderState", G, SPECTATOR, "extractHotbar", G),
+                new Anchor("hotbar", "extractHotbarAndDecorations", G, HUD, "extractItemHotbar", G),
+                new Anchor("armor_bar", "extractPlayerHealth", G, HUD, "extractArmor", "(" + GGE + player + "IIII)V"),
+                new Anchor("health_bar", "extractPlayerHealth", G, HUD, "extractHearts", "(" + GGE + player + "IIIIFIIIZ)V"),
+                new Anchor("food_bar", "extractPlayerHealth", G, HUD, "extractFood", "(" + GGE + player + "II)V"),
+                new Anchor("air_bar", "extractPlayerHealth", G, HUD, "extractAirBubbles", "(" + GGE + player + "III)V"),
+                new Anchor("mount_health", "extractHotbarAndDecorations", G, HUD, "extractVehicleHealth", G),
+                new Anchor("info_bar", "extractHotbarAndDecorations", G, BAR, "extractBackground", G),
+                new Anchor("experience_level", "extractHotbarAndDecorations", G, BAR, "extractExperienceLevel",
+                        "(" + GGE + "Lnet/minecraft/client/gui/Font;I)V"),
+                new Anchor("info_bar_foreground", "extractHotbarAndDecorations", G, BAR, "extractRenderState", G),
+                new Anchor("held_item_tooltip", "extractHotbarAndDecorations", G, HUD, "extractSelectedItemName", G),
+                new Anchor("spectator_tooltip", SPECTATOR, "extractRenderState", G, SPECTATOR, "extractAction", G),
+                new Anchor("mob_effects", "extractRenderState", G, HUD, "extractEffects", G),
+                new Anchor("boss_bar", "extractRenderState", G, HUD, "extractBossOverlay", G),
+                new Anchor("sleep", "extractRenderState", G, HUD, "extractSleepOverlay", G),
+                new Anchor("demo_timer", "extractRenderState", G, HUD, "extractDemoOverlay", G),
+                new Anchor("scoreboard", "extractRenderState", G, HUD, "extractScoreboardSidebar", G),
+                new Anchor("overlay_message", "extractRenderState", G, HUD, "extractOverlayMessage", G),
+                new Anchor("title_and_subtitle", "extractRenderState", G, HUD, "extractTitle", G),
+                new Anchor("chat", "extractRenderState", G, HUD, "extractChat", G),
+                new Anchor("player_list", "extractRenderState", G, "net.minecraft.client.gui.components.PlayerTabOverlay",
+                        "extractRenderState", G),
+                new Anchor("subtitles", "extractRenderState", G, HUD, "extractSubtitleOverlay", "(" + GGE + "Z)V"));
+    }
+
+    static String hudDraw() {
+        return G;
+    }
+
+    static void screenDrawing(Rgct rgct, String screen) {
+        rgct.target(screen).method("extractRenderStateWithTooltipAndSubtitles", G)
+                .interceptHead(ctx -> Scenes.extract(0, ctx.self(), ctx.arg(0), null, null, null))
+                .interceptAfterCall(Rgct.call(screen, "extractBackground", G),
+                        ctx -> Scenes.extract(1, ctx.self(), ctx.arg(0), null, null, null))
+                .interceptAfterCall(Rgct.call(screen, "extractRenderState", G),
+                        ctx -> Scenes.extract(2, ctx.self(), ctx.arg(0), null, null, null))
+                .interceptReturn(ctx -> Scenes.extract(3, ctx.self(), ctx.arg(0), null, null, null));
+    }
+
+    static void commands(Rgct rgct, Pattern p, boolean client, List<String> done) {
+        if (p.names("command/v2/CommandRegistrationCallback", "EVENT")) {
+            // the server's tree is built by handing a fresh dispatcher to registerVanillaCommands
+            rgct.target("net.minecraft.commands.Commands")
+                    .method("registerVanillaCommands", "(Lcom/mojang/brigadier/CommandDispatcher;"
+                            + "Lnet/minecraft/commands/Commands$CommandSelection;Lnet/minecraft/commands/CommandBuildContext;)V")
+                    .interceptReturn(ctx -> CommandRegistrationCallback.EVENT.invoker().register(
+                            cast(ctx.arg(0)), (CommandBuildContext) ctx.arg(2), (Commands.CommandSelection) ctx.arg(1)));
+            done.add("commands");
+        }
+        if (client && (p.names("client/command/v2/ClientCommandRegistrationCallback") || p.names("client/command/v2/ClientCommands"))) {
+            rgct.target("net.minecraft.client.multiplayer.ClientSuggestionContext")
+                    .implement("net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource");
+            // the server's commands now arrive at the listener both phases share
+            rgct.target("net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl")
+                    .method("handleCommands", "(Lnet/minecraft/network/protocol/game/ClientboundCommandsPacket;)V")
+                    .atReturn(self -> {
+                        if (self instanceof net.minecraft.client.multiplayer.ClientPacketListener c) {
+                            Typed.made(c);
+                        }
+                    });
+            rgct.target("net.minecraft.client.multiplayer.ClientPacketListener")
+                    .method("sendCommand", "(Ljava/lang/String;)V")
+                    .interceptHead(ctx -> {
+                        if (Typed.sent((net.minecraft.client.multiplayer.ClientPacketListener) ctx.self(), (String) ctx.arg(0))) {
+                            ctx.cancel();
+                        }
+                    })
+                    .and()
+                    .method("sendUnattendedCommand", "(Ljava/lang/String;Lnet/minecraft/client/gui/screens/Screen;)V")
+                    .interceptHead(ctx -> {
+                        if (Typed.sent((net.minecraft.client.multiplayer.ClientPacketListener) ctx.self(), (String) ctx.arg(0))) {
+                            ctx.cancel();
+                        }
+                    });
+            done.add("client commands");
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack> cast(Object d) {
+        return (com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack>) d;
+    }
+}

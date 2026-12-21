@@ -114,6 +114,9 @@ public final class MiracleToolChain implements MiracleMod {
         if (spawns) {
             Exodus.install(rgct);
         }
+        if (fluids) {
+            Baptistery.install(rgct);
+        }
         if (fluids && client) {
             Fountain.install(rgct);
         }

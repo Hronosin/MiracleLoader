@@ -47,7 +47,21 @@ final class Fountain {
                             }
                             return s.color >= 0 ? s.color : s.still != null ? 0xFFFFFF : color;
                         });
+        fog(rgct);
     }
+
+    /** 1.21.11: the fog's color is an int. */
+    static void fog(Rgct rgct) {
+        rgct.target("net.minecraft.client.renderer.fog.environment.WaterFogEnvironment")
+                .method("getBaseColor", "(Lnet/minecraft/client/multiplayer/ClientLevel;Lnet/minecraft/client/Camera;IF)I")
+                .interceptReturn(ctx -> {
+                    int rgb = Spring.fogColor(ctx.arg(0), ctx.arg(1));
+                    if (rgb >= 0) {
+                        ctx.setReturnValue(0xFF000000 | rgb);
+                    }
+                });
+    }
+
 
     static Object withOurs(Object theirs, Object baker) {
         return theirs;

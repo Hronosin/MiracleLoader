@@ -195,6 +195,27 @@ public final class Spring {
         register(flowing, Identifier.fromNamespaceAndPath(namespace, "flowing_" + path));
     }
 
+    /**
+     * The fog color under a created fluid the camera is in: its color, darkened as the game's
+     * water fog is (0xRRGGBB); -1 when the camera isn't in one, or it has no color. Here, not in
+     * Fountain: Fountain is loaded at transform time, and this code names game classes.
+     */
+    static int fogColor(Object level, Object camera) {
+        if (Creation.springs().isEmpty()) {
+            return -1;
+        }
+        net.minecraft.world.level.Level l = (net.minecraft.world.level.Level) level;
+        net.minecraft.world.phys.Vec3 at = ((net.minecraft.client.Camera) camera).position();
+        net.minecraft.core.BlockPos pos = net.minecraft.core.BlockPos.containing(at);
+        net.minecraft.world.level.material.FluidState f = l.getFluidState(pos);
+        if (!(f.getType() instanceof Flow flow) || flow.spring().color < 0
+                || at.y > pos.getY() + f.getHeight(l, pos)) {
+            return -1;
+        }
+        int c = flow.spring().color;
+        return (int) ((c >> 16 & 0xFF) * 0.22f) << 16 | (int) ((c >> 8 & 0xFF) * 0.22f) << 8 | (int) ((c & 0xFF) * 0.22f);
+    }
+
     static void register(Fluid fluid, Identifier id) {
         net.minecraft.core.Registry.register(net.minecraft.core.registries.BuiltInRegistries.FLUID,
                 net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.FLUID, id), fluid);

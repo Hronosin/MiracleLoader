@@ -312,7 +312,6 @@ public final class Build {
         buildJar(Paths.get("embroidery"), embroidery,
                 loaderJar + SEP + toolchain + SEP + OUT.resolve("opwgb.jar") + SEP + widened + SEP + mcCp, libsCp);
         runJar("--create", "--file", OUT.resolve("miracle-embroidery-sources.jar").toString(), "-C", "embroidery/src", ".");
-        preach(embroidery);
 
         say("==> Event Horizon Extension");
         Path horizon = OUT.resolve("event-horizon.jar");
@@ -371,6 +370,7 @@ public final class Build {
             cmd.add(toolchain.toString());
             cmd.add(horizon.toString());
             cmd.add(horizonX.toString());
+            cmd.add(embroidery.toString()); // 26.4's Fabric API has other shapes: its fallbacks make its variant
             for (String m : REAL_MODS) {
                 cmd.add(OUT.resolve(m + ".jar").toString());
             }
@@ -378,6 +378,7 @@ public final class Build {
             run(cmd);
         }
         preach(toolchain); // after baking: baking rewrites the jar
+        preach(embroidery);
         preach(horizon);
         preach(horizonX);
     }

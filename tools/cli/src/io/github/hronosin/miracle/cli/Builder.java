@@ -74,7 +74,8 @@ final class Builder {
                         System.out.println("  fallback/" + v + " skipped: " + v + " is the version the main sources are written for");
                         continue;
                     }
-                    if (!targets.contains(v)) {
+                    // fallback/26.4 also serves 26.4.1, 26.4.2... that have none of their own (6.4)
+                    if (!targets.contains(v) && targets.stream().noneMatch(t -> t.startsWith(v + "."))) {
                         System.out.println("  fallback/" + v + " skipped: " + v + " isn't in targets");
                         continue;
                     }

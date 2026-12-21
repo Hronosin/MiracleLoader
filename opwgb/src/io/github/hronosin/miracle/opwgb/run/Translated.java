@@ -85,6 +85,18 @@ public final class Translated implements MiracleMod {
                                             original.call();
                                         }
                                     });
+                    if (clientDeferred() && has(CLIENT_REGISTRIES)) {
+                        // 26.4 has built-in registries of the client's own (entity renderers, particle
+                        // providers, the debug screen's entries...), made and frozen in the client's
+                        // bootstrap, before the client: their contents made there, their freeze left
+                        // for after the mods start, as Fabric API does
+                        rgct.target(clientRegistries()).method("bootStrap", "()V")
+                                .wrapVoid(Rgct.call(BUILDER, "bootStrap", "()V"),
+                                        (io.github.hronosin.miracle.rgct.Redirect.WrapDo1<Object>) (builder, original) -> {
+                                            builderStep(builder, "createContents");
+                                            clientBuilder = builder;
+                                        });
+                    }
                     if (clientDeferred()) {
                         // the client's main checks the bootstrap too, before it makes the client: later as well
                         rgct.target("net.minecraft.client.main.Main").method("main", "([Ljava/lang/String;)V")
@@ -203,6 +215,10 @@ public final class Translated implements MiracleMod {
 
     private static final List<Translated> ALL = new ArrayList<>();
     private static final String REGISTRIES = "net/minecraft/core/registries/BuiltInRegistries.class";
+    private static final String CLIENT_REGISTRIES = "net/minecraft/client/core/registries/BuiltInClientRegistries.class";
+    private static final String BUILDER = "net.minecraft.core.registries.BuiltinRegistryBuilder";
+    /** The client's registries' builder, its contents made, its freeze waiting for the mods (26.4). */
+    private static volatile Object clientBuilder;
     private static boolean hooked;
     /** What the bootstrap checks once the registries are done: left, with them, for after the mods start. */
     private static final List<String> CHECKS = List.of("net.minecraft.world.item.CreativeModeTabs",
@@ -263,11 +279,38 @@ public final class Translated implements MiracleMod {
                     Class.forName(check, true, loader).getMethod("validate").invoke(null);
                 }
                 Class.forName("net.minecraft.server.Bootstrap", true, loader).getMethod("validate").invoke(null);
+                Object builder = clientBuilder;
+                if (builder != null) {
+                    clientBuilder = null;
+                    builderStep(builder, "freeze");
+                    Object root = Class.forName(clientRegistries(), true, loader).getField("REGISTRY").get(null);
+                    java.lang.reflect.Method validate = builder.getClass().getDeclaredMethod("validate",
+                            Class.forName("net.minecraft.core.Registry", true, loader));
+                    validate.setAccessible(true);
+                    validate.invoke(null, root);
+                }
             } catch (java.lang.reflect.InvocationTargetException e) {
                 throw e.getCause() instanceof RuntimeException r ? r : new IllegalStateException(e.getCause());
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException("OPWGB: can't finish the game's registries after the Fabric mods started", e);
             }
+        }
+    }
+
+    private static String clientRegistries() {
+        return CLIENT_REGISTRIES.replace('/', '.').replace(".class", "");
+    }
+
+    /** One of a BuiltinRegistryBuilder's private steps: createContents or freeze. */
+    private static void builderStep(Object builder, String step) {
+        try {
+            java.lang.reflect.Method m = builder.getClass().getDeclaredMethod(step);
+            m.setAccessible(true);
+            m.invoke(builder);
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            throw e.getCause() instanceof RuntimeException r ? r : new IllegalStateException(e.getCause());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("OPWGB: the game's client registries have no " + step, e);
         }
     }
 

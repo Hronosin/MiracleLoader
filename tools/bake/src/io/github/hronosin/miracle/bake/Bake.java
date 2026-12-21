@@ -170,11 +170,15 @@ public final class Bake {
             Map<String, ClassModel> merged = classes;
             String fb = "";
             List<String> notes = new ArrayList<>();
-            if (fallbacks.containsKey(v.version)) {
-                used.add(v.version);
+            String fbVersion = fallbackVersion(v.version, fallbacks.keySet());
+            if (fbVersion != null) {
+                used.add(fbVersion);
+                if (!fbVersion.equals(v.version)) {
+                    notes.add("             note: fallbacks for " + fbVersion + " used (no fallback/" + v.version + " of its own)");
+                }
                 Fallbacks.Result res;
                 try {
-                    res = Fallbacks.merge(classes, fallbacks.get(v.version), v.version, v.classes::containsKey);
+                    res = Fallbacks.merge(classes, fallbacks.get(fbVersion), v.version, v.classes::containsKey);
                 } catch (IllegalArgumentException ex) {
                     allOk = false;
                     System.out.println(label + "BAD FALLBACK: " + ex.getMessage());
@@ -235,6 +239,24 @@ public final class Bake {
                 + "checked = " + tomlList(checkedOk) + "\n").getBytes(StandardCharsets.UTF_8));
         writeJar(jar, out);
         return allOk;
+    }
+
+    /**
+     * The fallback folder for a version: its own, or else the release it patches (26.4's for 26.4.1,
+     * the longest such prefix winning), so a patch release that changed no API needs no copy.
+     * The dictionary check after merging still catches whatever the patch did change.
+     */
+    static String fallbackVersion(String version, Set<String> available) {
+        if (available.contains(version)) {
+            return version;
+        }
+        String best = null;
+        for (String k : available) {
+            if (version.startsWith(k + ".") && (best == null || k.length() > best.length())) {
+                best = k;
+            }
+        }
+        return best;
     }
 
     /** What the mod's classes look like, for the remapper's inherited-member lookups. */

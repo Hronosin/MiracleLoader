@@ -33,30 +33,10 @@ public final class Scenes {
                     c.onRemove(screen);
                 }
             });
-    public final Event<ScreenEvents.BeforeExtract> beforeExtract = EventFactory.createArrayBacked(ScreenEvents.BeforeExtract.class,
-            callbacks -> (screen, g, x, y, delta) -> {
-                for (ScreenEvents.BeforeExtract c : callbacks) {
-                    c.beforeExtract(screen, g, x, y, delta);
-                }
-            });
-    public final Event<ScreenEvents.AfterBackground> afterBackground = EventFactory.createArrayBacked(ScreenEvents.AfterBackground.class,
-            callbacks -> (screen, g, x, y, delta) -> {
-                for (ScreenEvents.AfterBackground c : callbacks) {
-                    c.afterBackground(screen, g, x, y, delta);
-                }
-            });
-    public final Event<ScreenEvents.AfterForeground> afterForeground = EventFactory.createArrayBacked(ScreenEvents.AfterForeground.class,
-            callbacks -> (screen, g, x, y, delta) -> {
-                for (ScreenEvents.AfterForeground c : callbacks) {
-                    c.afterForeground(screen, g, x, y, delta);
-                }
-            });
-    public final Event<ScreenEvents.AfterExtract> afterExtract = EventFactory.createArrayBacked(ScreenEvents.AfterExtract.class,
-            callbacks -> (screen, g, x, y, delta) -> {
-                for (ScreenEvents.AfterExtract c : callbacks) {
-                    c.afterExtract(screen, g, x, y, delta);
-                }
-            });
+    public final Event<ScreenEvents.BeforeExtract> beforeExtract = beforeExtractEvent();
+    public final Event<ScreenEvents.AfterBackground> afterBackground = afterBackgroundEvent();
+    public final Event<ScreenEvents.AfterForeground> afterForeground = afterForegroundEvent();
+    public final Event<ScreenEvents.AfterExtract> afterExtract = afterExtractEvent();
     public final Event<ScreenEvents.BeforeTick> beforeTick = EventFactory.createArrayBacked(ScreenEvents.BeforeTick.class,
             callbacks -> screen -> {
                 for (ScreenEvents.BeforeTick c : callbacks) {
@@ -120,6 +100,46 @@ public final class Scenes {
     }
 
     /** Drawing: 0 before, 1 after the background, 2 after the foreground, 3 after all. */
+    // The drawing events, made by methods of their own: their shapes change with the game (26.4's
+    // lose the mouse and the tick delta, as the game's screens did), and a fallback makes 26.4's.
+
+    private static Event<ScreenEvents.BeforeExtract> beforeExtractEvent() {
+        return EventFactory.createArrayBacked(ScreenEvents.BeforeExtract.class,
+                callbacks -> (screen, g, x, y, delta) -> {
+                    for (ScreenEvents.BeforeExtract c : callbacks) {
+                        c.beforeExtract(screen, g, x, y, delta);
+                    }
+                });
+    }
+
+    private static Event<ScreenEvents.AfterBackground> afterBackgroundEvent() {
+        return EventFactory.createArrayBacked(ScreenEvents.AfterBackground.class,
+                callbacks -> (screen, g, x, y, delta) -> {
+                    for (ScreenEvents.AfterBackground c : callbacks) {
+                        c.afterBackground(screen, g, x, y, delta);
+                    }
+                });
+    }
+
+    private static Event<ScreenEvents.AfterForeground> afterForegroundEvent() {
+        return EventFactory.createArrayBacked(ScreenEvents.AfterForeground.class,
+                callbacks -> (screen, g, x, y, delta) -> {
+                    for (ScreenEvents.AfterForeground c : callbacks) {
+                        c.afterForeground(screen, g, x, y, delta);
+                    }
+                });
+    }
+
+    private static Event<ScreenEvents.AfterExtract> afterExtractEvent() {
+        return EventFactory.createArrayBacked(ScreenEvents.AfterExtract.class,
+                callbacks -> (screen, g, x, y, delta) -> {
+                    for (ScreenEvents.AfterExtract c : callbacks) {
+                        c.afterExtract(screen, g, x, y, delta);
+                    }
+                });
+    }
+
+    /** One of the drawing events, {@code when} 0 to 3: before, after the background, after the foreground, after. */
     static void extract(int when, Object screen, Object graphics, Object x, Object y, Object delta) {
         Scenes s = peek(screen);
         if (s == null) {

@@ -43,7 +43,21 @@ final class Stitches {
     private static final String BAR = "net.minecraft.client.gui.contextualbar.ContextualBar";
 
     /** A game HUD element: the call that draws it, in which of the Hud's methods (its first argument the graphics). */
-    private record Anchor(String path, String in, String inDesc, String owner, String name, String desc) {
+    private record Anchor(String path, String inOwner, String in, String inDesc, String owner, String name, String desc) {
+
+        Anchor(String path, String in, String inDesc, String owner, String name, String desc) {
+            this(path, HUD, in, inDesc, owner, name, desc);
+        }
+    }
+
+    /** The game's HUD elements, where each is drawn: 26.4 draws them without the delta, a fallback. */
+    static List<Anchor> anchors() {
+        return ANCHORS;
+    }
+
+    /** The descriptor of Hud#extractRenderState, where the HUD is drawn. */
+    static String hudDraw() {
+        return GGE_DT;
     }
 
     private static final List<Anchor> ANCHORS = List.of(
@@ -87,36 +101,7 @@ final class Stitches {
         ticks(rgct, p, client, done);
         players(rgct, p, client, done);
         networking(rgct, p, client, done);
-        if (p.names("command/v2/CommandRegistrationCallback", "EVENT")) {
-            rgct.target("net.minecraft.commands.Commands")
-                    .method("<init>", "(Lnet/minecraft/commands/Commands$CommandSelection;Lnet/minecraft/commands/CommandBuildContext;)V")
-                    .interceptReturn(ctx -> CommandRegistrationCallback.EVENT.invoker().register(
-                            ((Commands) ctx.self()).getDispatcher(), (CommandBuildContext) ctx.arg(1),
-                            (Commands.CommandSelection) ctx.arg(0)));
-            done.add("commands");
-        }
-        if (client && (p.names("client/command/v2/ClientCommandRegistrationCallback") || p.names("client/command/v2/ClientCommands"))) {
-            rgct.target("net.minecraft.client.multiplayer.ClientSuggestionProvider")
-                    .implement("net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource");
-            rgct.target("net.minecraft.client.multiplayer.ClientPacketListener")
-                    .method("handleCommands", "(Lnet/minecraft/network/protocol/game/ClientboundCommandsPacket;)V")
-                    .atReturn(self -> Typed.made((net.minecraft.client.multiplayer.ClientPacketListener) self))
-                    .and()
-                    .method("sendCommand", "(Ljava/lang/String;)V")
-                    .interceptHead(ctx -> {
-                        if (Typed.sent((net.minecraft.client.multiplayer.ClientPacketListener) ctx.self(), (String) ctx.arg(0))) {
-                            ctx.cancel();
-                        }
-                    })
-                    .and()
-                    .method("sendUnattendedCommand", "(Ljava/lang/String;Lnet/minecraft/client/gui/screens/Screen;)V")
-                    .interceptHead(ctx -> {
-                        if (Typed.sent((net.minecraft.client.multiplayer.ClientPacketListener) ctx.self(), (String) ctx.arg(0))) {
-                            ctx.cancel();
-                        }
-                    });
-            done.add("client commands");
-        }
+        commands(rgct, p, client, done);
         if (p.names("resource/v1/ResourceLoader")) {
             if (client) {
                 rgct.target("net.minecraft.server.packs.resources.ReloadableResourceManager")
@@ -329,9 +314,14 @@ final class Stitches {
                     .atReturn(self -> Wire.Client.joined(self));
         }
         if (client && p.names("client/networking/v1/ClientPlayConnectionEvents", "DISCONNECT")) {
-            rgct.target("net.minecraft.client.multiplayer.ClientPacketListener")
+            // declared by ClientCommonPacketListenerImpl, which the configuration phase's listener shares
+            rgct.target("net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl")
                     .method("onDisconnect", "(Lnet/minecraft/network/DisconnectionDetails;)V")
-                    .atHead(self -> Wire.Client.left(self));
+                    .atHead(self -> {
+                        if (self instanceof net.minecraft.client.multiplayer.ClientPacketListener) {
+                            Wire.Client.left(self);
+                        }
+                    });
         }
         if (p.names("networking/v1/ServerPlayConnectionEvents") || p.names("client/networking/v1/ClientPlayConnectionEvents")) {
             done.add("connections");
@@ -342,7 +332,6 @@ final class Stitches {
         if (p.names("client/screen/v1/ScreenEvents") || p.names("client/screen/v1/Screens")) {
             String screen = "net.minecraft.client.gui.screens.Screen";
             String gui = "net.minecraft.client.gui.Gui";
-            String draw = "(" + GGE + "IIF)V";
             for (String m : List.of("init", "resize")) {
                 rgct.target(screen).method(m, "(II)V")
                         .interceptHead(ctx -> Scenes.beforeInit(ctx.self(), ctx.arg(0), ctx.arg(1)))
@@ -354,13 +343,7 @@ final class Stitches {
                     .interceptAfterCall(tick, ctx -> Scenes.tick(ctx.self(), false));
             rgct.target(gui).method("setScreen", "(L" + screen.replace('.', '/') + ";)V")
                     .interceptCall(Rgct.call(screen, "removed", "()V"), ctx -> Scenes.removed(ctx.self()));
-            rgct.target(screen).method("extractRenderStateWithTooltipAndSubtitles", draw)
-                    .interceptHead(ctx -> Scenes.extract(0, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)))
-                    .interceptAfterCall(Rgct.call(screen, "extractBackground", draw),
-                            ctx -> Scenes.extract(1, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)))
-                    .interceptAfterCall(Rgct.call(screen, "extractRenderState", draw),
-                            ctx -> Scenes.extract(2, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)))
-                    .interceptReturn(ctx -> Scenes.extract(3, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)));
+            screenDrawing(rgct, screen);
             done.add("screens");
         }
         if (p.namesUnder("client/renderer/v1/")) {
@@ -413,7 +396,7 @@ final class Stitches {
             done.add("model loading");
         }
         if (p.names("client/rendering/v1/InvalidateRenderStateCallback")) {
-            rgct.target("net.minecraft.client.renderer.LevelRenderer").method("allChanged", "()V")
+            rgct.target("net.minecraft.client.renderer.LevelRenderer").method("resetLevelRenderData", "()V")
                     .interceptHead(ctx -> net.fabricmc.fabric.api.client.rendering.v1.InvalidateRenderStateCallback.EVENT.invoker().onInvalidate());
             done.add("render state invalidated");
         }
@@ -436,17 +419,17 @@ final class Stitches {
             done.add("keys");
         }
         if (p.names("client/rendering/v1/hud/HudElementRegistry")) {
-            rgct.target(HUD).method("extractRenderState", GGE_DT)
+            rgct.target(HUD).method("extractRenderState", hudDraw())
                     .interceptHead(ctx -> Hoop.first(ctx.arg(0)))
                     .interceptReturn(ctx -> Hoop.last(ctx.arg(0)));
             int anchors = 0;
-            for (Anchor a : ANCHORS) {
+            for (Anchor a : anchors()) {
                 if (!p.names("client/rendering/v1/hud/VanillaHudElements", a.path().toUpperCase(java.util.Locale.ROOT))) {
                     continue;               // no mod goes before or after it
                 }
                 String path = a.path();
                 Rgct.Call call = Rgct.call(a.owner(), a.name(), a.desc());
-                rgct.target(HUD).method(a.in(), a.inDesc())
+                rgct.target(a.inOwner()).method(a.in(), a.inDesc())
                         .interceptCall(call, ctx -> Hoop.before(path, ctx.arg(0)))
                         .interceptAfterCall(call, ctx -> Hoop.after(path, ctx.arg(0)));
                 anchors++;
@@ -462,5 +445,54 @@ final class Stitches {
                             (Redirect.ModifyHere<List<?>>) (list, here) -> Pip.extend(list, here));
             done.add("picture-in-picture renderers");
         }
+    }
+
+    /**
+     * Commands, the server's and the client's. Their machinery changed with 26.4 (no dispatcher
+     * kept by Commands, the client's commands in a SuggestionBox): 26.4 has a fallback.
+     */
+    static void commands(Rgct rgct, Pattern p, boolean client, List<String> done) {
+        if (p.names("command/v2/CommandRegistrationCallback", "EVENT")) {
+            rgct.target("net.minecraft.commands.Commands")
+                    .method("<init>", "(Lnet/minecraft/commands/Commands$CommandSelection;Lnet/minecraft/commands/CommandBuildContext;)V")
+                    .interceptReturn(ctx -> CommandRegistrationCallback.EVENT.invoker().register(
+                            ((Commands) ctx.self()).getDispatcher(), (CommandBuildContext) ctx.arg(1),
+                            (Commands.CommandSelection) ctx.arg(0)));
+            done.add("commands");
+        }
+        if (client && (p.names("client/command/v2/ClientCommandRegistrationCallback") || p.names("client/command/v2/ClientCommands"))) {
+            rgct.target("net.minecraft.client.multiplayer.ClientSuggestionProvider")
+                    .implement("net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource");
+            rgct.target("net.minecraft.client.multiplayer.ClientPacketListener")
+                    .method("handleCommands", "(Lnet/minecraft/network/protocol/game/ClientboundCommandsPacket;)V")
+                    .atReturn(self -> Typed.made((net.minecraft.client.multiplayer.ClientPacketListener) self))
+                    .and()
+                    .method("sendCommand", "(Ljava/lang/String;)V")
+                    .interceptHead(ctx -> {
+                        if (Typed.sent((net.minecraft.client.multiplayer.ClientPacketListener) ctx.self(), (String) ctx.arg(0))) {
+                            ctx.cancel();
+                        }
+                    })
+                    .and()
+                    .method("sendUnattendedCommand", "(Ljava/lang/String;Lnet/minecraft/client/gui/screens/Screen;)V")
+                    .interceptHead(ctx -> {
+                        if (Typed.sent((net.minecraft.client.multiplayer.ClientPacketListener) ctx.self(), (String) ctx.arg(0))) {
+                            ctx.cancel();
+                        }
+                    });
+            done.add("client commands");
+        }
+    }
+
+    /** A screen's drawing, the four moments ScreenEvents has. 26.4 draws without the mouse and the delta: a fallback. */
+    static void screenDrawing(Rgct rgct, String screen) {
+        String draw = "(" + GGE + "IIF)V";
+        rgct.target(screen).method("extractRenderStateWithTooltipAndSubtitles", draw)
+                .interceptHead(ctx -> Scenes.extract(0, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)))
+                .interceptAfterCall(Rgct.call(screen, "extractBackground", draw),
+                        ctx -> Scenes.extract(1, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)))
+                .interceptAfterCall(Rgct.call(screen, "extractRenderState", draw),
+                        ctx -> Scenes.extract(2, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)))
+                .interceptReturn(ctx -> Scenes.extract(3, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)));
     }
 }

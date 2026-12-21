@@ -62,6 +62,8 @@ import java.util.regex.Pattern;
  *   <li>constructors and static initializers of the partial class are dropped too;</li>
  *   <li>a <b>named nested class</b> is whole, not partial: it replaces the real nested class of
  *       the same name (header, fields, constructors and all), or is added;</li>
+ *   <li>so is a top-level class that names a superclass or an interface the real one doesn't
+ *       have (since 1.28): a header can't be patched method by method;</li>
  *   <li>anonymous and local classes, and lambda bodies, are renamed
  *       ({@code Outer$fallback$<v>$1}, {@code lambda$fallback$<v>$...}) so they can't collide with
  *       the real class's.</li>
@@ -169,6 +171,12 @@ final class Fallbacks {
             if (!mainNames.contains(host)) {
                 out.put(path, f);
                 notes.add("added class " + Remapper.dotted(name));
+            } else if (name.equals(host) && headerDiffers(main.get(path), f)) {
+                // a class whose own header changed (another superclass or interfaces) can't be
+                // patched method by method: the fallback's is the whole class
+                out.put(path, f);
+                notes.add("replaced class " + Remapper.dotted(name) + " (it names a superclass or interface the real one lacks: whole)");
+                mergedHosts.add(host);
             } else if (name.equals(host)) {
                 out.put(path, cf.parse(mergeClass(cf, main.get(path), f, replaced, added, notes, gameHas)));
                 mergedHosts.add(host);
@@ -180,6 +188,22 @@ final class Fallbacks {
         }
         prune(cf, out, mergedHosts, fromFallback, notes);
         return new Result(out, replaced[0], added[0], notes);
+    }
+
+    /**
+     * Whether a top-level fallback class names a superclass or an interface the real one doesn't
+     * have. Leaving them out (as partial classes do, to compile without implementing them) isn't
+     * a header of its own; naming new ones is.
+     */
+    static boolean headerDiffers(ClassModel real, ClassModel partial) {
+        String a = real.superclass().map(c -> c.asInternalName()).orElse("");
+        String b = partial.superclass().map(c -> c.asInternalName()).orElse("");
+        if (!b.equals("java/lang/Object") && !b.isEmpty() && !a.equals(b)) {
+            return true;
+        }
+        Set<String> ia = new TreeSet<>();
+        real.interfaces().forEach(i -> ia.add(i.asInternalName()));
+        return partial.interfaces().stream().anyMatch(i -> !ia.contains(i.asInternalName()));
     }
 
     // --- one partial class ------------------------------------------------------------------------

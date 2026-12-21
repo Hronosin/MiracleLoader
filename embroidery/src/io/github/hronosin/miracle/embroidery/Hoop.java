@@ -87,12 +87,17 @@ public final class Hoop {
             if (b != null) {
                 all(b, g);
             }
-            s.element().extractRenderState(g, delta);
+            draw(s.element(), g, delta);
             List<Stitch> a = AFTER.get(s.id());
             if (a != null) {
                 all(a, g);
             }
         }
+    }
+
+    /** One element drawn. 26.4's HudElement updates with the delta and draws without it: a fallback. */
+    private static void draw(HudElement element, GuiGraphicsExtractor g, net.minecraft.client.DeltaTracker delta) {
+        element.extractRenderState(g, delta);
     }
 
     /** What's in the hoop: for the log. */
