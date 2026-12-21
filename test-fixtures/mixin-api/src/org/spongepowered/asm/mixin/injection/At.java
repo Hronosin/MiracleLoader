@@ -16,7 +16,11 @@ public @interface At {
 
     String[] args() default {};
 
+    String slice() default "";
+
     Shift shift() default Shift.NONE;
+
+    int by() default 0;
 
     enum Shift {
         NONE, BEFORE, AFTER, BY

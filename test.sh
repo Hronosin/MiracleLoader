@@ -82,6 +82,12 @@ expect vanilla "Found 0 mod(s)."
 expect vanilla "Vanilla, but with extra steps."
 expect vanilla "Steve jumps"
 expect vanilla "[FakeMinecraft] pantry shelf=jar2#3"
+expect vanilla "[FakeMinecraft] pantry jars=7/e lids=10"
+expect vanilla "[FakeMinecraft] pantry tag=plain stamp=-"
+expect vanilla "[FakeMinecraft] pantry crate=[crate]"
+expect vanilla "[FakeMinecraft] pantry tins=1|23"
+expect vanilla "[FakeMinecraft] pantry pail=pail!"
+expect vanilla "[FakeMinecraft] pantry sort=jjjjjjj"
 expect vanilla "[FakeMinecraft] done"
 expect vanilla "[FakeMinecraft] shelf=apple,cake weight=10 label=shelf of alex sound=creak biggest=7 shout=ALEX"
 expect vanilla "Cool :D"                                              # the last word of a good ending
@@ -906,7 +912,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.28.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.29.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1252,6 +1258,13 @@ expect opwgb-shelf "[shelfmod] twin: a Pantry labelled"                         
 expect opwgb-shelf "[shelfmod] pantry: add's result kept, total 32"                              # INVOKE_ASSIGN: after the store
 expect opwgb-shelf "[shelfmod] pantry: before the room's sum, n 3"                               # MixinExtras expressions: before a sum,
 expect opwgb-shelf "[FakeMinecraft] pantry shelf=jar1107<#3>"                                      # @(a field) in it, after a store, a lambda; @ModifyVariable at STORE, LOAD
+expect opwgb-shelf "[FakeMinecraft] pantry jars=7/16 lids=21"                                    # method = "*": every method with the call, or the constant
+expect opwgb-shelf "[FakeMinecraft] pantry tag=fancy plain stamp=stamped"                         # interfaces' defaults overridden and called as super: the game's, the mod's
+expect opwgb-shelf "[shelfmod] pantry: a list about to be made"                                  # @Inject at a NEW: before its constructor's call,
+expect opwgb-shelf "[FakeMinecraft] pantry crate=list made"                                      # and after it (shift AFTER), cancelled
+expect opwgb-shelf "[FakeMinecraft] pantry tins=1|t230"                                          # slices: a call and a constant, only in their part of the method
+expect opwgb-shelf "[FakeMinecraft] pantry pail=pail picked"                                     # shift = BY: 3 past the call, after the store, the local read
+expect opwgb-shelf "[FakeMinecraft] pantry sort=labelled jjjjj"                                  # comparisons changed: != null (jumped on ==), a loop's <
 expect opwgb-shelf "shelf(I)Ljava/lang/String;   intercept@CALL load of room #0 <- shelfmod"
 expect opwgb-shelf "shelf(I)Ljava/lang/String;   intercept@AFTER_CALL store to room #0 <- shelfmod"     # the store, as RGCT names it
 expect opwgb-shelf "stock(I)Ljava/lang/String;   intercept@AFTER_CALL store to total #1 <- shelfmod"    # INVOKE_ASSIGN: the second store to total

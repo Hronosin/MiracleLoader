@@ -70,15 +70,17 @@ What OPWGB says the mod needs, the biggest things first. `miracle exhume <jar>` 
 
 | Mod | Version | What it needs |
 |---|---|---|
-| Sodium | 0.9.4 | The rest of Fabric API's renderer (the submit API, fluid rendering); wildcard targets; `super` of an interface's default |
-| Sodium Extra | 0.9.7 | A wrap of more than 9 values; a `@ModifyReturnValue` with an extra argument |
-| Iris | 1.11.7 | A comparison in an expression; a wrapped method of 10 values; Sodium |
-| Lithium | 0.26.4 | Fabric API's lookup and transfer APIs; slices; `super` of an interface's default; a few other mixin features |
-| More Culling | 1.9.2 | Fabric API's Indigo renderer's insides (it reaches into them); `@Inject` at a `NEW`; a constructor's field worked out from other things |
-| ImmediatelyFast | 1.17.1 | `CTOR_HEAD`; a wildcard target; a wrap of 13 values |
-| JEI | 31.24.0 | More Fabric API events (chat messages, recipes synced); item extras Fabric API adds to the game |
-| Jade | 26.3.5 | More Fabric API events (client entities, tags loaded); the lookup API; item and block extras; `@Share` in a `@WrapMethod` |
-| Architectury | 22.1.7 | Data attachments, biome modifications, more events; `shift = BY` |
+| Sodium | 0.9.4 | The rest of Fabric API's renderer (the submit API, fluid rendering); the mixins translate |
+| Sodium Extra | 0.9.10 | Mixin's `Args` class; Sodium |
+| Iris | 1.12.5 | `extend-enum` in an access widener (4 formats of its own); Sodium |
+| Lithium | 0.27.1 | Fabric API's lookup and transfer APIs; `@ModifyConstant` of a class (an `instanceof`); `@ModifyVariable` at a `NEW` |
+| More Culling | 1.10.0-beta.1 | Fabric API's Indigo renderer's insides (it reaches into them); `@ModifyArg` in a lambda |
+| ImmediatelyFast | 1.18.0 | `CTOR_HEAD` |
+| JEI | 32.5.0.18 | More Fabric API events (chat messages, recipes synced); item extras Fabric API adds to the game; the mixins translate |
+| Jade | 26.4.3 | More Fabric API events (client entities, tags loaded); the lookup API; item and block extras; the mixins translate |
+| Architectury | 23.3.4 | Data attachments, biome modifications, more events; a field target without its type |
+
+As `miracle exhume` read them against 26.4.1 with OPWGB 1.6.0 (their builds for 26.4).
 
 Fabric API itself (0.167.0) translates too, but there's no need: Embroidery is the Fabric API mods get.
 

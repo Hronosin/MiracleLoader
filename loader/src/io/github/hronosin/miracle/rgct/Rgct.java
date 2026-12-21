@@ -229,6 +229,66 @@ public final class Rgct {
         return new Call("java.lang.Object", LOAD + local, "()" + descriptor, false);
     }
 
+    /** A comparison the code jumps on ({@link #compare}): {@code <compare>}, the operator, {@code :} and its form. */
+    static final String COMPARE = "<compare>";
+
+    /**
+     * A comparison of two values the patched method's code jumps on ({@code if (a != b)},
+     * {@code while (i < n)}), as a call to hook (since 1.29): it acts as a static call
+     * {@code boolean compare(T a, T b)} giving {@code a operator b}, the code then going on by what
+     * it gave. {@code modifyResult} changes the outcome, {@code wrap} gets the values and the
+     * comparison as {@code original}; the hooks at a call and {@code redirect} don't take it.
+     * {@code operator} is one of {@code == != < >= > <=}, as the source writes it: javac jumps on
+     * the opposite ({@code if (a != b) {...}} is {@code if_acmpeq} past the block), and either
+     * matches, the value always the operator's as named. {@code descriptor}: {@code "I"} for ints
+     * (booleans, chars, bytes and shorts are ints in the code), any reference type for two objects
+     * ({@code ==} and {@code !=} only, by identity). Every match counts for {@code encore}. A
+     * comparison of longs, floats or doubles (two instructions in the code) isn't named yet.
+     *
+     * <pre>{@code
+     * .modifyResult(Rgct.compare("!=", "Ljava/lang/Object;"), (Boolean differ) -> differ || force)
+     * }</pre>
+     */
+    public static Call compare(String operator, String descriptor) {
+        ClassDesc type = ClassDesc.ofDescriptor(descriptor);
+        boolean ints = descriptor.equals("I") || descriptor.equals("Z") || descriptor.equals("C") || descriptor.equals("B")
+                || descriptor.equals("S");
+        if (!ints && type.isPrimitive()) {
+            throw new IllegalArgumentException("a comparison of " + descriptor + ": RGCT names ints and objects only");
+        }
+        return compareCall(operator, ints ? "2" : "2a", ints ? "(II)Z" : "(Ljava/lang/Object;Ljava/lang/Object;)Z", !ints);
+    }
+
+    /** An int compared to zero, as javac writes {@code if (x > 0)} and a boolean tested: see {@link #compare}. */
+    public static Call compareToZero(String operator) {
+        return compareCall(operator, "0", "(I)Z", false);
+    }
+
+    /** An object compared to null ({@code ==} or {@code !=}): see {@link #compare}. */
+    public static Call compareToNull(String operator) {
+        return compareCall(operator, "null", "(Ljava/lang/Object;)Z", true);
+    }
+
+    private static Call compareCall(String operator, String form, String descriptor, boolean identity) {
+        if (!java.util.List.of("==", "!=", "<", ">=", ">", "<=").contains(operator)
+                || identity && !operator.equals("==") && !operator.equals("!=")) {
+            throw new IllegalArgumentException("the operator " + operator + ": " + (identity ? "== or !=" : "== != < >= > <="));
+        }
+        return new Call("java.lang.Object", COMPARE + operator + ":" + form, descriptor, false);
+    }
+
+    /** The operator a comparison is false for: {@code ==} and {@code !=}, {@code <} and {@code >=}, {@code >} and {@code <=}. */
+    static String inverse(String operator) {
+        return switch (operator) {
+            case "==" -> "!=";
+            case "!=" -> "==";
+            case "<" -> ">=";
+            case ">=" -> "<";
+            case ">" -> "<=";
+            default -> ">";
+        };
+    }
+
     /**
      * A lambda or a method reference the patched method makes ({@code this::canHit},
      * {@code x -> x.isAlive()}), named by the method it runs: its class, name and descriptor (a

@@ -4,7 +4,7 @@ package net.minecraft.world.level;
  * A pantry: locals for OPWGB's translations of {@code @Local}, {@code @ModifyVariable} and old-style
  * local capture to read and set; private statics and a secret for its sesames to open.
  */
-public class Pantry extends Cupboard {
+public class Pantry extends Cupboard implements Labelled {
     private static int made;
     private final String secret;
     private int jars = 7;
@@ -58,6 +58,55 @@ public class Pantry extends Cupboard {
 
     private String jarName(int k) {
         return "#" + k;
+    }
+
+    /** The same call in two methods, and a constant in one: something for a translated mixin's {@code method = "*"}. */
+    public String jars() {
+        return Integer.toHexString(jars) + "/" + Integer.toHexString(jars * 2);
+    }
+
+    public String lids() {
+        return Integer.toHexString(jars + 9);
+    }
+
+    /** A list made: something for a translated mixin's {@code @Inject} at a {@code NEW}. */
+    public String crate() {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        l.add("crate");
+        return l.toString();
+    }
+
+    /** One call three times, a mark between: something for a translated mixin's slices. */
+    public String tins() {
+        String a = String.valueOf(1);
+        String mark = "|".trim();
+        String b = String.valueOf(2);
+        String c = String.valueOf(3);
+        return a + mark + b + c;
+    }
+
+    private String label;
+
+    /** Comparisons the code jumps on: something for a translated mixin's comparison expressions. */
+    public String sort() {
+        StringBuilder out = new StringBuilder();
+        if (label != null) {
+            out.append("labelled ");
+        }
+        for (int i = 0; i < jars; i++) {
+            out.append('j');
+        }
+        return out.toString();
+    }
+
+    /** A call's result, cast and kept: something for a translated mixin's {@code shift = BY}. */
+    public String pail() {
+        String held = (String) pick();
+        return held + "!";
+    }
+
+    private Object pick() {
+        return "pail";
     }
 
     /** An override: something for a translated mixin's super call to get past. */

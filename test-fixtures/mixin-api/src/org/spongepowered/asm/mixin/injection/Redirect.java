@@ -11,5 +11,7 @@ import java.lang.annotation.Target;
 public @interface Redirect {
     String[] method() default {};
 
+    Slice slice() default @Slice;
+
     At at();
 }

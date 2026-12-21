@@ -74,8 +74,26 @@ final class Frames {
         List<CodeElement> code = mm.code().orElseThrow().elementList();
         List<Integer> out = new ArrayList<>();
         int seen = 0;
+        java.util.ArrayDeque<String> made = new java.util.ArrayDeque<>();     // news whose constructor isn't called yet
         for (int i = 0; i < code.size(); i++) {
+            if (kind.equals("new")) {
+                // a new: its constructor's call (not super(...) or this(...)), desc "?" for any of them
+                boolean hit = false;
+                if (code.get(i) instanceof java.lang.classfile.instruction.NewObjectInstruction n) {
+                    made.push(n.className().asInternalName());
+                } else if (code.get(i) instanceof InvokeInstruction ii && ii.opcode() == Opcode.INVOKESPECIAL
+                        && ii.name().equalsString("<init>") && !made.isEmpty() && made.peek().equals(ii.owner().asInternalName())) {
+                    made.pop();
+                    hit = ii.owner().asInternalName().equals(owner) && (desc.equals("?") || ii.type().equalsString(desc));
+                }
+                if (hit && (nth < 0 || seen++ == nth)) {
+                    out.add(i);
+                }
+                continue;
+            }
             boolean hit = switch (code.get(i)) {
+                case java.lang.classfile.instruction.ConstantInstruction ci when kind.equals("constant") ->
+                        constant(ci, desc, name);
                 case InvokeInstruction ii when kind.equals("call") -> ii.owner().asInternalName().equals(owner)
                         && ii.name().equalsString(name) && ii.type().equalsString(desc);
                 case FieldInstruction fi when kind.equals("harvest") || kind.equals("sow") ->
@@ -88,6 +106,19 @@ final class Frames {
             }
         }
         return out;
+    }
+
+    /** Whether a constant load is this one: of this type ({@code I}, {@code J}, {@code F}, {@code D}, a String) and value. */
+    static boolean constant(java.lang.classfile.instruction.ConstantInstruction ci, String type, String value) {
+        Object v = ci.constantValue();
+        boolean sameType = switch (type) {
+            case "I" -> v instanceof Integer;
+            case "J" -> v instanceof Long;
+            case "F" -> v instanceof Float;
+            case "D" -> v instanceof Double;
+            default -> v instanceof String;
+        };
+        return sameType && String.valueOf(v).equals(value);
     }
 
     /** The locals in scope at {@code at}, {@code this} aside, by slot: the arguments first. Null without a local variable table. */

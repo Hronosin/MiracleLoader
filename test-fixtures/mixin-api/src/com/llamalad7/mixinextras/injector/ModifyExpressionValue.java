@@ -14,4 +14,6 @@ public @interface ModifyExpressionValue {
     String[] method() default {};
 
     At[] at();
+
+    org.spongepowered.asm.mixin.injection.Slice[] slice() default {};
 }

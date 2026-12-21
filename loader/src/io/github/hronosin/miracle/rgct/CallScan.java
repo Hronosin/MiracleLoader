@@ -82,6 +82,15 @@ final class CallScan {
             if (isLambda()) {               // the pseudo-call's type is the object made's, which strings don't say
                 return ii.name().equalsString(name) && ii.owner().asInternalName().equals(owner);
             }
+            if (isCompare()) {              // the operator as named, or the one the code jumps on: its inverse
+                String site = ii.name().stringValue();
+                if (!site.startsWith(Rgct.COMPARE) || !ii.type().equalsString(desc)) {
+                    return false;
+                }
+                String op = site.substring(Rgct.COMPARE.length(), site.indexOf(':'));
+                String form = site.substring(site.indexOf(':'));
+                return name.equals(Rgct.COMPARE + op + form) || name.equals(Rgct.COMPARE + Rgct.inverse(op) + form);
+            }
             if (!ii.name().equalsString(name) || !ii.type().equalsString(desc)) {
                 return false;
             }
@@ -94,7 +103,7 @@ final class CallScan {
                 }
                 String site = ii.owner().asInternalName();
                 return (site.equals(owner) || supers != null && supers.isSubtype(site, owner))
-                        && (supers == null || isField() || isElement() || isConstant() || isStore() || isLoad() || supers.has(owner, name, desc));   // strings name a real method, or nothing
+                        && (supers == null || isField() || isElement() || isConstant() || isStore() || isLoad() || isCompare() || supers.has(owner, name, desc));   // strings name a real method, or nothing
             }
             Opcode want = switch (kind) {
                 case MethodHandleInfo.REF_invokeStatic -> Opcode.INVOKESTATIC;
@@ -125,6 +134,15 @@ final class CallScan {
         }
 
         /** A store to a local ({@link Rgct#store}): a pseudo-method {@code <store>name (T)V}. */
+        boolean isCompare() {
+            return name.startsWith(Rgct.COMPARE);
+        }
+
+        /** A comparison's operator, as named. */
+        String operator() {
+            return name.substring(Rgct.COMPARE.length(), name.indexOf(':'));
+        }
+
         boolean isStore() {
             return name.startsWith(Rgct.STORE);
         }
@@ -150,6 +168,10 @@ final class CallScan {
         }
 
         private String what() {
+            if (isCompare()) {
+                String form = name.substring(name.indexOf(':') + 1);
+                return "comparison " + operator() + (form.equals("0") ? " 0" : form.equals("null") ? " null" : form.equals("2a") ? " of objects" : " of ints");
+            }
             if (isStore()) {
                 return "store to " + name.substring(Rgct.STORE.length());
             }

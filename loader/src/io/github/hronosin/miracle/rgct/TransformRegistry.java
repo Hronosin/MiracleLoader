@@ -300,13 +300,13 @@ public final class TransformRegistry {
             throw new IllegalArgumentException("mod '" + modId + "', hook at a call in " + className + "#" + method + ": "
                     + e.getMessage().replace("the call to redirect", "the call"), e);
         }
-        if (member.isNew()) {
-            throw new IllegalArgumentException("mod '" + modId + "', hook at a call in " + className + "#" + method + ": "
-                    + member.label() + " is a new, which hooks at a call don't take: redirect it (Foo::new) instead");
-        }
         if (member.isLambda()) {
             throw new IllegalArgumentException("mod '" + modId + "', hook at a call in " + className + "#" + method + ": "
                     + member.label() + " is a lambda made: modifyResult takes it, the hooks at a call don't");
+        }
+        if (member.isCompare()) {
+            throw new IllegalArgumentException("mod '" + modId + "', hook at a call in " + className + "#" + method + ": "
+                    + member.label() + " is a comparison: modifyResult and wrap take it, the hooks at a call don't");
         }
 
         if (member.encore() >= 0) {         // call.encore(n): the same as the nth argument
@@ -345,7 +345,7 @@ public final class TransformRegistry {
             throw new IllegalArgumentException("mod '" + modId + "', redirect in " + className + "#" + method + ": "
                     + e.getMessage(), e);
         }
-        if (member.isStore() || member.isLoad() || member.isLambda()) {
+        if (member.isStore() || member.isLoad() || member.isLambda() || member.isCompare()) {
             throw new IllegalArgumentException("mod '" + modId + "', redirect in " + className + "#" + method + ": "
                     + member.label() + " can't be redirected");
         }
@@ -396,6 +396,9 @@ public final class TransformRegistry {
         if (member.isStore() || member.isLoad()) {
             throw new IllegalArgumentException(who + member.label() + " is a " + (member.isStore() ? "store" : "load")
                     + ": atCall or afterCall it");
+        }
+        if (member.isCompare() && kind != Wraps.Kind.MODIFY_RESULT && kind != Wraps.Kind.WRAP) {
+            throw new IllegalArgumentException(who + member.label() + " is a comparison: modifyResult and wrap take it");
         }
         if (member.isLambda() && kind != Wraps.Kind.MODIFY_RESULT) {
             throw new IllegalArgumentException(who + member.label() + " is a lambda made: only modifyResult takes it");
@@ -1402,6 +1405,7 @@ public final class TransformRegistry {
         private final boolean fields;     // a patch here names a field: field instructions are looked at too
         private final boolean constants;  // a patch here names a constant: constant loads are looked at too
         private final boolean stores;     // a hook here is at a store to a local: stores are looked at too
+        private final boolean compares;   // a wrap here is of a comparison: conditional jumps are looked at too
         private final boolean loads;      // a hook here is at a load of a local: loads are looked at too
         private final boolean lambdas;    // a patch here names a lambda made: invokedynamic is looked at too
         private final Set<String> elementFields;   // array fields whose element reads a patch here names
@@ -1414,6 +1418,8 @@ public final class TransformRegistry {
         private int scopeAhead;                 // 1 after a store: the stored local's scope starts at the next element
         private boolean superJustCalled;
         private final java.util.ArrayDeque<String> newsOpen = new java.util.ArrayDeque<>();
+        /** The classes of the {@code new}s whose constructors aren't called yet: a constructor call made of one is a new's. */
+        private final java.util.ArrayDeque<String> newsMade = new java.util.ArrayDeque<>();
 
         Injector(MethodShape shape, int[] headIds, int[] returnIds, int headSite, int returnSite,
                  List<RedirectPatch> redirects, Map<RedirectPatch, int[]> calls, NewPlan news, Supers supers,
@@ -1427,6 +1433,7 @@ public final class TransformRegistry {
             this.stores = atCalls.stream().anyMatch(a -> a.call().isStore());
             this.loads = atCalls.stream().anyMatch(a -> a.call().isLoad());
             this.lambdas = wraps.stream().anyMatch(w -> w.call().isLambda());
+            this.compares = wraps.stream().anyMatch(w -> w.call().isCompare());
             Set<String> elements = new HashSet<>();
             java.util.stream.Stream.of(redirects.stream().map(RedirectPatch::call), wraps.stream().map(WrapPatch::call),
                             atCalls.stream().map(AtCall::call)).flatMap(x -> x)
@@ -1475,6 +1482,15 @@ public final class TransformRegistry {
         @Override
         public void accept(CodeBuilder b, CodeElement e) {
             at++;
+            // a constructor call that makes a new's object (not super(...) or this(...)): hooks at the new go there
+            boolean ofNew = false;
+            if (e instanceof java.lang.classfile.instruction.NewObjectInstruction n) {
+                newsMade.push(n.className().asInternalName());
+            } else if (e instanceof InvokeInstruction init && init.opcode() == java.lang.classfile.Opcode.INVOKESPECIAL
+                    && init.name().equalsString("<init>") && !newsMade.isEmpty() && newsMade.peek().equals(init.owner().asInternalName())) {
+                newsMade.pop();
+                ofNew = true;
+            }
             if (shape.isCtor() && !made) {
                 if (superJustCalled) {
                     made = true;
@@ -1515,7 +1531,8 @@ public final class TransformRegistry {
                     : e instanceof java.lang.classfile.instruction.ConstantInstruction c && constants ? asConstant(c)
                     : e instanceof java.lang.classfile.instruction.StoreInstruction st && stores ? asStore(st)
                     : e instanceof java.lang.classfile.instruction.LoadInstruction ld && loads ? asLoad(ld)
-                    : e instanceof java.lang.classfile.instruction.InvokeDynamicInstruction indy && lambdas ? asLambda(indy) : null;
+                    : e instanceof java.lang.classfile.instruction.InvokeDynamicInstruction indy && lambdas ? asLambda(indy)
+                    : e instanceof java.lang.classfile.instruction.BranchInstruction br && compares ? asCompare(br) : null;
             boolean lambdaMade = ii != null && ii.name().stringValue().startsWith(Rgct.LAMBDA);
             if (lambdaMade) {
                 b.with(e);                      // a lambda made: made first, then what's made is changed
@@ -1531,7 +1548,7 @@ public final class TransformRegistry {
                 }
             }
             if (ii != null && (!redirects.isEmpty() || !atCalls.isEmpty() || !wraps.isEmpty())) {
-                List<AtCall> here = newLayers != null ? List.of() : callsHere(ii);
+                List<AtCall> here = ofNew ? callsAtNew((InvokeInstruction) e) : newLayers != null ? List.of() : callsHere(ii);
                 for (AtCall a : here) {
                     before(b, a);
                 }
@@ -1544,6 +1561,24 @@ public final class TransformRegistry {
                     }
                 }
                 List<WrapPatch> layers = newLayers != null ? newLayers : wrapsHere(ii);
+                java.lang.classfile.instruction.BranchInstruction jump = null;
+                boolean inverted = false;
+                if (!layers.isEmpty() && ii.name().stringValue().startsWith(Rgct.COMPARE)) {
+                    // a comparison: the value is the operator's as the first wrap names it, the jump by what it gave
+                    jump = (java.lang.classfile.instruction.BranchInstruction) e;
+                    String named = layers.getFirst().call().operator();
+                    inverted = !ii.name().stringValue().startsWith(Rgct.COMPARE + named + ":");
+                    String op = named;
+                    List<WrapPatch> same = layers.stream().filter(w -> w.call().operator().equals(op)).toList();
+                    if (same.size() < layers.size()) {
+                        Log.warn("RGCT: " + shape.label() + ": wraps name one comparison as " + named
+                                + " and as its inverse; the inverse's are left out");
+                        layers = same;
+                    }
+                    if (inverted) {
+                        ii = asCompare(jump, named);
+                    }
+                }
                 // The arguments (and receiver) are already on the stack, exactly as the call wanted them.
                 if (!layers.isEmpty()) {
                     boolean receiver = ii.opcode() != java.lang.classfile.Opcode.INVOKESTATIC;
@@ -1581,6 +1616,13 @@ public final class TransformRegistry {
                     b.invokedynamic(DynamicCallSiteDesc.of(BOOTSTRAP_WRAP, "wrap", type, site, original(ii)));
                     if (array >= 0) {
                         writeBack(b, array, 0, locals);
+                    }
+                    if (jump != null) {
+                        if (inverted) {
+                            b.ifeq(jump.target());          // the code jumps when the comparison named is false
+                        } else {
+                            b.ifne(jump.target());
+                        }
                     }
                 } else if (replaced != null) {
                     b.invokedynamic(DynamicCallSiteDesc.of(BOOTSTRAP, "redirect", replaced.siteType(ii), replaced.id()));
@@ -1699,6 +1741,52 @@ public final class TransformRegistry {
             return InvokeInstruction.of(java.lang.classfile.Opcode.INVOKESTATIC, ref);
         }
 
+        /**
+         * A conditional jump as the comparison it makes, the call it acts as: {@code static boolean
+         * <compare>op:form(T, T)}, {@code op} the one the code jumps on ({@code operator}: that one
+         * instead), {@code form} {@code 2} for two ints, {@code 2a} two objects, {@code 0} an int
+         * against zero, {@code null} an object against null. Null for a jump that compares nothing.
+         */
+        private static InvokeInstruction asCompare(java.lang.classfile.instruction.BranchInstruction br) {
+            return asCompare(br, null);
+        }
+
+        private static InvokeInstruction asCompare(java.lang.classfile.instruction.BranchInstruction br, String operator) {
+            String op;
+            String form;
+            switch (br.opcode()) {
+                case IF_ICMPEQ -> { op = "=="; form = "2"; }
+                case IF_ICMPNE -> { op = "!="; form = "2"; }
+                case IF_ICMPLT -> { op = "<"; form = "2"; }
+                case IF_ICMPGE -> { op = ">="; form = "2"; }
+                case IF_ICMPGT -> { op = ">"; form = "2"; }
+                case IF_ICMPLE -> { op = "<="; form = "2"; }
+                case IF_ACMPEQ -> { op = "=="; form = "2a"; }
+                case IF_ACMPNE -> { op = "!="; form = "2a"; }
+                case IFEQ -> { op = "=="; form = "0"; }
+                case IFNE -> { op = "!="; form = "0"; }
+                case IFLT -> { op = "<"; form = "0"; }
+                case IFGE -> { op = ">="; form = "0"; }
+                case IFGT -> { op = ">"; form = "0"; }
+                case IFLE -> { op = "<="; form = "0"; }
+                case IFNULL -> { op = "=="; form = "null"; }
+                case IFNONNULL -> { op = "!="; form = "null"; }
+                default -> {
+                    return null;
+                }
+            }
+            String desc = switch (form) {
+                case "2" -> "(II)Z";
+                case "2a" -> "(Ljava/lang/Object;Ljava/lang/Object;)Z";
+                case "0" -> "(I)Z";
+                default -> "(Ljava/lang/Object;)Z";
+            };
+            var pool = java.lang.classfile.constantpool.ConstantPoolBuilder.of();
+            var ref = pool.methodRefEntry(pool.classEntry(ConstantDescs.CD_Object),
+                    pool.nameAndTypeEntry(Rgct.COMPARE + (operator != null ? operator : op) + ":" + form, MethodTypeDesc.ofDescriptor(desc)));
+            return InvokeInstruction.of(java.lang.classfile.Opcode.INVOKESTATIC, ref);
+        }
+
         /** A constructor call ({@code new}) as the call it acts as: {@code static T <new>(args)}, the object made and returned. */
         private static InvokeInstruction asNew(InvokeInstruction init) {
             var pool = java.lang.classfile.constantpool.ConstantPoolBuilder.of();
@@ -1760,6 +1848,10 @@ public final class TransformRegistry {
                 return java.lang.constant.DynamicConstantDesc.ofNamed(ConstantDescs.BSM_INVOKE, "identity",
                         ConstantDescs.CD_MethodHandle, IDENTITY_HANDLE, type);
             }
+            if (name.startsWith(Rgct.COMPARE)) {               // a comparison: Comparisons' method for it
+                return MethodHandleDesc.ofMethod(DirectMethodHandleDesc.Kind.STATIC, ClassDesc.of(Comparisons.class.getName()),
+                        Comparisons.method(name.substring(Rgct.COMPARE.length())), ii.typeSymbol());
+            }
             if (name.equals(NEW)) {                            // a new: the constructor, making the object
                 return MethodHandleDesc.ofConstructor(ii.owner().asSymbol(), ii.typeSymbol().parameterArray());
             }
@@ -1810,6 +1902,29 @@ public final class TransformRegistry {
                     continue;
                 }
                 // each group counts its call's sites in the method's order: k is this one's
+                int k = seen.get(a)[0];
+                seen.get(a)[0]++;
+                if (a.nth() < 0 || a.nth() == k) {
+                    out.add(a);
+                    a.patches().forEach(h -> callHits.get(h)[0]++);
+                }
+            }
+            return out;
+        }
+
+        /**
+         * The hooks at a new (since 1.29) whose constructor call this is: right before it, its arguments
+         * made (as Mixin's {@code @At("NEW")} comes before them, a caveat), and right after it, the object made.
+         */
+        private List<AtCall> callsAtNew(InvokeInstruction init) {
+            if (atCalls.isEmpty()) {
+                return List.of();
+            }
+            List<AtCall> out = new ArrayList<>();
+            for (AtCall a : atCalls) {
+                if (!a.call().isNew() || !a.call().matches(init)) {
+                    continue;
+                }
                 int k = seen.get(a)[0];
                 seen.get(a)[0]++;
                 if (a.nth() < 0 || a.nth() == k) {

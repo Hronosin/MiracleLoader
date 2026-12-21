@@ -685,8 +685,31 @@ public final class Expressions {
     // --- matching ------------------------------------------------------------------------------------
 
     /** What matched: the instructions targeted ({@code @(...)}'s, or the whole's last one). */
-    record Match(List<Node> targets) {
+    record Match(List<Node> targets, String compared) {
+        Match(List<Node> targets) {
+            this(targets, null);
+        }
     }
+
+    /** The comparison operator {@code ex} targets as written (its {@code @(...)}'s, or the whole), or null. */
+    private static String compared(Ex ex, boolean whole) {
+        if (ex instanceof Target t) {
+            return t.inner() instanceof Bin b && COMPARISONS.contains(b.op()) ? b.op() : null;
+        }
+        if (whole) {
+            return ex instanceof Bin b && COMPARISONS.contains(b.op()) ? b.op() : null;
+        }
+        return switch (ex) {
+            case Bin b -> {
+                String l = compared(b.left(), false);
+                yield l != null ? l : compared(b.right(), false);
+            }
+            case Unary u -> compared(u.x(), false);
+            default -> null;
+        };
+    }
+
+    private static final List<String> COMPARISONS = List.of("==", "!=", "<", ">", "<=", ">=");
 
     /** Every match of {@code ex} in the code, in order. */
     static List<Match> find(Ex ex, List<Node> code, Map<String, Def> defs, MethodModel mm) {
@@ -695,7 +718,7 @@ public final class Expressions {
         for (Node n : code) {
             List<Node> targets = new ArrayList<>();
             if (matches(ex, n, defs, locals, targets)) {
-                out.add(new Match(targets.isEmpty() ? List.of(n) : targets));
+                out.add(new Match(targets.isEmpty() ? List.of(n) : targets, compared(ex, targets.isEmpty())));
             }
         }
         return out;
@@ -986,6 +1009,7 @@ public final class Expressions {
         String why = null;
         int matched = 0;
         List<Node> targets = new ArrayList<>();
+        Map<Node, String> compared = new java.util.IdentityHashMap<>();     // a comparison's operator, as written
         for (String t : texts) {
             Ex ex;
             try {
@@ -995,6 +1019,9 @@ public final class Expressions {
             }
             for (Match m : find(ex, code, defs, tm)) {
                 targets.addAll(m.targets());
+                if (m.compared() != null) {
+                    m.targets().forEach(n -> compared.put(n, m.compared()));
+                }
             }
         }
         targets.sort(java.util.Comparator.comparingInt(Node::at));
@@ -1004,7 +1031,9 @@ public final class Expressions {
             }
             matched++;
             String[] reason = new String[1];
-            Point p = point(targets.get(k), tm, inject, reason);
+            Point p = !inject && targets.get(k).kind().equals("compare")
+                    ? comparison(targets.get(k), tm, compared.get(targets.get(k)), reason)
+                    : point(targets.get(k), tm, inject, reason);
             if (p == null) {
                 why = reason[0];
                 continue;
@@ -1079,6 +1108,45 @@ public final class Expressions {
                 nth(code, i, x -> code.get(x) instanceof LoadInstruction y && Arrays.equals(local, locals.at(y.slot(), x))), false, i);
     }
 
+    /**
+     * Mixin's {@code shift = BY}: the point right before the instruction {@code by} instructions off
+     * element {@code i} of {@code tm} (negative: before it), as RGCT names it: before a call, a field,
+     * a constant or a load there, or right after the store (or call) just before it. Null if none.
+     */
+    public static Point shifted(MethodModel tm, int i, int by) {
+        List<CodeElement> code = tm.code().orElseThrow().elementList();
+        int j = i;
+        for (int left = Math.abs(by); left > 0; ) {
+            j += by > 0 ? 1 : -1;
+            if (j < 0 || j >= code.size()) {
+                return null;
+            }
+            if (code.get(j) instanceof java.lang.classfile.Instruction) {
+                left--;
+            }
+        }
+        while (j < code.size() && !(code.get(j) instanceof java.lang.classfile.Instruction)) {
+            j++;                                        // labels and line numbers: the instruction they come before
+        }
+        if (j >= code.size()) {
+            return null;
+        }
+        Point here = code.get(j) instanceof LoadInstruction ? beforeLoad(tm, j)
+                : code.get(j) instanceof StoreInstruction ? null : direct(j, tm);
+        if (here != null) {
+            return here;
+        }
+        int p = j - 1;
+        while (p >= 0 && !(code.get(p) instanceof java.lang.classfile.Instruction)) {
+            p--;
+        }
+        if (p < 0) {
+            return null;
+        }
+        Point before = direct(p, tm);
+        return before == null || before.kind().equals("lambda") ? null : before.later();
+    }
+
     /** The point as {@code Rgct} names it, for a report: {@code Rgct.store("total", "I").encore(0)}. */
     public static String describe(Point p) {
         String o = p.owner().replace('/', '.');
@@ -1089,9 +1157,63 @@ public final class Expressions {
             case "new" -> "Rgct.construct(\"" + o + "\", \"" + p.desc() + "\")";
             case "store" -> "Rgct.store(\"" + p.name() + "\", \"" + p.desc() + "\")";
             case "load" -> "Rgct.load(\"" + p.name() + "\", \"" + p.desc() + "\")";
+            case "compare" -> switch (p.desc()) {
+                case "(II)Z" -> "Rgct.compare(\"" + p.name() + "\", \"I\")";
+                case "(I)Z" -> "Rgct.compareToZero(\"" + p.name() + "\")";
+                case "(Ljava/lang/Object;)Z" -> "Rgct.compareToNull(\"" + p.name() + "\")";
+                default -> "Rgct.compare(\"" + p.name() + "\", \"Ljava/lang/Object;\")";
+            };
             default -> "Rgct.lambda(\"" + o + "\", \"" + p.name() + "\", \"" + p.desc() + "\")";
         };
         return call + ".encore(" + p.nth() + ")";
+    }
+
+    /**
+     * A comparison the code jumps on, as RGCT names it ({@code Rgct.compare}): the operator as
+     * written ({@code op}), its form in the descriptor: {@code (II)Z}, two objects, {@code (I)Z}
+     * against zero, {@code (Ljava/lang/Object;)Z} against null. Null for one of longs, floats or doubles.
+     */
+    static Point comparison(Node target, MethodModel mm, String op, String[] why) {
+        List<CodeElement> code = mm.code().orElseThrow().elementList();
+        if (!(code.get(target.at()) instanceof BranchInstruction br)) {
+            why[0] = "the expression comes to a comparison RGCT can't find the jump of";
+            return null;
+        }
+        String desc = form(br.opcode());
+        if (desc == null) {
+            why[0] = "the expression comes to a comparison of longs, floats or doubles, which RGCT doesn't hook yet";
+            return null;
+        }
+        if (op == null) {
+            op = target.name();
+        }
+        String jump = target.name();
+        String o = op;
+        boolean objects = desc.contains("Object");
+        if (objects && !o.equals("==") && !o.equals("!=")) {
+            why[0] = "the expression compares objects with " + o;
+            return null;
+        }
+        int nth = nth(code, target.at(), i -> code.get(i) instanceof BranchInstruction b && desc.equals(form(b.opcode()))
+                && (jump.equals(jumpOp(b.opcode())) || inverse(jump).equals(jumpOp(b.opcode()))));
+        return new Point("compare", "-", o, desc, MethodTypeDesc.ofDescriptor(desc).parameterCount(), false, nth, false, target.at());
+    }
+
+    /** A jump's comparison as RGCT's descriptor for it; null for none it names. */
+    private static String form(Opcode op) {
+        return switch (op) {
+            case IF_ICMPEQ, IF_ICMPNE, IF_ICMPLT, IF_ICMPGE, IF_ICMPGT, IF_ICMPLE -> "(II)Z";
+            case IF_ACMPEQ, IF_ACMPNE -> "(Ljava/lang/Object;Ljava/lang/Object;)Z";
+            case IFEQ, IFNE, IFLT, IFGE, IFGT, IFLE -> "(I)Z";
+            case IFNULL, IFNONNULL -> "(Ljava/lang/Object;)Z";
+            default -> null;
+        };
+    }
+
+    /** The operator a jump jumps on. */
+    private static String jumpOp(Opcode op) {
+        String c = comparison(op);
+        return c == null ? "" : c.substring(c.indexOf(':') + 1).replaceFirst("^2", "");
     }
 
     /** The point for {@code target}, or null when RGCT names nothing there (the reason in {@code why[0]}). */

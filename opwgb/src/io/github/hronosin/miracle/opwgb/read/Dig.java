@@ -394,7 +394,8 @@ public final class Dig {
                     && !ii.owner().asInternalName().equals(self)) {
                 items.add(ii.isInterface()
                         ? new Item("super call", m.methodName().stringValue(), ii.owner().asInternalName() + "." + ii.name().stringValue(),
-                                Verdict.NEEDS, "calls an interface's default as super: not yet")
+                                Verdict.OK, ii.owner().asInternalName().replace('/', '.') + ".super." + ii.name().stringValue()
+                                + "(): the interface's default, the graft's super (the graft extends the mixin's interfaces)")
                         : new Item("super call", m.methodName().stringValue(), ii.owner().asInternalName() + "." + ii.name().stringValue(),
                                 Verdict.OK, "super." + ii.name().stringValue() + "(): a super limb (@Limb(superMethod))"));
                 return;
@@ -448,7 +449,8 @@ public final class Dig {
             if (meth.startsWith("/")) {
                 return new Item(what, handler, target, Verdict.NEEDS, "a pattern target (/regex/)");
             }
-            if (meth.contains("*") && !meth.equals("<init>*") && !meth.matches("[^*]+\\*")) {    // name*: every overload, fine
+            if (meth.contains("*") && !meth.equals("<init>*") && !meth.matches("[^*]+\\*") && !meth.equals("*")) {
+                // name*: every overload, and *: every method that has the point (since 1.29), fine
                 return new Item(what, handler, target, Verdict.NEEDS, "a wildcard target (" + meth + ")");
             }
         }
@@ -471,13 +473,14 @@ public final class Dig {
             }
             return new Item(what, handler, target, Verdict.NEEDS, missing);
         }
-        if (slice) {
+        if (slice && (kind.equals("@ModifyConstant") || !List.of("INVOKE", "FIELD", "NEW", "CONSTANT").contains(atValue))) {
             return new Item(what, handler, target, Verdict.NEEDS, "a slice: only part of the method");
         }
         if (locals && !kind.equals("@Inject")) {
             return new Item(what, handler, target, Verdict.NEEDS, "old-style local capture (LocalCapture) on a " + kind);
         }
-        String here = sugarLocals || locals ? ", locals by name" : "";
+        String here = (sugarLocals || locals ? ", locals by name" : "")
+                + (slice ? ", in a slice: the points there, by their place in the method (encore)" : "");
         if (atValue.equals("MIXINEXTRAS:EXPRESSION")) {
             return expression(what, handler, target, kind, m, at, methods, game, targets, here);
         }
@@ -487,10 +490,17 @@ public final class Dig {
                 case "RETURN" -> ok(what, handler, target, "interceptReturn" + here);
                 case "TAIL" -> tail(what, handler, target, methods, game, targets, here);
                 case "INVOKE", "FIELD" -> call == null || call.endsWith(".element()") ? needs(what, handler, target, "a target it can't read: " + atTarget)
-                        : shift.equals("BY") ? needs(what, handler, target, "an intercept some instructions off a call (shift BY)")
+                        : shift.equals("BY") ? new Item(what, handler, target, Verdict.CAVEAT, "intercept at the point "
+                                + intValue(element(at, "by"), 0) + " instructions off " + call + enc
+                                + ", as RGCT names it there (a call, a field, a store, a load)" + here)
                         : shift.equals("AFTER") ? ok(what, handler, target, "interceptAfterCall(" + call + enc + ")" + here)
                         : ok(what, handler, target, "interceptCall(" + call + enc + ")" + here);
                 case "INVOKE_ASSIGN" -> assign(what, handler, target, atTarget, at, enc, here);
+                case "NEW" -> call == null ? needs(what, handler, target, "a target it can't read: " + atTarget)
+                        : shift.equals("BY") ? needs(what, handler, target, "an intercept some instructions off a new (shift BY)")
+                        : shift.equals("AFTER") ? ok(what, handler, target, "interceptAfterCall(" + call + enc + "): the object made" + here)
+                        : new Item(what, handler, target, Verdict.CAVEAT, "interceptCall(" + call + enc
+                                + "): before the constructor's call, its arguments made, not before them" + here);
                 default -> needs(what, handler, target, "@At(\"" + atValue + "\")");
             };
             case "@Redirect" -> call == null ? needs(what, handler, target, at == null ? "no @At" : "@At(\"" + atValue + "\")")
@@ -594,6 +604,9 @@ public final class Dig {
                     String point = Expressions.describe(p);
                     if (!inject && (p.kind().equals("store") || p.kind().equals("lambda") && !kind.equals("@ModifyExpressionValue"))) {
                         return needs(what, handler, target, "the expression comes to " + point + ", which a " + kind + " can't change");
+                    }
+                    if (p.kind().equals("compare") && !kind.equals("@ModifyExpressionValue") && !kind.equals("@WrapOperation")) {
+                        return needs(what, handler, target, "the expression comes to " + point + ", which a " + kind + " doesn't take yet");
                     }
                     where.add(inject ? (p.after() ? "interceptAfterCall(" : "interceptCall(") + point + ")" : verb + "(" + point + ")");
                 }

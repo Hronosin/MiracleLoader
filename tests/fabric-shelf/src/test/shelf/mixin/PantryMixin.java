@@ -10,6 +10,7 @@ import com.llamalad7.mixinextras.sugar.ref.LocalIntRef;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import net.minecraft.world.level.Cupboard;
 import net.minecraft.world.level.Pantry;
+import net.minecraft.world.level.Labelled;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -22,6 +23,7 @@ import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.Slice;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
@@ -31,7 +33,7 @@ import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
  * changed argument, injections around a call, static @Shadows and what the target inherits.
  */
 @Mixin(Pantry.class)
-public abstract class PantryMixin extends Cupboard {
+public abstract class PantryMixin extends Cupboard implements Labelled, test.shelf.Stamped {
     @Shadow
     private static int made;
 
@@ -73,6 +75,81 @@ public abstract class PantryMixin extends Cupboard {
     @ModifyConstant(method = "stock", constant = @Constant(intValue = 1))
     private int pantry$addTwo(int one) {
         return one + 1;
+    }
+
+    /** A comparison against null, javac jumping on the opposite (Lithium's and Iris's case): always labelled. */
+    @ModifyExpressionValue(method = "sort", at = @At("MIXINEXTRAS:EXPRESSION"))
+    @Definition(id = "label", field = "Lnet/minecraft/world/level/Pantry;label:Ljava/lang/String;")
+    @Expression("this.label != null")
+    private boolean pantry$labelled(boolean labelled) {
+        return true;
+    }
+
+    /** A loop's comparison of two ints: two rounds fewer. */
+    @ModifyExpressionValue(method = "sort", at = @At("MIXINEXTRAS:EXPRESSION"))
+    @Definition(id = "i", local = @Local(type = int.class, name = "i"))
+    @Definition(id = "jars", field = "Lnet/minecraft/world/level/Pantry;jars:I")
+    @Expression("i < this.jars")
+    private boolean pantry$fewer(boolean more, @Local(name = "i") int i) {
+        return more && i < 5;
+    }
+
+    /** Three instructions past the call (the cast, the store): the local kept (Architectury's case). */
+    @Inject(method = "pail", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Pantry;pick()Ljava/lang/Object;",
+            shift = At.Shift.BY, by = 3), cancellable = true)
+    private void pantry$picked(CallbackInfoReturnable<String> cir, @Local String held) {
+        cir.setReturnValue(held + " picked");
+    }
+
+    /** Only the calls between the mark and the second valueOf (Lithium's case): b's alone. */
+    @Redirect(method = "tins", at = @At(value = "INVOKE", target = "Ljava/lang/String;valueOf(I)Ljava/lang/String;"),
+            slice = @Slice(from = @At(value = "INVOKE", target = "Ljava/lang/String;trim()Ljava/lang/String;"),
+                    to = @At(value = "INVOKE", target = "Ljava/lang/String;valueOf(I)Ljava/lang/String;", ordinal = 1)))
+    private String pantry$tin(int n) {
+        return "t" + n;
+    }
+
+    /** A constant after the mark: c's 3. */
+    @ModifyExpressionValue(method = "tins", at = @At(value = "CONSTANT", args = "intValue=3"),
+            slice = @Slice(from = @At(value = "INVOKE", target = "Ljava/lang/String;trim()Ljava/lang/String;")))
+    private int pantry$thirty(int three) {
+        return three * 10;
+    }
+
+    /** Before a new (its constructor's call): More Culling's and Lithium's case. */
+    @Inject(method = "crate", at = @At(value = "NEW", target = "java/util/ArrayList"))
+    private void pantry$beforeList(CallbackInfoReturnable<String> cir) {
+        System.out.println("[shelfmod] pantry: a list about to be made");
+    }
+
+    /** After it, the object made: cancelled with a value of its own. */
+    @Inject(method = "crate", at = @At(value = "NEW", target = "()Ljava/util/ArrayList;", shift = At.Shift.AFTER), cancellable = true)
+    private void pantry$afterList(CallbackInfoReturnable<String> cir) {
+        cir.setReturnValue("list made");
+    }
+
+    /** An inherited default of the game's interface, overridden, and called as super (Sodium's putBakedQuad). */
+    @Override
+    public String tag() {
+        return "fancy " + Labelled.super.tag();
+    }
+
+    /** The mod's own interface's default, overridden, and called as super (Lithium's case). */
+    @Override
+    public String stamp() {
+        return test.shelf.Stamped.super.stamp() + "ed";
+    }
+
+    /** Every method that calls it (Sodium's case): jars and lids, written in octal instead. */
+    @Redirect(method = "*", at = @At(value = "INVOKE", target = "Ljava/lang/Integer;toHexString(I)Ljava/lang/String;"))
+    private String pantry$octal(int n) {
+        return Integer.toOctalString(n);
+    }
+
+    /** Every method that has the constant (ImmediatelyFast's case): only lids. */
+    @ModifyConstant(method = "*", constant = @Constant(intValue = 9))
+    private int pantry$ten(int nine) {
+        return 10;
     }
 
     @ModifyExpressionValue(method = "stock", at = @At(value = "CONSTANT", args = "intValue=2"))

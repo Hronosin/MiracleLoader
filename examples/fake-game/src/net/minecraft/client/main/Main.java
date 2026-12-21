@@ -40,8 +40,23 @@ public class Main {
         System.out.println("[FakeMinecraft] pantry=" + pantry.stock(3) + " count=" + pantry.count("figs") + " secret=" + pantry.reveal());
         System.out.println("[FakeMinecraft] pantry bag=" + pantry.bag("figs") + " box=" + pantry.box());
         System.out.println("[FakeMinecraft] pantry shelf=" + pantry.shelf(3));
+        System.out.println("[FakeMinecraft] pantry jars=" + pantry.jars() + " lids=" + pantry.lids());
+        System.out.println("[FakeMinecraft] pantry tag=" + pantry.tag() + " stamp=" + stampOf(pantry));
+        System.out.println("[FakeMinecraft] pantry crate=" + pantry.crate());
+        System.out.println("[FakeMinecraft] pantry tins=" + pantry.tins());
+        System.out.println("[FakeMinecraft] pantry pail=" + pantry.pail());
+        System.out.println("[FakeMinecraft] pantry sort=" + pantry.sort());
         java.util.function.Function<Object, String> show = String::valueOf;     // a method reference made
         System.out.println("[FakeMinecraft] shown=" + show.apply(42));
         System.out.println("[FakeMinecraft] done");
+    }
+
+    /** What a mod's interface on the pantry says, if one is there (the game doesn't know it). */
+    private static String stampOf(Object o) {
+        try {
+            return String.valueOf(o.getClass().getMethod("stamp").invoke(o));
+        } catch (ReflectiveOperationException e) {
+            return "-";
+        }
     }
 }

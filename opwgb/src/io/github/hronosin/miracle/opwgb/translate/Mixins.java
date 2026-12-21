@@ -631,7 +631,10 @@ final class Mixins {
     private byte[] graft(String m, ClassModel cm, Parts p, String t, String g, Map<String, String> renamed) {
         String view = t;
         openClass(t);
-        List<ClassDesc> ducks = cm.interfaces().stream().filter(i -> !byName(i.asInternalName())).map(ClassEntry::asSymbol).toList();
+        // every interface the mixin implements, the game's too: the graft's defaults then override the
+        // interfaces' own (a game interface's default the target inherits would conflict with an
+        // unrelated graft's), and Iface.super.name() in them is the graft's own super call
+        List<ClassDesc> ducks = cm.interfaces().stream().map(ClassEntry::asSymbol).toList();
         List<String> wrong = new ArrayList<>();
         Map<String, List<CodeElement>> eggs = eggs(m, p);
         p.superCalls.clear();                                              // this target's
@@ -753,7 +756,8 @@ final class Mixins {
                     String name = ii.name().stringValue();
                     MethodTypeDesc t = map(ii.typeSymbol(), m, g);
                     if (ii.isInterface()) {
-                        wrong.add("calls " + dots(ii.owner().asInternalName()) + ".super." + name + "(), an interface's default: not yet");
+                        // Iface.super.name(): the graft extends every interface the mixin implements, so
+                        // that default is the graft's own super, called as is
                         b.with(ii);
                     } else {
                         String limb = prefix + "super$" + tag + "$" + name;
@@ -1298,6 +1302,16 @@ final class Mixins {
             return List.of(new Sel(name, desc == null ? "*" : desc));
         }
         List<Sel> out = new ArrayList<>();
+        if (name.isEmpty()) {
+            // "*": every method with code, as Mixin takes it: constructors and the static initializer aside
+            game.get(t).ifPresent(c -> c.methods().forEach(mm -> {
+                String n = mm.methodName().stringValue();
+                if (!n.equals("<init>") && !n.equals("<clinit>") && mm.code().isPresent()) {
+                    out.add(new Sel(n, mm.methodType().stringValue()));
+                }
+            }));
+            return out;
+        }
         game.get(t).ifPresent(c -> c.methods().forEach(mm -> {
             if (mm.methodName().equalsString(name) && (desc == null || mm.methodType().equalsString(desc))) {
                 out.add(new Sel(name, mm.methodType().stringValue()));
@@ -1306,14 +1320,126 @@ final class Mixins {
         return out;
     }
 
+    /** The injection's {@code @Slice}: the one its {@code @At} names by id (none: the one without), else null. */
+    private static Annotation slice(Annotation a, Annotation at) {
+        String id = at == null ? "" : Dig.strings(Dig.element(at, "slice")).stream().findFirst().orElse("");
+        for (AnnotationValue v : Dig.values(Dig.element(a, "slice"))) {
+            if (v instanceof AnnotationValue.OfAnnotation an
+                    && Dig.strings(Dig.element(an.annotation(), "id")).stream().findFirst().orElse("").equals(id)) {
+                return an.annotation();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A slice as RGCT says it: the injection's points in the slice (from its {@code from} to its
+     * {@code to}, both included: the first match of one, the last of the other, as Mixin takes
+     * them), each by its place among all of the method's ({@code encore}). Empty, said, when none.
+     */
+    private List<Integer> sliced(String m, String what, String t, Sel s, Annotation slice, String atValue, String atTarget,
+                                 int opcode, List<String> args, int asked, int require, String kind, Annotation a) {
+        MethodModel tm = game.known() ? game.method(t, s.name(), s.desc()).orElse(null) : null;
+        if (tm == null) {
+            problem(m, what + ": a slice needs the game's method, to find where it starts and ends");
+            return List.of();
+        }
+        Call point = kind.equals("ModifyConstant") ? null : call(atValue, atTarget, opcode, args);
+        if (point == null || point.kind().equals("element") || point.desc().equals("?")
+                || !List.of("call", "harvest", "sow", "new", "constant").contains(point.kind())) {
+            problem(m, what + ": a slice of @At(\"" + atValue + "\"): not yet");
+            return List.of();
+        }
+        int from = bound(tm, Dig.element(slice, "from"), true);
+        int to = bound(tm, Dig.element(slice, "to"), false);
+        if (from == Integer.MIN_VALUE || to == Integer.MIN_VALUE) {
+            problem(m, what + ": a slice whose start or end it can't find in the game's " + s.name());
+            return List.of();
+        }
+        List<Integer> all = Frames.calls(tm, point.kind(), point.owner(), point.name(), point.desc(), -1);
+        List<Integer> in = new ArrayList<>();
+        for (int k = 0; k < all.size(); k++) {
+            if (all.get(k) >= from && all.get(k) <= to) {
+                in.add(k);
+            }
+        }
+        if (asked >= 0) {
+            in = asked < in.size() ? List.of(in.get(asked)) : List.of();
+        }
+        if (in.isEmpty() && require > 0) {
+            problem(m, what + ": the game's " + s.name() + " has no " + point.name() + " in the slice");
+        }
+        return in;
+    }
+
+    /** Where a slice's {@code from} (the first match) or {@code to} (the last) is; none: the method's start or end. */
+    private int bound(MethodModel tm, AnnotationValue v, boolean first) {
+        int size = tm.code().orElseThrow().elementList().size();
+        if (!(v instanceof AnnotationValue.OfAnnotation an)) {
+            return first ? 0 : size;
+        }
+        Annotation at = an.annotation();
+        String value = Dig.strings(Dig.element(at, "value")).stream().findFirst().orElse("");
+        int nth = Dig.intValue(Dig.element(at, "ordinal"), -1);
+        List<Integer> found = switch (value) {
+            case "HEAD" -> List.of(0);
+            case "TAIL", "RETURN" -> Frames.returns(tm);
+            default -> {
+                Call c = call(value, Dig.strings(Dig.element(at, "target")).stream().findFirst().orElse(""),
+                        Dig.intValue(Dig.element(at, "opcode"), -1), Dig.strings(Dig.element(at, "args")));
+                yield c == null || c.kind().equals("element") ? null
+                        : Frames.calls(tm, c.kind(), c.owner(), c.name(), c.desc(), nth);
+            }
+        };
+        if (found == null || found.isEmpty()) {
+            return Integer.MIN_VALUE;
+        }
+        return first ? found.getFirst() : found.getLast();
+    }
+
+    /** Whether a selector is a plain wildcard: {@code "*"}, every method, not {@code name*} (every overload of one). */
+    static boolean wildcard(String selector) {
+        String s = selector.startsWith("L") && selector.contains(";") ? selector.substring(selector.indexOf(';') + 1) : selector;
+        return s.equals("*");
+    }
+
+    /**
+     * Whether a method a wildcard picked has what the injection is at: the call or field for
+     * {@code INVOKE} and {@code FIELD}, the constant for {@code @ModifyConstant}; any method for the rest.
+     */
+    private boolean holds(String t, Sel s, String kind, String atValue, String atTarget, int opcode, List<String> args, Annotation a) {
+        MethodModel tm = game.method(t, s.name(), s.desc()).orElse(null);
+        if (tm == null || tm.code().isEmpty()) {
+            return false;
+        }
+        if (kind.equals("ModifyConstant")) {
+            for (AnnotationValue v : Dig.values(Dig.element(a, "constant"))) {
+                String[] k = v instanceof AnnotationValue.OfAnnotation an ? Dig.constant(an.annotation()) : null;
+                if (k != null && hasConstant(tm, k[0], k[1])) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (atValue.equals("INVOKE") || atValue.equals("FIELD")) {
+            Call c = call(atValue, atTarget, opcode, args);
+            return c != null && !c.kind().equals("element")
+                    && !Frames.calls(tm, c.kind(), c.owner(), c.name(), c.desc(), -1).isEmpty();
+        }
+        return true;
+    }
+
+    /** Whether a method's code has a constant of this type ({@code I}, {@code J}, {@code F}, {@code D}, a String) and value. */
+    private static boolean hasConstant(MethodModel tm, String type, String value) {
+        return tm.code().orElseThrow().elementList().stream()
+                .anyMatch(e -> e instanceof ConstantInstruction ci && Frames.constant(ci, type, value));
+    }
+
     private void injection(String m, MethodModel mm, Annotation a, String t, String owner, String hname, String hdesc,
                            String self, int defaultRequire, List<String> lines) {
         String c = a.className().stringValue();
         String kind = c.substring(c.lastIndexOf('/') + 1, c.length() - 1);
         String what = "@" + kind + " " + mm.methodName();
-        if (Dig.element(a, "slice") != null) {
-            return;                     // the reader said why already
-        }
         Annotation at = null;
         for (AnnotationValue v : Dig.values(Dig.element(a, "at"))) {
             if (v instanceof AnnotationValue.OfAnnotation an) {
@@ -1324,8 +1450,9 @@ final class Mixins {
         String atValue = at == null ? "" : Dig.strings(Dig.element(at, "value")).stream().findFirst().orElse("");
         String atTarget = at == null ? "" : Dig.strings(Dig.element(at, "target")).stream().findFirst().orElse("");
         String shift = at == null ? "" : Dig.enumValue(Dig.element(at, "shift"));
-        int ordinal = at == null ? -1 : Dig.intValue(Dig.element(at, "ordinal"), -1);
+        int asked = at == null ? -1 : Dig.intValue(Dig.element(at, "ordinal"), -1);
         int opcode = at == null ? -1 : Dig.intValue(Dig.element(at, "opcode"), -1);
+        Annotation slice = slice(a, at);
         List<String> args = at == null ? List.of() : Dig.strings(Dig.element(at, "args"));
         int require = Dig.intValue(Dig.element(a, "require"), -1);
         if (require < 0) {
@@ -1347,7 +1474,18 @@ final class Mixins {
         List<String> selectors = Dig.strings(Dig.element(a, "method"));
         List<String> none = new ArrayList<>();
         for (String sel : selectors) {
+            boolean every = wildcard(sel);
+            if (every && !game.known()) {
+                problem(m, what + ": a wildcard target (" + sel + ") needs the game's classes, to see its methods");
+                continue;
+            }
             List<Sel> found = select(t, sel);
+            if (every) {
+                // every method that has what the injection is at: Mixin's require counts them all
+                String av = atValue;
+                String atg = atTarget;
+                found = found.stream().filter(x -> holds(t, x, kind, av, atg, opcode, args, a)).toList();
+            }
             if (found.isEmpty()) {
                 none.add(sel);
                 continue;
@@ -1364,396 +1502,453 @@ final class Mixins {
             problem(m, what + ": the game's " + dots(t) + " has no " + String.join(", ", none));
         }
         for (Sel s : sels) {
-            int targetParams = s.desc().equals("*") ? Integer.MAX_VALUE : MethodTypeDesc.ofDescriptor(s.desc()).parameterCount();
-            MethodModel tm = game.known() ? game.method(t, s.name(), s.desc()).orElse(null) : null;
-            if (tm != null && self.equals("1") && tm.flags().has(AccessFlag.STATIC)) {
-                problem(m, what + ": a non-static handler for the static " + s.name());
-                continue;
+            List<Integer> nths = List.of(asked);
+            if (slice != null) {
+                nths = sliced(m, what, t, s, slice, atValue, atTarget, opcode, args, asked, require, kind, a);
             }
-            List<Expressions.Point> points = Collections.singletonList(null);
-            if (atValue.equals("MIXINEXTRAS:EXPRESSION")) {
-                if (tm == null) {
-                    problem(m, what + ": an expression needs the game's method, to read it");
+            for (int ordinal : nths) {
+
+                int targetParams = s.desc().equals("*") ? Integer.MAX_VALUE : MethodTypeDesc.ofDescriptor(s.desc()).parameterCount();
+                MethodModel tm = game.known() ? game.method(t, s.name(), s.desc()).orElse(null) : null;
+                if (tm != null && self.equals("1") && tm.flags().has(AccessFlag.STATIC)) {
+                    problem(m, what + ": a non-static handler for the static " + s.name());
                     continue;
                 }
-                Expressions.Found found = Expressions.find(mm, at, tm, kind.equals("Inject") || kind.equals("ModifyVariable"));
-                if (found.why() != null) {
-                    if (require > 0) {
-                        problem(m, what + ": " + found.why());
-                    }
-                    continue;
-                }
-                points = found.points();
-            } else if (atValue.equals("STORE") && kind.equals("ModifyVariable")) {
-                // after each store to the local the handler changes
-                if (tm == null || params < 1) {
+                List<Expressions.Point> points = Collections.singletonList(null);
+                if (atValue.equals("MIXINEXTRAS:EXPRESSION")) {
                     if (tm == null) {
-                        problem(m, what + ": STORE needs the game's method, to find the stores");
-                    }
-                    continue;
-                }
-                Frames.Ask ask = new Frames.Ask(h.parameterType(0).descriptorString(), Dig.intValue(Dig.element(a, "ordinal"), -1),
-                        Dig.intValue(Dig.element(a, "index"), -1), Dig.strings(Dig.element(a, "name")),
-                        Dig.boolValue(Dig.element(a, "argsOnly")));
-                List<CodeElement> code = tm.code().orElseThrow().elementList();
-                points = new ArrayList<>();
-                int seen = 0;
-                for (int i = 0; i < code.size(); i++) {
-                    if (!(code.get(i) instanceof StoreInstruction st)) {
+                        problem(m, what + ": an expression needs the game's method, to read it");
                         continue;
                     }
-                    List<Frames.Var> frame = Frames.at(tm, i + 1);
-                    Frames.Var v = frame == null ? null : Frames.pick(frame, ask);
-                    if (v == null || v.slot() != st.slot() || ordinal >= 0 && seen++ != ordinal) {
-                        continue;
-                    }
-                    Expressions.Point p = Expressions.afterStore(tm, i);
-                    if (p != null) {
-                        points.add(p);
-                    }
-                }
-                if (points.isEmpty()) {
-                    if (require > 0) {
-                        problem(m, what + ": the game's " + dots(t) + "." + s.name() + " stores no " + ask.label()
-                                + (ordinal >= 0 ? " #" + ordinal : ""));
-                    }
-                    continue;
-                }
-            } else if (atValue.equals("LOAD") && kind.equals("ModifyVariable")) {
-                // before each load of the local the handler changes
-                if (tm == null || params < 1) {
-                    if (tm == null) {
-                        problem(m, what + ": LOAD needs the game's method, to find the loads");
-                    }
-                    continue;
-                }
-                Frames.Ask ask = new Frames.Ask(h.parameterType(0).descriptorString(), Dig.intValue(Dig.element(a, "ordinal"), -1),
-                        Dig.intValue(Dig.element(a, "index"), -1), Dig.strings(Dig.element(a, "name")),
-                        Dig.boolValue(Dig.element(a, "argsOnly")));
-                List<CodeElement> code = tm.code().orElseThrow().elementList();
-                points = new ArrayList<>();
-                int seen = 0;
-                for (int i = 0; i < code.size(); i++) {
-                    if (!(code.get(i) instanceof LoadInstruction ld)) {
-                        continue;
-                    }
-                    List<Frames.Var> frame = Frames.at(tm, i);
-                    Frames.Var v = frame == null ? null : Frames.pick(frame, ask);
-                    if (v == null || v.slot() != ld.slot() || ordinal >= 0 && seen++ != ordinal) {
-                        continue;
-                    }
-                    Expressions.Point p = Expressions.beforeLoad(tm, i);
-                    if (p != null) {
-                        points.add(p);
-                    }
-                }
-                if (points.isEmpty()) {
-                    if (require > 0) {
-                        problem(m, what + ": the game's " + dots(t) + "." + s.name() + " loads no " + ask.label()
-                                + (ordinal >= 0 ? " #" + ordinal : ""));
-                    }
-                    continue;
-                }
-            } else if (atValue.equals("INVOKE_ASSIGN") && (kind.equals("Inject") || kind.equals("ModifyVariable"))) {
-                // after the call's result is stored to a local: a store RGCT names, else the call
-                Call invoked = call("INVOKE", atTarget, opcode, args);
-                if (invoked == null || !invoked.kind().equals("call")) {
-                    continue;                           // the reader said why
-                }
-                if (tm == null) {
-                    problem(m, what + ": INVOKE_ASSIGN needs the game's method, to find the store");
-                    continue;
-                }
-                points = new ArrayList<>();
-                for (int i : Frames.calls(tm, "call", invoked.owner(), invoked.name(), invoked.desc(), ordinal)) {
-                    Expressions.Point p = Expressions.afterAssign(tm, i);
-                    if (p != null) {
-                        points.add(p);
-                    }
-                }
-                if (points.isEmpty()) {
-                    if (require > 0) {
-                        problem(m, what + ": the game's " + dots(t) + "." + s.name() + " has no " + invoked.name()
-                                + (ordinal >= 0 ? " #" + ordinal : "") + " whose result is kept");
-                    }
-                    continue;
-                }
-            }
-            for (Expressions.Point pt : points) {
-            int atNth = pt != null ? pt.nth() : ordinal;
-            switch (kind) {
-                case "Inject", "ModifyVariable" -> {
-                    boolean inject = kind.equals("Inject");
-                    Call call = null;
-                    String where = switch (atValue) {
-                        case "HEAD" -> "head";
-                        case "RETURN", "TAIL" -> "return";
-                        case "INVOKE", "FIELD" -> {
-                            call = call(atValue, atTarget, opcode, args);
-                            yield call == null || call.kind().equals("element") ? null
-                                    : shift.isEmpty() || shift.equals("BEFORE") ? "call" : shift.equals("AFTER") ? "aftercall" : null;
-                        }
-                        case "MIXINEXTRAS:EXPRESSION", "INVOKE_ASSIGN", "STORE", "LOAD" -> {
-                            call = asCall(pt);
-                            yield pt.after() ? "aftercall" : "call";
-                        }
-                        default -> null;
-                    };
-                    if (where == null) {
-                        continue;                       // the reader said why
-                    }
-                    List<Integer> spots = pt != null ? List.of(pt.index() + (pt.after() && pt.kind().equals("store") ? 1 : 0))
-                            : spots(tm, where, call, ordinal);
-                    if (spots != null && spots.isEmpty()) {
+                    Expressions.Found found = Expressions.find(mm, at, tm, kind.equals("Inject") || kind.equals("ModifyVariable"));
+                    if (found.why() != null) {
                         if (require > 0) {
-                            problem(m, what + ": the game's " + dots(t) + "." + s.name() + " has no "
-                                    + (call == null ? "return" : call.name() + (ordinal >= 0 ? " #" + ordinal : "")));
+                            problem(m, what + ": " + found.why());
                         }
                         continue;
                     }
-                    int taken;
-                    String var = "-";
-                    int captured = 0;
-                    if (inject) {
-                        int ci = -1;
-                        for (int i = 0; i < params && ci < 0; i++) {
-                            String d = h.parameterType(i).descriptorString();
-                            if (d.equals("L" + CI + ";") || d.equals("L" + CIR + ";")) {
-                                ci = i;
+                    points = found.points();
+                } else if (atValue.equals("STORE") && kind.equals("ModifyVariable")) {
+                    // after each store to the local the handler changes
+                    if (tm == null || params < 1) {
+                        if (tm == null) {
+                            problem(m, what + ": STORE needs the game's method, to find the stores");
+                        }
+                        continue;
+                    }
+                    Frames.Ask ask = new Frames.Ask(h.parameterType(0).descriptorString(), Dig.intValue(Dig.element(a, "ordinal"), -1),
+                            Dig.intValue(Dig.element(a, "index"), -1), Dig.strings(Dig.element(a, "name")),
+                            Dig.boolValue(Dig.element(a, "argsOnly")));
+                    List<CodeElement> code = tm.code().orElseThrow().elementList();
+                    points = new ArrayList<>();
+                    int seen = 0;
+                    for (int i = 0; i < code.size(); i++) {
+                        if (!(code.get(i) instanceof StoreInstruction st)) {
+                            continue;
+                        }
+                        List<Frames.Var> frame = Frames.at(tm, i + 1);
+                        Frames.Var v = frame == null ? null : Frames.pick(frame, ask);
+                        if (v == null || v.slot() != st.slot() || ordinal >= 0 && seen++ != ordinal) {
+                            continue;
+                        }
+                        Expressions.Point p = Expressions.afterStore(tm, i);
+                        if (p != null) {
+                            points.add(p);
+                        }
+                    }
+                    if (points.isEmpty()) {
+                        if (require > 0) {
+                            problem(m, what + ": the game's " + dots(t) + "." + s.name() + " stores no " + ask.label()
+                                    + (ordinal >= 0 ? " #" + ordinal : ""));
+                        }
+                        continue;
+                    }
+                } else if (atValue.equals("LOAD") && kind.equals("ModifyVariable")) {
+                    // before each load of the local the handler changes
+                    if (tm == null || params < 1) {
+                        if (tm == null) {
+                            problem(m, what + ": LOAD needs the game's method, to find the loads");
+                        }
+                        continue;
+                    }
+                    Frames.Ask ask = new Frames.Ask(h.parameterType(0).descriptorString(), Dig.intValue(Dig.element(a, "ordinal"), -1),
+                            Dig.intValue(Dig.element(a, "index"), -1), Dig.strings(Dig.element(a, "name")),
+                            Dig.boolValue(Dig.element(a, "argsOnly")));
+                    List<CodeElement> code = tm.code().orElseThrow().elementList();
+                    points = new ArrayList<>();
+                    int seen = 0;
+                    for (int i = 0; i < code.size(); i++) {
+                        if (!(code.get(i) instanceof LoadInstruction ld)) {
+                            continue;
+                        }
+                        List<Frames.Var> frame = Frames.at(tm, i);
+                        Frames.Var v = frame == null ? null : Frames.pick(frame, ask);
+                        if (v == null || v.slot() != ld.slot() || ordinal >= 0 && seen++ != ordinal) {
+                            continue;
+                        }
+                        Expressions.Point p = Expressions.beforeLoad(tm, i);
+                        if (p != null) {
+                            points.add(p);
+                        }
+                    }
+                    if (points.isEmpty()) {
+                        if (require > 0) {
+                            problem(m, what + ": the game's " + dots(t) + "." + s.name() + " loads no " + ask.label()
+                                    + (ordinal >= 0 ? " #" + ordinal : ""));
+                        }
+                        continue;
+                    }
+                } else if (shift.equals("BY") && (atValue.equals("INVOKE") || atValue.equals("FIELD")) && kind.equals("Inject")) {
+                    // some instructions off the call: the point RGCT names there
+                    Call shifted = call(atValue, atTarget, opcode, args);
+                    if (shifted == null || shifted.kind().equals("element")) {
+                        continue;                           // the reader said why
+                    }
+                    if (tm == null) {
+                        problem(m, what + ": shift = BY needs the game's method, to count its instructions");
+                        continue;
+                    }
+                    int by = at == null ? 0 : Dig.intValue(Dig.element(at, "by"), 0);
+                    points = new ArrayList<>();
+                    for (int i : Frames.calls(tm, shifted.kind(), shifted.owner(), shifted.name(), shifted.desc(), ordinal)) {
+                        Expressions.Point p = Expressions.shifted(tm, i, by);
+                        if (p == null) {
+                            problem(m, what + ": " + by + " instructions off " + shifted.name() + " in the game's " + s.name()
+                                    + " is nothing RGCT names (a call, a field, a constant, a store or a load)");
+                            points = null;
+                            break;
+                        }
+                        points.add(p);
+                    }
+                    if (points == null) {
+                        continue;
+                    }
+                    if (points.isEmpty()) {
+                        if (require > 0) {
+                            problem(m, what + ": the game's " + dots(t) + "." + s.name() + " has no " + shifted.name()
+                                    + (ordinal >= 0 ? " #" + ordinal : ""));
+                        }
+                        continue;
+                    }
+                } else if (atValue.equals("INVOKE_ASSIGN") && (kind.equals("Inject") || kind.equals("ModifyVariable"))) {
+                    // after the call's result is stored to a local: a store RGCT names, else the call
+                    Call invoked = call("INVOKE", atTarget, opcode, args);
+                    if (invoked == null || !invoked.kind().equals("call")) {
+                        continue;                           // the reader said why
+                    }
+                    if (tm == null) {
+                        problem(m, what + ": INVOKE_ASSIGN needs the game's method, to find the store");
+                        continue;
+                    }
+                    points = new ArrayList<>();
+                    for (int i : Frames.calls(tm, "call", invoked.owner(), invoked.name(), invoked.desc(), ordinal)) {
+                        Expressions.Point p = Expressions.afterAssign(tm, i);
+                        if (p != null) {
+                            points.add(p);
+                        }
+                    }
+                    if (points.isEmpty()) {
+                        if (require > 0) {
+                            problem(m, what + ": the game's " + dots(t) + "." + s.name() + " has no " + invoked.name()
+                                    + (ordinal >= 0 ? " #" + ordinal : "") + " whose result is kept");
+                        }
+                        continue;
+                    }
+                }
+                for (Expressions.Point pt : points) {
+                int atNth = pt != null ? pt.nth() : ordinal;
+                switch (kind) {
+                    case "Inject", "ModifyVariable" -> {
+                        boolean inject = kind.equals("Inject");
+                        Call call = null;
+                        String where = switch (atValue) {
+                            case "HEAD" -> "head";
+                            case "RETURN", "TAIL" -> "return";
+                            case "INVOKE", "FIELD" -> {
+                                if (pt != null) {                   // shift = BY: the point it comes to
+                                    call = asCall(pt);
+                                    yield pt.after() ? "aftercall" : "call";
+                                }
+                                call = call(atValue, atTarget, opcode, args);
+                                yield call == null || call.kind().equals("element") ? null
+                                        : shift.isEmpty() || shift.equals("BEFORE") ? "call" : shift.equals("AFTER") ? "aftercall" : null;
                             }
-                        }
-                        if (ci < 0 || ci != params - 1 && !capture) {
-                            problem(m, what + ": its last parameter isn't a CallbackInfo");
-                            continue;
-                        }
-                        taken = ci;
-                        captured = params - ci - 1;
-                    } else {
-                        if (where.equals("return")) {
-                            problem(m, what + ": a local changed at a return, where it's about to vanish");
-                            continue;
-                        }
-                        if (params < 1 || !h.returnType().equals(h.parameterType(0))) {
-                            problem(m, what + ": takes and returns the value it changes, and doesn't");
-                            continue;
-                        }
-                        Frames.Ask ask = new Frames.Ask(h.parameterType(0).descriptorString(), Dig.intValue(Dig.element(a, "ordinal"), -1),
-                                Dig.intValue(Dig.element(a, "index"), -1), Dig.strings(Dig.element(a, "name")),
-                                Dig.boolValue(Dig.element(a, "argsOnly")));
-                        var = resolve(m, what, tm, spots, List.of(new Sugar("v", ask, -1)));
-                        if (var == null) {
-                            continue;
-                        }
-                        taken = params - 1;
-                    }
-                    if (taken != 0 && taken != targetParams) {
-                        problem(m, what + ": takes " + taken + " of the method's " + targetParams + " arguments");
-                        continue;
-                    }
-                    List<Sugar> all = new ArrayList<>();
-                    for (int k = 0; k < captured; k++) {
-                        all.add(new Sugar("v", new Frames.Ask(h.parameterType(params - captured + k).descriptorString(), -1, -1, List.of(), false), k));
-                    }
-                    all.addAll(sugar);
-                    String locals = resolve(m, what, tm, spots, all);
-                    if (locals == null) {
-                        continue;
-                    }
-                    lines.add(String.join("\t", inject ? "inject" : "variable", s.name(), s.desc(), where, owner, hname, hdesc, self,
-                            inject ? (cancellable ? "1" : "0") : var, String.valueOf(require),
-                            call == null ? "-" : call.kind(), call == null ? "-" : dots(call.owner()), call == null ? "-" : call.name(),
-                            call == null ? "-" : call.desc(), String.valueOf(atNth), locals));
-                }
-                case "ModifyReturnValue" -> {
-                    if (params != 1) {
-                        problem(m, what + ": takes " + params + " values, not the one returned");
-                        continue;
-                    }
-                    String locals = resolve(m, what, tm, spots(tm, "return", null, -1), sugar);
-                    if (locals == null) {
-                        continue;
-                    }
-                    lines.add(String.join("\t", "wrap", s.name(), s.desc(), "returnvalue", "-", "-", "-", "-", "-1", "0", "0", "-1",
-                            owner, hname, hdesc, self, locals));
-                }
-                case "ModifyConstant" -> {
-                    if (!sugar.isEmpty()) {
-                        problem(m, what + ": @Local at a constant: not yet");
-                        continue;
-                    }
-                    for (AnnotationValue v : Dig.values(Dig.element(a, "constant"))) {
-                        Annotation cc = v instanceof AnnotationValue.OfAnnotation an ? an.annotation() : null;
-                        String[] k = cc == null ? null : Dig.constant(cc);
-                        if (k == null) {
-                            continue;                   // the reader said why
-                        }
-                        if (params < 1 || !h.parameterType(0).descriptorString().equals(k[0])
-                                || !h.returnType().descriptorString().equals(k[0])) {
-                            problem(m, what + ": takes and returns the constant's " + ClassDesc.ofDescriptor(k[0]).displayName()
-                                    + ", and doesn't");
-                            continue;
-                        }
-                        if (params - 1 > targetParams) {
-                            problem(m, what + ": takes " + params + " values, which doesn't fit the constant and the method's "
-                                    + targetParams);
-                            continue;
-                        }
-                        int ord = Dig.intValue(Dig.element(cc, "ordinal"), -1);
-                        lines.add(String.join("\t", "wrap", s.name(), s.desc(), "expression", "constant", "-", k[1], k[0],
-                                String.valueOf(ord), "0", "0", "-1", owner, hname, hdesc, self, "-"));
-                    }
-                }
-                case "WrapMethod" -> {
-                    if (s.desc().equals("*")) {
-                        problem(m, what + ": which " + s.name() + "? The game's classes tell, and they aren't here");
-                        continue;
-                    }
-                    MethodTypeDesc td = MethodTypeDesc.ofDescriptor(s.desc());
-                    if (params != td.parameterCount() + 1
-                            || !h.parameterType(params - 1).descriptorString().equals("L" + OPERATION + ";")) {
-                        problem(m, what + ": takes the method's " + td.parameterCount() + " arguments and an Operation, and doesn't");
-                        continue;
-                    }
-                    if (!sugar.isEmpty()) {
-                        problem(m, what + ": @Local or @Share in a @WrapMethod: not yet");
-                        continue;
-                    }
-                    boolean isStatic = tm != null ? tm.flags().has(AccessFlag.STATIC) : self.equals("0");
-                    int n = td.parameterCount() + (isStatic ? 0 : 1);
-                    if (n > 9) {
-                        problem(m, what + ": a method of " + n + " values (RGCT's wraps go to 9)");
-                        continue;
-                    }
-                    lines.add(String.join("\t", "wrap", s.name(), s.desc(), "method", "-", "-", "-", "-", "-1", String.valueOf(n),
-                            td.returnType().equals(ConstantDescs.CD_void) ? "1" : "0", isStatic ? "0" : "1",
-                            owner, hname, hdesc, self, "-"));
-                }
-                case "Redirect", "WrapOperation", "WrapWithCondition", "ModifyArg", "ModifyArgs", "ModifyExpressionValue", "ModifyReceiver" -> {
-                    Call call = pt != null ? asCall(pt) : call(atValue, atTarget, opcode, args);
-                    if (call == null) {
-                        continue;                       // the reader said why
-                    }
-                    if (call.kind().equals("store") || call.kind().equals("lambda") && !kind.equals("ModifyExpressionValue")) {
-                        problem(m, what + ": the expression comes to " + (call.kind().equals("store") ? "a store to a local"
-                                : "a lambda made") + ", which a @" + kind + " can't change: not yet");
-                        continue;
-                    }
-                    String k = switch (kind) {
-                        case "Redirect" -> "redirect";
-                        case "WrapOperation" -> "operation";
-                        case "WrapWithCondition" -> "condition";
-                        case "ModifyArg" -> "modifyarg";
-                        case "ModifyArgs" -> "args";
-                        case "ModifyReceiver" -> "receiver";
-                        default -> "expression";
-                    };
-                    if (call.kind().equals("new")) {
-                        if (k.equals("condition") || k.equals("modifyarg") || k.equals("args")) {
-                            problem(m, what + ": at a new: not yet");
-                            continue;
-                        }
-                        if (call.desc().equals("?")) {
-                            call = constructor(call.owner(), h, k.equals("operation") ? 1 : 0, k.equals("expression"), targetParams);
-                            if (call == null) {
-                                problem(m, what + ": which of " + dots(Dig.newTarget(atTarget, args)[0]) + "'s constructors? The handler doesn't say");
-                                continue;
+                            case "NEW" -> {
+                                // before the new's constructor call (its arguments made), or after it (the object made)
+                                call = call(atValue, atTarget, opcode, args);
+                                if (call != null && call.desc().equals("?")) {
+                                    call = newMade(m, what, tm, call);
+                                }
+                                yield call == null ? null
+                                        : shift.isEmpty() || shift.equals("BEFORE") ? "call" : shift.equals("AFTER") ? "aftercall" : null;
                             }
+                            case "MIXINEXTRAS:EXPRESSION", "INVOKE_ASSIGN", "STORE", "LOAD" -> {
+                                call = asCall(pt);
+                                yield pt.after() ? "aftercall" : "call";
+                            }
+                            default -> null;
+                        };
+                        if (where == null) {
+                            continue;                       // the reader said why
                         }
-                    }
-                    if (call.kind().equals("constant") && (k.equals("redirect") || k.equals("modifyarg") || k.equals("args") || !sugar.isEmpty())) {
-                        problem(m, what + ": " + (sugar.isEmpty() ? "a constant can't be redirected" : "@Local at a constant") + ": not yet");
-                        continue;
-                    }
-                    int n = call.values();
-                    if (k.equals("receiver") && (call.kind().equals("call") || call.kind().startsWith("harvest") || call.kind().equals("sow"))
-                            && n == (call.kind().equals("call") ? MethodTypeDesc.ofDescriptor(call.desc()).parameterCount() : call.kind().equals("sow") ? 1 : 0)) {
-                        problem(m, what + ": a static " + (call.kind().equals("call") ? "call" : "field") + " has no receiver to change");
-                        continue;
-                    }
-                    if (k.equals("receiver") && !(call.kind().equals("call") || call.kind().equals("harvest") || call.kind().equals("sow"))) {
-                        problem(m, what + ": a receiver of a " + call.kind() + ": not yet");
-                        continue;
-                    }
-                    int extra = switch (k) {
-                        case "redirect", "condition", "receiver" -> params - n;
-                        case "operation" -> params - n - 1;
-                        default -> params - 1;
-                    };
-                    if (extra < 0 || extra > targetParams) {
-                        problem(m, what + ": takes " + params + " values, which doesn't fit the call's " + n + " and the method's "
-                                + targetParams);
-                        continue;
-                    }
-                    if (n > 9) {
-                        problem(m, what + ": a call of " + n + " values (RGCT's wraps go to 9)");
-                        continue;
-                    }
-                    int index = -1;
-                    if (k.equals("args")) {
-                        if (!h.parameterType(0).descriptorString().equals("Lorg/spongepowered/asm/mixin/injection/invoke/arg/Args;")
-                                || !h.returnType().equals(ConstantDescs.CD_void)) {
-                            problem(m, what + ": takes the call's Args first and returns nothing, and doesn't");
+                        List<Integer> spots = pt != null ? List.of(pt.index() + (pt.after() && pt.kind().equals("store") ? 1 : 0))
+                                : spots(tm, where, call, ordinal);
+                        if (spots != null && spots.isEmpty()) {
+                            if (require > 0) {
+                                problem(m, what + ": the game's " + dots(t) + "." + s.name() + " has no "
+                                        + (call == null ? "return" : call.name() + (ordinal >= 0 ? " #" + ordinal : "")));
+                            }
                             continue;
                         }
-                        index = n - MethodTypeDesc.ofDescriptor(call.desc()).parameterCount();   // the receiver, or none
-                    }
-                    if (k.equals("modifyarg")) {
-                        index = Dig.intValue(Dig.element(a, "index"), -1);
-                        MethodTypeDesc ct = MethodTypeDesc.ofDescriptor(call.desc());
-                        if (index < 0) {
-                            ClassDesc want = h.parameterType(0);
-                            List<Integer> fits = new ArrayList<>();
-                            for (int i = 0; i < ct.parameterCount(); i++) {
-                                if (ct.parameterType(i).equals(want)) {
-                                    fits.add(i);
+                        int taken;
+                        String var = "-";
+                        int captured = 0;
+                        if (inject) {
+                            int ci = -1;
+                            for (int i = 0; i < params && ci < 0; i++) {
+                                String d = h.parameterType(i).descriptorString();
+                                if (d.equals("L" + CI + ";") || d.equals("L" + CIR + ";")) {
+                                    ci = i;
                                 }
                             }
-                            if (fits.size() != 1) {
-                                problem(m, what + ": which argument? " + fits.size() + " of the call's are " + want.displayName());
+                            if (ci < 0 || ci != params - 1 && !capture) {
+                                problem(m, what + ": its last parameter isn't a CallbackInfo");
                                 continue;
                             }
-                            index = fits.getFirst();
+                            taken = ci;
+                            captured = params - ci - 1;
+                        } else {
+                            if (where.equals("return")) {
+                                problem(m, what + ": a local changed at a return, where it's about to vanish");
+                                continue;
+                            }
+                            if (params < 1 || !h.returnType().equals(h.parameterType(0))) {
+                                problem(m, what + ": takes and returns the value it changes, and doesn't");
+                                continue;
+                            }
+                            Frames.Ask ask = new Frames.Ask(h.parameterType(0).descriptorString(), Dig.intValue(Dig.element(a, "ordinal"), -1),
+                                    Dig.intValue(Dig.element(a, "index"), -1), Dig.strings(Dig.element(a, "name")),
+                                    Dig.boolValue(Dig.element(a, "argsOnly")));
+                            var = resolve(m, what, tm, spots, List.of(new Sugar("v", ask, -1)));
+                            if (var == null) {
+                                continue;
+                            }
+                            taken = params - 1;
                         }
-                        if (index >= ct.parameterCount() || !ct.parameterType(index).equals(h.parameterType(0))) {
-                            problem(m, what + ": takes the call's arguments all at once: not yet");
+                        if (taken != 0 && taken != targetParams) {
+                            problem(m, what + ": takes " + taken + " of the method's " + targetParams + " arguments");
                             continue;
                         }
-                    }
-                    if (k.equals("operation") && !h.parameterType(n).descriptorString().equals("L" + OPERATION + ";")) {
-                        problem(m, what + ": value " + n + " isn't the Operation");
-                        continue;
-                    }
-                    String locals = "-";
-                    if (!sugar.isEmpty()) {
-                        if (call.kind().equals("element")) {
-                            problem(m, what + ": @Local at an array's element: not yet");
-                            continue;
+                        List<Sugar> all = new ArrayList<>();
+                        for (int k = 0; k < captured; k++) {
+                            all.add(new Sugar("v", new Frames.Ask(h.parameterType(params - captured + k).descriptorString(), -1, -1, List.of(), false), k));
                         }
-                        locals = resolve(m, what, tm, pt != null ? List.of(pt.index()) : spots(tm, "call", call, ordinal), sugar);
+                        all.addAll(sugar);
+                        String locals = resolve(m, what, tm, spots, all);
                         if (locals == null) {
                             continue;
                         }
-                        if (!locals.equals("-")) {
-                            for (String tok : locals.split(",")) {
-                                if (!tok.startsWith("v:") && tok.startsWith("a", tok.indexOf(':') + 1)) {
-                                    problem(m, what + ": a LocalRef to one of the method's arguments, which a wrap can't set");
-                                    locals = null;
-                                    break;
+                        lines.add(String.join("\t", inject ? "inject" : "variable", s.name(), s.desc(), where, owner, hname, hdesc, self,
+                                inject ? (cancellable ? "1" : "0") : var, String.valueOf(require),
+                                call == null ? "-" : call.kind(), call == null ? "-" : dots(call.owner()), call == null ? "-" : call.name(),
+                                call == null ? "-" : call.desc(), String.valueOf(atNth), locals));
+                    }
+                    case "ModifyReturnValue" -> {
+                        if (params != 1) {
+                            problem(m, what + ": takes " + params + " values, not the one returned");
+                            continue;
+                        }
+                        String locals = resolve(m, what, tm, spots(tm, "return", null, -1), sugar);
+                        if (locals == null) {
+                            continue;
+                        }
+                        lines.add(String.join("\t", "wrap", s.name(), s.desc(), "returnvalue", "-", "-", "-", "-", "-1", "0", "0", "-1",
+                                owner, hname, hdesc, self, locals));
+                    }
+                    case "ModifyConstant" -> {
+                        if (!sugar.isEmpty()) {
+                            problem(m, what + ": @Local at a constant: not yet");
+                            continue;
+                        }
+                        for (AnnotationValue v : Dig.values(Dig.element(a, "constant"))) {
+                            Annotation cc = v instanceof AnnotationValue.OfAnnotation an ? an.annotation() : null;
+                            String[] k = cc == null ? null : Dig.constant(cc);
+                            if (k == null) {
+                                continue;                   // the reader said why
+                            }
+                            if (params < 1 || !h.parameterType(0).descriptorString().equals(k[0])
+                                    || !h.returnType().descriptorString().equals(k[0])) {
+                                problem(m, what + ": takes and returns the constant's " + ClassDesc.ofDescriptor(k[0]).displayName()
+                                        + ", and doesn't");
+                                continue;
+                            }
+                            if (params - 1 > targetParams) {
+                                problem(m, what + ": takes " + params + " values, which doesn't fit the constant and the method's "
+                                        + targetParams);
+                                continue;
+                            }
+                            int ord = Dig.intValue(Dig.element(cc, "ordinal"), -1);
+                            lines.add(String.join("\t", "wrap", s.name(), s.desc(), "expression", "constant", "-", k[1], k[0],
+                                    String.valueOf(ord), "0", "0", "-1", owner, hname, hdesc, self, "-"));
+                        }
+                    }
+                    case "WrapMethod" -> {
+                        if (s.desc().equals("*")) {
+                            problem(m, what + ": which " + s.name() + "? The game's classes tell, and they aren't here");
+                            continue;
+                        }
+                        MethodTypeDesc td = MethodTypeDesc.ofDescriptor(s.desc());
+                        if (params != td.parameterCount() + 1
+                                || !h.parameterType(params - 1).descriptorString().equals("L" + OPERATION + ";")) {
+                            problem(m, what + ": takes the method's " + td.parameterCount() + " arguments and an Operation, and doesn't");
+                            continue;
+                        }
+                        if (!sugar.isEmpty()) {
+                            problem(m, what + ": @Local or @Share in a @WrapMethod: not yet");
+                            continue;
+                        }
+                        boolean isStatic = tm != null ? tm.flags().has(AccessFlag.STATIC) : self.equals("0");
+                        int n = td.parameterCount() + (isStatic ? 0 : 1);
+                        if (n > 9) {
+                            problem(m, what + ": a method of " + n + " values (RGCT's wraps go to 9)");
+                            continue;
+                        }
+                        lines.add(String.join("\t", "wrap", s.name(), s.desc(), "method", "-", "-", "-", "-", "-1", String.valueOf(n),
+                                td.returnType().equals(ConstantDescs.CD_void) ? "1" : "0", isStatic ? "0" : "1",
+                                owner, hname, hdesc, self, "-"));
+                    }
+                    case "Redirect", "WrapOperation", "WrapWithCondition", "ModifyArg", "ModifyArgs", "ModifyExpressionValue", "ModifyReceiver" -> {
+                        Call call = pt != null ? asCall(pt) : call(atValue, atTarget, opcode, args);
+                        if (call == null) {
+                            continue;                       // the reader said why
+                        }
+                        if (call.kind().equals("store") || call.kind().equals("lambda") && !kind.equals("ModifyExpressionValue")) {
+                            problem(m, what + ": the expression comes to " + (call.kind().equals("store") ? "a store to a local"
+                                    : "a lambda made") + ", which a @" + kind + " can't change: not yet");
+                            continue;
+                        }
+                        String k = switch (kind) {
+                            case "Redirect" -> "redirect";
+                            case "WrapOperation" -> "operation";
+                            case "WrapWithCondition" -> "condition";
+                            case "ModifyArg" -> "modifyarg";
+                            case "ModifyArgs" -> "args";
+                            case "ModifyReceiver" -> "receiver";
+                            default -> "expression";
+                        };
+                        if (call.kind().equals("new")) {
+                            if (k.equals("condition") || k.equals("modifyarg") || k.equals("args")) {
+                                problem(m, what + ": at a new: not yet");
+                                continue;
+                            }
+                            if (call.desc().equals("?")) {
+                                call = constructor(call.owner(), h, k.equals("operation") ? 1 : 0, k.equals("expression"), targetParams);
+                                if (call == null) {
+                                    problem(m, what + ": which of " + dots(Dig.newTarget(atTarget, args)[0]) + "'s constructors? The handler doesn't say");
+                                    continue;
                                 }
                             }
-                            if (locals == null) {
+                        }
+                        if (call.kind().equals("compare") && !k.equals("expression") && !k.equals("operation")) {
+                            problem(m, what + ": a comparison takes @ModifyExpressionValue and @WrapOperation; a @" + kind + ": not yet");
+                            continue;
+                        }
+                        if (call.kind().equals("constant") && (k.equals("redirect") || k.equals("modifyarg") || k.equals("args") || !sugar.isEmpty())) {
+                            problem(m, what + ": " + (sugar.isEmpty() ? "a constant can't be redirected" : "@Local at a constant") + ": not yet");
+                            continue;
+                        }
+                        int n = call.values();
+                        if (k.equals("receiver") && (call.kind().equals("call") || call.kind().startsWith("harvest") || call.kind().equals("sow"))
+                                && n == (call.kind().equals("call") ? MethodTypeDesc.ofDescriptor(call.desc()).parameterCount() : call.kind().equals("sow") ? 1 : 0)) {
+                            problem(m, what + ": a static " + (call.kind().equals("call") ? "call" : "field") + " has no receiver to change");
+                            continue;
+                        }
+                        if (k.equals("receiver") && !(call.kind().equals("call") || call.kind().equals("harvest") || call.kind().equals("sow"))) {
+                            problem(m, what + ": a receiver of a " + call.kind() + ": not yet");
+                            continue;
+                        }
+                        int extra = switch (k) {
+                            case "redirect", "condition", "receiver" -> params - n;
+                            case "operation" -> params - n - 1;
+                            default -> params - 1;
+                        };
+                        if (extra < 0 || extra > targetParams) {
+                            problem(m, what + ": takes " + params + " values, which doesn't fit the call's " + n + " and the method's "
+                                    + targetParams);
+                            continue;
+                        }
+                        if (n > 9) {
+                            problem(m, what + ": a call of " + n + " values (RGCT's wraps go to 9)");
+                            continue;
+                        }
+                        int index = -1;
+                        if (k.equals("args")) {
+                            if (!h.parameterType(0).descriptorString().equals("Lorg/spongepowered/asm/mixin/injection/invoke/arg/Args;")
+                                    || !h.returnType().equals(ConstantDescs.CD_void)) {
+                                problem(m, what + ": takes the call's Args first and returns nothing, and doesn't");
+                                continue;
+                            }
+                            index = n - MethodTypeDesc.ofDescriptor(call.desc()).parameterCount();   // the receiver, or none
+                        }
+                        if (k.equals("modifyarg")) {
+                            index = Dig.intValue(Dig.element(a, "index"), -1);
+                            MethodTypeDesc ct = MethodTypeDesc.ofDescriptor(call.desc());
+                            if (index < 0) {
+                                ClassDesc want = h.parameterType(0);
+                                List<Integer> fits = new ArrayList<>();
+                                for (int i = 0; i < ct.parameterCount(); i++) {
+                                    if (ct.parameterType(i).equals(want)) {
+                                        fits.add(i);
+                                    }
+                                }
+                                if (fits.size() != 1) {
+                                    problem(m, what + ": which argument? " + fits.size() + " of the call's are " + want.displayName());
+                                    continue;
+                                }
+                                index = fits.getFirst();
+                            }
+                            if (index >= ct.parameterCount() || !ct.parameterType(index).equals(h.parameterType(0))) {
+                                problem(m, what + ": takes the call's arguments all at once: not yet");
                                 continue;
                             }
                         }
+                        if (k.equals("operation") && !h.parameterType(n).descriptorString().equals("L" + OPERATION + ";")) {
+                            problem(m, what + ": value " + n + " isn't the Operation");
+                            continue;
+                        }
+                        String locals = "-";
+                        if (!sugar.isEmpty()) {
+                            if (call.kind().equals("element")) {
+                                problem(m, what + ": @Local at an array's element: not yet");
+                                continue;
+                            }
+                            locals = resolve(m, what, tm, pt != null ? List.of(pt.index()) : spots(tm, "call", call, ordinal), sugar);
+                            if (locals == null) {
+                                continue;
+                            }
+                            if (!locals.equals("-")) {
+                                for (String tok : locals.split(",")) {
+                                    if (!tok.startsWith("v:") && tok.startsWith("a", tok.indexOf(':') + 1)) {
+                                        problem(m, what + ": a LocalRef to one of the method's arguments, which a wrap can't set");
+                                        locals = null;
+                                        break;
+                                    }
+                                }
+                                if (locals == null) {
+                                    continue;
+                                }
+                            }
+                        }
+                        lines.add(String.join("\t", "wrap", s.name(), s.desc(), k, call.kind(), dots(call.owner()), call.name(), call.desc(),
+                                String.valueOf(atNth), String.valueOf(n), call.isVoid() ? "1" : "0", String.valueOf(index),
+                                owner, hname, hdesc, self, locals));
                     }
-                    lines.add(String.join("\t", "wrap", s.name(), s.desc(), k, call.kind(), dots(call.owner()), call.name(), call.desc(),
-                            String.valueOf(atNth), String.valueOf(n), call.isVoid() ? "1" : "0", String.valueOf(index),
-                            owner, hname, hdesc, self, locals));
+                    default -> {
+                        // the reader said why
+                    }
                 }
-                default -> {
-                    // the reader said why
                 }
-            }
+        
             }
         }
     }
@@ -1881,6 +2076,29 @@ final class Mixins {
         }
         String out = sb.toString();
         return out.contains("T") && out.replaceAll("L[^;]*;", "").contains("T") ? null : out;
+    }
+
+    /**
+     * The constructor a bare {@code @At("NEW")} of an injection means: the one of its class the target
+     * method calls (Mixin takes every one; RGCT names one). Null, said, when it can't tell.
+     */
+    private Call newMade(String m, String what, MethodModel tm, Call call) {
+        if (tm == null) {
+            problem(m, what + ": which of " + dots(call.owner()) + "'s constructors? The game's method tells, and it isn't here");
+            return null;
+        }
+        java.util.Set<String> descs = new java.util.LinkedHashSet<>();
+        List<CodeElement> code = tm.code().orElseThrow().elementList();
+        for (int i : Frames.calls(tm, "new", call.owner(), "<init>", "?", -1)) {
+            descs.add(((InvokeInstruction) code.get(i)).type().stringValue());
+        }
+        if (descs.size() != 1) {
+            problem(m, what + ": " + (descs.isEmpty() ? "the game's method makes no " + dots(call.owner())
+                    : "the game's method makes " + dots(call.owner()) + " with " + descs.size() + " constructors: not yet"));
+            return null;
+        }
+        String d = descs.iterator().next();
+        return new Call("new", call.owner(), "<init>", d, MethodTypeDesc.ofDescriptor(d).parameterCount(), false);
     }
 
     /** Where an injection lands in {@code tm}: indexes of its code elements. Null without the game. */

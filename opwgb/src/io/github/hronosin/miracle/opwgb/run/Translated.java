@@ -725,6 +725,12 @@ public final class Translated implements MiracleMod {
             case "new" -> Rgct.construct(owner, desc);
             case "store" -> Rgct.store(name, desc);
             case "load" -> Rgct.load(name, desc);
+            case "compare" -> switch (desc) {
+                case "(II)Z" -> Rgct.compare(name, "I");
+                case "(I)Z" -> Rgct.compareToZero(name);
+                case "(Ljava/lang/Object;)Z" -> Rgct.compareToNull(name);
+                default -> Rgct.compare(name, "Ljava/lang/Object;");
+            };
             case "lambda" -> Rgct.lambda(owner, name, desc);
             case "constant" -> switch (desc) {
                 case "I" -> Rgct.constant(Integer.parseInt(name));
