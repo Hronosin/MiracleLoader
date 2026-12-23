@@ -875,6 +875,12 @@ final class SelfTest {
             }
         }
         check("snowstorm: a steady emitter keeps under max_particles", made == 3 && steady.alive == 3);
+        Snowstorm.Effect flood = Snowstorm.read("selftest:flood", fountain
+                .replace("\"minecraft:emitter_rate_steady\": {\"spawn_rate\": 20, \"max_particles\": 3}",
+                        "\"minecraft:emitter_rate_instant\": {\"num_particles\": 2000000000}"));
+        Snowstorm.Emitter flooding = new Snowstorm.Emitter(flood, new java.util.Random(3), 3);
+        check("snowstorm: two billion particles at once are " + Snowstorm.MOST_ALIVE + ", not a frozen game",
+                flooding.tick() == Snowstorm.MOST_ALIVE);
         Snowstorm.Particle q = steady.spawn();
         check("snowstorm: lifetime from Molang, per particle", q.lifetime >= 1 && q.lifetime < 2);
         check("snowstorm: uv in pixels of the texture", near(q.u0, 0.25) && near(q.u1, 0.75) && near(q.v0, 0.25) && near(q.v1, 0.75));

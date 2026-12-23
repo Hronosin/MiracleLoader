@@ -52,6 +52,7 @@ public final class MiracleToolChain implements MiracleMod {
         boolean rites = false;
         boolean fluids = false;
         boolean joshua = false;
+        java.util.Set<Sacrament> sacraments = java.util.EnumSet.noneOf(Sacrament.class);
         for (Mods.Mod mod : Mods.all()) {
             if (translated(mod)) {
                 // a Fabric mod translated by OPWGB: under Fabric every mod's data and assets are a
@@ -99,6 +100,10 @@ public final class MiracleToolChain implements MiracleMod {
                 Faithful.foresee(mod.id(), Joshua.KEY);
                 joshua = true;
             }
+            if (!f.sacraments().isEmpty()) {
+                Faithful.foresee(mod.id(), Sacraments.KEY);
+                sacraments.addAll(f.sacraments());
+            }
             if (f.gestures()) {
                 Faithful.foresee(mod.id(), Gestures.KEY);
                 gestures = true;
@@ -122,6 +127,9 @@ public final class MiracleToolChain implements MiracleMod {
         }
         if (joshua) {
             Joshua.install(rgct);
+        }
+        if (!sacraments.isEmpty()) {
+            Rubrics.install(rgct, sacraments);
         }
         if (Communion.enabled) {
             Communion.install(rgct, client);

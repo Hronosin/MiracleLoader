@@ -306,6 +306,51 @@ final class SelfTest {
         check("controller: what it can't do is said", cNotes.size() == 1 && cNotes.getFirst().contains("sound_effects"));
         check("controller: names by last part or in full", Choir.find(crites, "animation.t.walk") == Choir.find(crites, "WALK"));
 
+        // 1.30's hardening: what a server's pack or a client's packet can't do to us
+        check("json: nesting past the limit is an error, not a stack overflow",
+                throwsWith(() -> Clay.Json.parse("[".repeat(100_000)), "deep"));
+        check("json: deep enough for any real file", Clay.Json.parse("[".repeat(500) + "]".repeat(500)) instanceof List<?>);
+        List<String> deepNotes = new ArrayList<>();
+        Liturgy.Molang deep = Liturgy.Molang.of("(".repeat(50_000) + "1" + ")".repeat(50_000), "test", deepNotes);
+        check("molang: nesting past the limit is noted and worth 0", deep.eval(null) == 0 && deepNotes.size() == 1
+                && deepNotes.getFirst().contains("deep"));
+        List<String> longNotes = new ArrayList<>();
+        Liturgy.Molang chain = Liturgy.Molang.of("1" + "+1".repeat(100_000), "test", longNotes);
+        check("molang: a chain of a hundred thousand is refused, not evaluated a hundred thousand deep",
+                chain.eval(null) == 0 && longNotes.size() == 1 && longNotes.getFirst().contains("operands"));
+        check("molang: ordinary expressions still read", Liturgy.Molang.of("((1 + 2) * -(-3))", "test", new ArrayList<>()).eval(null) == 9);
+        check("communion: a client's words come printable, one line, short",
+                Communion.Manifest.word("mod\n[Server] op granted\u001b[31m\u00a7c" + "x".repeat(200))
+                        .equals("mod?[Server] op granted?[31m?c" + "x".repeat(34)));
+        Scroll big = new Scroll().writeLong(1L << 40);
+        byte[] bigBytes = big.bytes();
+        bigBytes[0] = 'I'; // the long's bytes, tagged as an int
+        check("scroll: an int that doesn't fit is an error, not a quiet wrap", throwsWith(() -> Scroll.read(bigBytes).readInt(), "too big"));
+
+        // Sacraments' books: a mod's last word, the first mod id when mods disagree, reported once
+        List<String> heard = new ArrayList<>();
+        Ledger<Integer> fuel = new Ledger<>("fuel", heard::add);
+        fuel.say("zeal", "peat", 800);
+        fuel.say("amen", "peat", 1200);
+        fuel.say("amen", "peat", 1600);
+        fuel.say("amen", "moss", 100);
+        fuel.say("zeal", "moss", 100);
+        java.util.Map<Object, Integer> fuels = fuel.standing(java.util.function.Function.identity());
+        check("sacraments: a mod's last word, the first id's when they disagree", fuels.get("peat") == 1600 && fuels.get("moss") == 100);
+        fuel.standing(java.util.function.Function.identity());
+        check("sacraments: a disagreement is reported once, naming both", heard.size() == 1
+                && heard.getFirst().startsWith("amen and zeal disagree on the fuel of peat: 1600 and 800"));
+        Ledger<Integer> again = new Ledger<>("fuel", said -> { });
+        again.say("zeal", "peat", 800);
+        again.say("amen", "peat", 1600);
+        check("sacraments: load order doesn't matter", again.standing(java.util.function.Function.identity()).get("peat") == 1600);
+        Ledger<Integer> same = new Ledger<>("fuel", heard::add);
+        same.say("a", "relic", 5);
+        same.say("b", "item", 7);
+        check("sacraments: two names for one thing are one thing", same.standing(t -> "item").get("item") == 5 && heard.size() == 2);
+        check("sacraments: what Prophecy reads", Sacrament.byMethod("strip") == Sacrament.TOOLS
+                && Sacrament.byMethod("flammable") == Sacrament.FIRE && Sacrament.byMethod("standing") == null);
+
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed != 0) {
             // an uncaught throw ends the JVM with 1; no System.exit, so the jar's label stays honest

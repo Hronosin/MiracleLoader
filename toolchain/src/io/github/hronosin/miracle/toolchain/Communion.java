@@ -178,6 +178,14 @@ public class Communion {
                         ctx.cancel();
                     }
                 });
+        // What a player's game said it has is forgotten when the player goes, joined or turned away:
+        // otherwise every name an offline-mode server ever saw would stay, with its list of mods.
+        rgct.target("net.minecraft.server.players.PlayerList")
+                .method("remove", "(Lnet/minecraft/server/level/ServerPlayer;)V")
+                .interceptHead(ctx -> Altar.forgetPlayer(ctx.arg(0)));
+        rgct.target("net.minecraft.server.network.ServerConfigurationPacketListenerImpl")
+                .method("onDisconnect", "(Lnet/minecraft/network/DisconnectionDetails;)V")
+                .atHead(self -> Altar.forgetListener(self));
         if (client) {
             rgct.target("net.minecraft.client.multiplayer.ClientConfigurationPacketListenerImpl")
                     .method("handleCustomPayload", "(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V")
@@ -243,19 +251,31 @@ public class Communion {
             return s.bytes();
         }
 
+        /**
+         * A word from the other side, as it may be shown and logged: printable, one line, and
+         * short. Ids and versions never need more; anything else would be someone writing into
+         * our log (a forged line, terminal escapes) or our kick screen.
+         */
+        static String word(String w) {
+            StringBuilder b = new StringBuilder(Math.min(w.length(), 64));
+            w.codePoints().limit(64).forEach(c -> b.appendCodePoint(Character.isISOControl(c)
+                    || Character.getType(c) == Character.FORMAT || c == '\u00a7' ? '?' : c));
+            return b.toString();
+        }
+
         static Manifest read(byte[] data) {
             Scroll s = Scroll.read(data);
             if (s.readInt() != MAGIC) {
                 throw new IllegalArgumentException("not a communion manifest");
             }
-            String library = s.readString();
+            String library = word(s.readString());
             int n = s.readInt();
             if (n < 0 || n > 10_000) {
                 throw new IllegalArgumentException(n + " mods? No.");
             }
             List<Entry> mods = new ArrayList<>();
             for (int i = 0; i < n; i++) {
-                mods.add(new Entry(s.readString(), s.readString(), s.readBoolean()));
+                mods.add(new Entry(word(s.readString()), word(s.readString()), s.readBoolean()));
             }
             long hash = s.readLong();
             int creations = s.readInt();
@@ -266,7 +286,7 @@ public class Communion {
                 }
                 Map<String, String> since = new LinkedHashMap<>();
                 for (int i = 0; i < k; i++) {
-                    since.put(s.readString(), s.readString());
+                    since.put(word(s.readString()), word(s.readString()));
                 }
                 mods.replaceAll(e -> since.containsKey(e.id()) ? new Entry(e.id(), e.version(), e.bound(), since.get(e.id())) : e);
             }
@@ -508,6 +528,17 @@ public class Communion {
                 ((Queue<ConfigurationTask>) queue.get(self)).add(new Rite((ServerConfigurationPacketListenerImpl) self));
             } catch (ReflectiveOperationException | RuntimeException e) {
                 Log.warn("MiracleToolChain: couldn't offer communion to a joining player, letting them in unchecked: " + e);
+            }
+        }
+
+        static void forgetPlayer(Object player) {
+            KNOWN.remove(((ServerPlayer) player).getUUID());
+        }
+
+        static void forgetListener(Object listener) {
+            UUID id = uuid((ServerCommonPacketListenerImpl) listener);
+            if (id != null) {
+                KNOWN.remove(id);
             }
         }
 

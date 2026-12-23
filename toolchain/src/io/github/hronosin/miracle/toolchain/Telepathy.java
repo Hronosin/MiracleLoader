@@ -336,6 +336,12 @@ public class Telepathy {
             }
             ServerPlayer player = ((ServerGamePacketListenerImpl) self).player;
             MinecraftServer server = player.level().getServer();
+            if (e.data().length > MAX_UP + 1024) {
+                // Judged here, on the network's thread: a megabyte (what the codec lets through, as a
+                // server may send that much) mustn't wait in the server's queue to be found too big.
+                server.execute(() -> heresy(player, "sent a batch of " + e.data().length + " bytes, above the client's limit"));
+                return;
+            }
             server.execute(() -> judge(server, player, e.data()));
         }
 

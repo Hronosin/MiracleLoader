@@ -1,0 +1,263 @@
+package io.github.hronosin.miracle.toolchain;
+
+import io.github.hronosin.miracle.Log;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.level.block.Block;
+
+import java.util.Map;
+import java.util.function.Supplier;
+
+/**
+ * Sacraments (boring name: {@link Uses}): what the game does with things besides holding them.
+ * What burns in a furnace and for how long, what a composter takes, what catches fire, and what a
+ * block becomes under an axe, a hoe, a shovel or a honeycomb.
+ *
+ * <pre>{@code
+ * Sacraments.fuel(PEAT, 1200);                       // three quarters of a coal
+ * Sacraments.fuel("minecraft:stick", 0);             // sticks burn no more
+ * Sacraments.compost(HOLY_HOPS, 0.65f);              // like wheat
+ * Sacraments.flammable(CEDAR_PLANKS, 5, 20);         // like planks
+ * Sacraments.strip(CEDAR_LOG, STRIPPED_CEDAR_LOG);   // an axe
+ * Sacraments.till(HOLY_SOIL, HOLY_FARMLAND);         // a hoe
+ * Sacraments.flatten(HOLY_SOIL, HOLY_PATH);          // a shovel
+ * Sacraments.wax(SILVER_BLOCK, WAXED_SILVER_BLOCK);  // a honeycomb, and an axe takes it off again
+ * }</pre>
+ *
+ * <p>Fabric API keeps these in seven registries (fuel, composting chances, flammable, strippable,
+ * tillable, flattenable and oxidizable blocks), a class and an interface apiece; NeoForge asks a
+ * data map or an item ability. The Church has had seven sacraments for a good deal longer, and
+ * keeps them in one book.
+ *
+ * <p>Things are your own {@link Relic}s, or anyone's by id ({@code "minecraft:stick"}), or a
+ * supplier ({@code () -> Items.STICK}): call from {@code onLaunch()}, when the game has no items
+ * yet (touching {@code Items} there stops it), and each is looked up when the game first asks. An
+ * id the game doesn't have is said once and ignored. Vanilla things work as well as yours: a mod
+ * may make sticks compostable, or coal burn longer.
+ *
+ * <ul>
+ * <li>{@code fuel(item, ticks)}: burns for {@code ticks} in a furnace, a smoker (half as long, as
+ * every fuel) and a blast furnace; coal is 1600, a plank 300. 0: not a fuel, vanilla's or not.</li>
+ * <li>{@code compost(item, chance)}: the chance, from 0 to 1, that one goes into a composter as
+ * a layer; into an empty composter always, as in vanilla (wheat is 0.65, a pumpkin pie 1). 0: not
+ * compostable.</li>
+ * <li>{@code flammable(block, catches, burns)}: how readily fire spreads to it and how readily it
+ * burns away, the game's two odds (planks 5 and 20, leaves 30 and 60, wool 30 and 60). 0 and 0:
+ * not flammable.</li>
+ * <li>{@code strip}, {@code till}, {@code flatten}: what an axe, a hoe or a shovel makes of the
+ * block, with the game's sound, particles and wear. A stripped block keeps the properties the two
+ * share (a log's axis); tilling and flattening need air above and a face other than the bottom,
+ * and make the result's default state.</li>
+ * <li>{@code wax(from, to)}: a honeycomb makes {@code from} into {@code to} (its properties kept),
+ * and an axe scrapes the wax back off.</li>
+ * </ul>
+ *
+ * <p>Since 26.3 the game keeps fuel and compost as item components and tool uses as block
+ * transformers (data); on 26.3 and newer the items get the components, so hoppers, menus and
+ * everything else that asks sees them as vanilla's. Earlier the same calls fill the game's tables.
+ *
+ * <p><b>Merge rules.</b> A mod's last word on a thing is its word. When two mods disagree, the
+ * first by mod id stands, and the disagreement is reported once with both names; load order never
+ * decides. Both sides need the same: client and server each read their own.
+ */
+public class Sacraments {
+
+    static final String KEY = "sacraments";
+
+    static final Ledger<Integer> FUEL = new Ledger<>("fuel");
+    static final Ledger<Float> COMPOST = new Ledger<>("compost chance");
+    static final Ledger<Flame> FLAMMABLE = new Ledger<>("flammability");
+    static final Ledger<Object> STRIP = new Ledger<>("stripped form");
+    static final Ledger<Object> TILL = new Ledger<>("tilled form");
+    static final Ledger<Object> FLATTEN = new Ledger<>("flattened form");
+    static final Ledger<Object> WAX = new Ledger<>("waxed form");
+
+    protected Sacraments() {
+    }
+
+    /** The item {@code id} ({@code "minecraft:stick"}) burns for {@code ticks} in a furnace (coal: 1600). 0: not a fuel. */
+    public static void fuel(String id, int ticks) {
+        fuelOf(id(id, "Sacraments.fuel"), ticks);
+    }
+
+    /** {@link #fuel(String, int)}, for an item of your own (a {@link Relic}) or {@code () -> Items.STICK}. */
+    public static void fuel(Supplier<? extends ItemLike> item, int ticks) {
+        fuelOf(item, ticks);
+    }
+
+    /** The item {@code id} goes into a composter as a layer with {@code chance}, 0 to 1. 0: not compostable. */
+    public static void compost(String id, float chance) {
+        compostOf(id(id, "Sacraments.compost"), chance);
+    }
+
+    /** {@link #compost(String, float)}, for an item of your own. */
+    public static void compost(Supplier<? extends ItemLike> item, float chance) {
+        compostOf(item, chance);
+    }
+
+    /**
+     * Fire spreads to the block {@code id} with odds {@code catches} and burns it away with odds
+     * {@code burns} (planks: 5 and 20). 0 and 0: not flammable.
+     */
+    public static void flammable(String id, int catches, int burns) {
+        flameOf(id(id, "Sacraments.flammable"), catches, burns);
+    }
+
+    /** {@link #flammable(String, int, int)}, for a block of your own. */
+    public static void flammable(Supplier<? extends Block> block, int catches, int burns) {
+        flameOf(block, catches, burns);
+    }
+
+    /** An axe makes the block {@code from} into {@code to}, keeping the properties they share. */
+    public static void strip(String from, String to) {
+        transform("Sacraments.strip", STRIP, id(from, "Sacraments.strip"), id(to, "Sacraments.strip"));
+    }
+
+    /** {@link #strip(String, String)}, for blocks of your own. */
+    public static void strip(Supplier<? extends Block> from, Supplier<? extends Block> to) {
+        transform("Sacraments.strip", STRIP, from, to);
+    }
+
+    /** A hoe makes the block {@code from} into {@code to}, with air above it. */
+    public static void till(String from, String to) {
+        transform("Sacraments.till", TILL, id(from, "Sacraments.till"), id(to, "Sacraments.till"));
+    }
+
+    /** {@link #till(String, String)}, for blocks of your own. */
+    public static void till(Supplier<? extends Block> from, Supplier<? extends Block> to) {
+        transform("Sacraments.till", TILL, from, to);
+    }
+
+    /** A shovel makes the block {@code from} into {@code to}, with air above it. */
+    public static void flatten(String from, String to) {
+        transform("Sacraments.flatten", FLATTEN, id(from, "Sacraments.flatten"), id(to, "Sacraments.flatten"));
+    }
+
+    /** {@link #flatten(String, String)}, for blocks of your own. */
+    public static void flatten(Supplier<? extends Block> from, Supplier<? extends Block> to) {
+        transform("Sacraments.flatten", FLATTEN, from, to);
+    }
+
+    /** A honeycomb makes the block {@code from} into {@code to}, and an axe {@code to} back into {@code from}. */
+    public static void wax(String from, String to) {
+        transform("Sacraments.wax", WAX, id(from, "Sacraments.wax"), id(to, "Sacraments.wax"));
+    }
+
+    /** {@link #wax(String, String)}, for blocks of your own. */
+    public static void wax(Supplier<? extends Block> from, Supplier<? extends Block> to) {
+        transform("Sacraments.wax", WAX, from, to);
+    }
+
+    /** A thing named by its id, looked up when first asked for. */
+    private record Named(Identifier id) {
+        @Override
+        public String toString() {
+            return id.toString();
+        }
+    }
+
+    private static Named id(String id, String what) {
+        Identifier parsed = id == null ? null : Identifier.tryParse(id);
+        if (parsed == null) {
+            throw new IllegalArgumentException(what + "(\"" + id + "\", ...): an id, like \"minecraft:stick\"");
+        }
+        return new Named(parsed);
+    }
+
+    private static void fuelOf(Object item, int ticks) {
+        String mod = Faithful.check("Sacraments.fuel", KEY).id();
+        if (ticks < 0) {
+            throw new IllegalArgumentException("Sacraments.fuel(..., " + ticks + "): ticks from 0 (0: not a fuel)");
+        }
+        FUEL.say(mod, item, ticks);
+    }
+
+    private static void compostOf(Object item, float chance) {
+        String mod = Faithful.check("Sacraments.compost", KEY).id();
+        if (!(chance >= 0 && chance <= 1)) {
+            throw new IllegalArgumentException("Sacraments.compost(..., " + chance + "): a chance from 0 to 1 (0: not compostable)");
+        }
+        COMPOST.say(mod, item, chance);
+    }
+
+    private static void flameOf(Object block, int catches, int burns) {
+        String mod = Faithful.check("Sacraments.flammable", KEY).id();
+        if (catches < 0 || burns < 0) {
+            throw new IllegalArgumentException("Sacraments.flammable(..., " + catches + ", " + burns + "): odds from 0");
+        }
+        FLAMMABLE.say(mod, block, new Flame(catches, burns));
+    }
+
+    private static void transform(String what, Ledger<Object> ledger, Object from, Object to) {
+        String mod = Faithful.check(what, KEY).id();
+        if (to == null) {
+            throw new IllegalArgumentException(what + "(" + from + ", null): into what?");
+        }
+        ledger.say(mod, from, to);
+    }
+
+    /** The game's two odds for a block, as fire reads them. */
+    record Flame(int catches, int burns) {
+        @Override
+        public String toString() {
+            return catches + "/" + burns;
+        }
+    }
+
+    // --- what stands, for the Rubrics (game code, run once the registries are built) ------------
+
+    static Map<Object, Integer> fuels() {
+        return FUEL.standing(Sacraments::item);
+    }
+
+    static Map<Object, Float> composts() {
+        return COMPOST.standing(Sacraments::item);
+    }
+
+    static Map<Object, Flame> flames() {
+        return FLAMMABLE.standing(Sacraments::block);
+    }
+
+    static Map<Object, Object> stripped() {
+        return STRIP.standing(Sacraments::block, Sacraments::block);
+    }
+
+    static Map<Object, Object> tilled() {
+        return TILL.standing(Sacraments::block, Sacraments::block);
+    }
+
+    static Map<Object, Object> flattened() {
+        return FLATTEN.standing(Sacraments::block, Sacraments::block);
+    }
+
+    static Map<Object, Object> waxed() {
+        return WAX.standing(Sacraments::block, Sacraments::block);
+    }
+
+    private static final java.util.Set<Object> UNKNOWN = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** The item a thing names, or null (said once) for an id the game doesn't have. */
+    private static Object item(Object thing) {
+        if (thing instanceof Named n) {
+            Object item = BuiltInRegistries.ITEM.getOptional(n.id()).orElse(null);
+            if (item == null && UNKNOWN.add(n)) {
+                Log.warn("MiracleToolChain: Sacraments: there's no item " + n + "; what was said of it is ignored");
+            }
+            return item;
+        }
+        return ((ItemLike) ((Supplier<?>) thing).get()).asItem();
+    }
+
+    /** The block a thing names, or null (said once) for an id the game doesn't have. */
+    private static Object block(Object thing) {
+        if (thing instanceof Named n) {
+            Object block = BuiltInRegistries.BLOCK.getOptional(n.id()).orElse(null);
+            if (block == null && UNKNOWN.add(n)) {
+                Log.warn("MiracleToolChain: Sacraments: there's no block " + n + "; what was said of it is ignored");
+            }
+            return block;
+        }
+        return (Block) ((Supplier<?>) thing).get();
+    }
+}

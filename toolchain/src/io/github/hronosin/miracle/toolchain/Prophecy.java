@@ -34,11 +34,11 @@ final class Prophecy {
     /** What a mod will need. */
     record Foresight(Set<Omens.Omen> omens, Set<Blessings.Key> blessings, boolean sermons, boolean scripture,
                      boolean creation, boolean beings, boolean visions, boolean shrineLooks, boolean spawns, boolean telepathy, boolean gestures,
-                     boolean rites, boolean fluids, boolean joshua, List<String> doubts) {
+                     boolean rites, boolean fluids, boolean joshua, Set<Sacrament> sacraments, List<String> doubts) {
 
         boolean empty() {
             return omens.isEmpty() && blessings.isEmpty() && !sermons && !scripture && !creation && !telepathy && !gestures
-                    && !joshua;
+                    && !joshua && sacraments.isEmpty();
         }
 
         @Override
@@ -86,6 +86,10 @@ final class Prophecy {
             if (joshua) {
                 parts.add("tick rate");
             }
+            if (!sacraments.isEmpty()) {
+                parts.add("sacraments (" + String.join(", ", sacraments.stream()
+                        .map(x -> x.name().toLowerCase(java.util.Locale.ROOT)).toList()) + ")");
+            }
             return String.join(", ", parts);
         }
     }
@@ -100,6 +104,7 @@ final class Prophecy {
         Set<Blessings.Key> keys = new LinkedHashSet<>();
         Set<Blessings.Key> loose = new LinkedHashSet<>();
         boolean[] flags = new boolean[12];
+        Set<Sacrament> sacraments = EnumSet.noneOf(Sacrament.class);
         List<String> doubts = new ArrayList<>();
         try (JarFile jf = new JarFile(jar.toFile())) {
             for (JarEntry e : jf.stream().toList()) {
@@ -115,7 +120,7 @@ final class Prophecy {
                     CodeModel code = mm.code().orElse(null);
                     if (code != null) {
                         scan(code, cm.thisClass().asInternalName() + "." + mm.methodName().stringValue(),
-                                omens, values, keys, loose, flags, doubts);
+                                omens, values, keys, loose, flags, sacraments, doubts);
                     }
                 }
             }
@@ -128,7 +133,7 @@ final class Prophecy {
             values.forEach(v -> keys.add(new Blessings.Key(v, k.op(), k.priority())));
         }
         return new Foresight(omens, keys, flags[0], flags[1], flags[2], flags[5], flags[6], flags[7], flags[8],
-                flags[3] || flags[9], flags[4], flags[9], flags[10], flags[11], doubts);
+                flags[3] || flags[9], flags[4], flags[9], flags[10], flags[11], sacraments, doubts);
     }
 
     /**
@@ -136,7 +141,8 @@ final class Prophecy {
      * narrowing, an optional {@code priority(n)}, and the change, all in one method.
      */
     private static void scan(CodeModel code, String where, Set<Omens.Omen> omens, Set<Blessings.Value> values,
-                             Set<Blessings.Key> keys, Set<Blessings.Key> loose, boolean[] flags, List<String> doubts) {
+                             Set<Blessings.Key> keys, Set<Blessings.Key> loose, boolean[] flags, Set<Sacrament> sacraments,
+                             List<String> doubts) {
         Instruction previous = null;
         Blessings.Value current = null;
         int priority = 0;
@@ -196,6 +202,12 @@ final class Prophecy {
                     case "Telepathy", "Networking", "Telepathy$Channel" -> flags[3] = true;
                     case "Gestures", "Keybinds" -> flags[4] |= name.equals("key");
                     case "Joshua", "TickRate" -> flags[11] |= name.equals("rate") || name.equals("standStill");
+                    case "Sacraments", "Uses" -> {
+                        Sacrament x = Sacrament.byMethod(name);
+                        if (x != null) {
+                            sacraments.add(x);
+                        }
+                    }
                     case "Rites", "Animations" -> flags[9] |= name.equals("play") || name.equals("stop");
                     default -> {
                     }

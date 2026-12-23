@@ -886,6 +886,8 @@ if [ -f build/miracle-toolchain.jar ]; then
     expect selftest "ok    names never cross the wire"
     expect selftest "ok    a missing mod is named"
     expect selftest "ok    one-sided mods are nobody's business"
+    expect selftest "ok    sacraments: load order doesn't matter"
+    expect selftest "ok    sacraments: a disagreement is reported once, naming both"
 fi
 
 cli confess
@@ -913,7 +915,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.29.1 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.30.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1301,6 +1303,18 @@ run_with opwgb-nested-twice "$ROOT/build/opwgb.jar" "$NEST/fabric-nest.jar" "$T/
 expect_code opwgb-nested-twice 0
 expect_not opwgb-nested-twice "OPWGB: translating shelfmod-"                                   # mods/ has it: not the one inside
 expect opwgb-nested-twice "Shelf Mod (shelfmod 2.0.0)"
+
+# a nested jar whose id climbs out of the cache stays inside its jar (1.30): its id names a file
+rm -rf "$NEST/evil" "$NEST/climb" && mkdir -p "$NEST/evil" "$NEST/climb/META-INF/jars"
+printf '{"schemaVersion": 1, "id": "../../../../escaped", "version": "1.0.0"}' > "$NEST/evil/fabric.mod.json"
+(cd "$NEST/evil" && "$JARTOOL" cfM "$NEST/climb/META-INF/jars/evil-1.0.jar" .)
+printf '{"schemaVersion": 1, "id": "climber", "version": "1.0.0", "name": "Climber", "jars": [{"file": "META-INF/jars/evil-1.0.jar"}]}' \
+    > "$NEST/climb/fabric.mod.json"
+(cd "$NEST/climb" && "$JARTOOL" cfM "$NEST/fabric-climb.jar" .)
+run_with opwgb-climb "$ROOT/build/opwgb.jar" "$NEST/fabric-climb.jar"
+expect opwgb-climb "Climber (climber 1.0.0)"
+out="$(find "$ROOT/build" -name 'escaped-*' 2>/dev/null)"
+expect_not opwgb-climb "escaped-"                                                               # nowhere at all
 
 run_with opwgb-missing "$T/fabric-shelf.jar"
 expect_code opwgb-missing 0

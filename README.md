@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.29.1, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.30.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -951,6 +951,7 @@ Everything you need, and several things you don't, in `miracle-toolchain.jar`. E
 | `Shrine`, `Sanctuary`, `Reliquary`, `Vision` | | block entities: `Creation.shrine` makes the type, a `Sanctuary` block holds it, ticks it (`Vigil`) and opens its menu; a `Reliquary` is a chest of your own in one line; `Hallowed` shows its data to clients; `enshrines(slot)` floats an item above the block, `Altarpiece` draws whatever you like, on every version; `Creation.vision` makes a menu, with the chest screen, your own screen, or a caption line that works on every version |
 | `Spring` | | (since 1.27) a fluid of your own, from `Creation.fluid`: its source and flowing halves, the block and the bucket; a color or textures, light, how fast and far it spreads, whether it's infinite; a `Spring.Flow` of your own for one that behaves differently |
 | `Joshua` | `TickRate` | (since 1.27) the whole game faster, slower or standing still for a while; several mods' decrees merge by Penrose's rules |
+| `Sacraments` | `Uses` | (since 1.30) what burns in a furnace and how long, what a composter takes, what catches fire, and what an axe, a hoe, a shovel or a honeycomb makes of a block; yours or vanilla's, on every version. Fabric API needs seven registries for that; the Church had seven sacraments first |
 | `Telepathy` | `Networking` | messages between client and server: per-tick batches, hashed channel names, typed `Scroll`s, and the Inquisition watching for forged packets |
 | `Rites` | `Animations` | play a sculpted being's animation from code, on every client that sees it (since 1.6) |
 | `Gestures` | `Keybinds` | keys players can rebind in Controls, by name (`"G"`, `"LEFT_ALT"`, `"F6"`) |
@@ -1234,6 +1235,22 @@ After step 3 the loader writes down what every mod patches, one line per patch, 
 
 `-Dmiracle.lock=update` (the default) prints and pins the new state; `strict` refuses to start until someone deletes the file or starts once with `update`; `off` skips it. Patches a library makes for a mod are listed under that mod.
 
+## Security, or: there is no security manager
+
+MiracleLoader has no security manager, no sandbox and no permissions for mods. Not because the author is a lazy ass. Because there's nothing to build one on, here or anywhere else:
+
+- **Java took its own away.** The Security Manager was deprecated in Java 17 (JEP 411) and switched off for good in Java 24 (JEP 486). MiracleLoader needs Java 25.
+- **Forge, NeoForge, Fabric and Quilt don't have one either.** A mod there is code in the game's JVM with the game's rights: it reads your files, opens sockets, starts processes. A mixin rewrites any class it likes, and a mixin plugin or a coremod runs before the game does. Forge hammers, Fabric stitches, and nobody checks what's in the thread. Whatever safety you feel there comes from where you downloaded the jar, not from the loader. That's not a flaw of theirs: no Java loader can do better. They just don't put it on the box.
+- **Rewriting bytecode is root inside the JVM.** Whoever rewrites the classes decides what the code does. A "safe" layer on top is one more class for the next mod to rewrite. Calling that security is theatre, and you'd only be praying it holds. We pray openly.
+
+So the trust a mod needs is the trust you already give it: run mods from people and places you trust. What MiracleLoader does instead, it does in plain sight:
+
+- **Who patches what** is printed every start, and `miracle.lock` shows when it changes (`-Dmiracle.lock=strict` won't start until you accept it).
+- **What a mod reaches for** outside the game (processes, network, native code, files, Unsafe...) is said at start, and `miracle zandatsu` shows where.
+- **What comes from outside is read with suspicion**, because a bug there hurts someone who did nothing wrong: a client's packets (Telepathy's Inquisition, Communion's mod list, cleaned before it's logged or shown, and forgotten when the player leaves), a server's resource pack (JSON, Molang and particle effects can't nest or multiply past sane limits), the jars inside a Fabric mod (their ids name files, so they're checked), downloads (Mojang's SHA-1s), and publishing tokens (sent to the site they're for, never after a redirect). 1.30 went through all of these.
+
+Found a hole in those? Open an issue. If it shouldn't be public until it's fixed, say so in the issue without the details, and we'll find a private way.
+
 ## Roadmap
 
 Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md](docs/IDEAS.md).
@@ -1303,6 +1320,7 @@ Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md]
 - [x] 1.26: Embroidery 0.4: Fabric's renderer API (Applique), model loading, the resource loader's orderings and built-in packs; RGCT: loads of locals as calls, hooks at calls in a constructor after `super()` see `this`; OPWGB: `@ModifyVariable` at `LOAD`; **Continuity runs**, its connected textures drawn
 - [x] 1.28: **Minecraft 26.4.1**, Fabric mods included: Embroidery 0.5 with a variant for 26.4 (its HUD, screens and commands), OPWGB 1.5.1 leaves 26.4's client registries open for the Fabric mods; the 16 mods of the compatibility list run on 26.4.1; created fluids swim like water on 26.4 and color the fog inside them; a fallback for 26.4 covers 26.4.1
 - [x] 1.29: OPWGB 1.6, the translator's fifth round: wildcard targets (`method = "*"`), `@Slice`, `shift = BY`, `@Inject` at a `NEW`, comparisons in expressions, `super` of an interface's default; RGCT: comparisons as calls (`Rgct.compare`), hooks at a `new`
+- [x] 1.30: MiracleToolChain's `Sacraments` (`Uses`): fuel, compost, fire, and tools on blocks (strip, till, flatten, wax), the same calls before 26.3's item components and block transformers and after. And a security pass over everything that comes from outside: a nested Fabric jar could write outside the cache by its id, a native library's entry by an absolute name; a client could fill the server's memory with mod lists or queue megabyte batches, and write into its log; a server's pack could crash clients with nesting or freeze them with particles; publishing tokens followed redirects. All fixed, with tests. [Why there's still no security manager](#security-or-there-is-no-security-manager)
 - [x] 1.29.1: OPWGB 1.7: `fabric-api.jar` in `mods/` lends the modules Embroidery doesn't touch, translated like mods (those that can't be yet are left out with a word); a mixin into a game interface with default methods only; grafts read without loading anything (a mixin's game interfaces no longer load early)
 - [x] 1.27.1: created fluids look like themselves on 1.21.11 too, and a `Jet` is drawn upside down, hanging from the ceiling (26.x and 1.21.11)
 - [x] 1.27: MiracleToolChain's fluids (`Creation.fluid`, `miracle scribe fluid`), `Joshua` (the game's tick rate, merged) and the day's moments as omens; Event Horizon's experimental `Jet` (a fluid that falls up) and `Dilation` (time of its own in an area or for one entity)

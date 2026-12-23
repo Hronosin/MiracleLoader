@@ -30,6 +30,9 @@ public final class Nested {
     private Nested() {
     }
 
+    /** What Fabric Loader accepts as a mod id. */
+    private static final String FABRIC_ID = "[a-z][a-z0-9_-]{1,63}";
+
     /** One jar found inside another: its id and version, whether it's a Fabric mod, and its bytes. */
     private record Found(String id, String version, boolean fabric, byte[] bytes, String from) {
     }
@@ -178,7 +181,11 @@ public final class Nested {
             Object mod = Json.parse(new String(meta, StandardCharsets.UTF_8));
             String id = Json.str(mod, "id");
             String version = Json.str(mod, "version");
-            return id == null ? null : new Found(id, version == null ? "0" : version, true, bytes, from);
+            if (id == null || !id.matches(FABRIC_ID)) {
+                // Fabric refuses such an id too. Ours names a file: "../../x" would write anywhere.
+                return null;
+            }
+            return new Found(id, version == null ? "0" : version, true, bytes, from);
         }
         String base = file.replaceFirst("\\.jar$", "");
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*?)-(\\d[\\w.+-]*)$").matcher(base);

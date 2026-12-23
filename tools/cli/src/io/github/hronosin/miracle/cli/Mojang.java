@@ -184,7 +184,10 @@ final class Mojang {
                     if (e.isDirectory() || excludes.get(i).stream().anyMatch(name::startsWith) || name.contains("..")) {
                         continue;
                     }
-                    Path out = dir.resolve(name);
+                    Path out = dir.resolve(name).normalize();
+                    if (!out.startsWith(dir.normalize())) {
+                        continue;                       // "/etc/..." or "C:\\...": not ours to write
+                    }
                     if (Files.isRegularFile(out) && Files.size(out) == e.getSize()) {
                         continue;
                     }

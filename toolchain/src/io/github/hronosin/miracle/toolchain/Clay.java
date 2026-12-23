@@ -183,6 +183,9 @@ final class Clay {
     static final class Json {
         private final String s;
         private int i;
+        /** Objects and arrays open now: a pack's file (a server can send one) mustn't decide our stack. */
+        private int depth;
+        static final int MAX_DEPTH = 512;
 
         private Json(String s) {
             this.s = s;
@@ -219,9 +222,26 @@ final class Clay {
                 throw error("unexpected end");
             }
             char c = s.charAt(i);
+            if ((c == '{' || c == '[') && depth >= MAX_DEPTH) {
+                throw error("nests more than " + MAX_DEPTH + " deep");
+            }
             return switch (c) {
-                case '{' -> object();
-                case '[' -> array();
+                case '{' -> {
+                    depth++;
+                    try {
+                        yield object();
+                    } finally {
+                        depth--;
+                    }
+                }
+                case '[' -> {
+                    depth++;
+                    try {
+                        yield array();
+                    } finally {
+                        depth--;
+                    }
+                }
                 case '"' -> string();
                 case 't' -> word("true", Boolean.TRUE);
                 case 'f' -> word("false", Boolean.FALSE);

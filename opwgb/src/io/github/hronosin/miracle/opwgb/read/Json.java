@@ -15,6 +15,8 @@ public final class Json {
 
     private final String s;
     private int i;
+    /** Objects and arrays open now: a jar's file mustn't decide the depth of our stack. */
+    private int depth;
 
     private Json(String s) {
         this.s = s;
@@ -71,8 +73,16 @@ public final class Json {
     private Object value() {
         char c = s.charAt(i);
         return switch (c) {
-            case '{' -> object();
-            case '[' -> array();
+            case '{', '[' -> {
+                if (++depth > 512) {
+                    throw error("nests more than 512 deep");
+                }
+                try {
+                    yield s.charAt(i) == '{' ? object() : array();
+                } finally {
+                    depth--;
+                }
+            }
             case '"' -> string();
             case 't' -> literal("true", Boolean.TRUE);
             case 'f' -> literal("false", Boolean.FALSE);

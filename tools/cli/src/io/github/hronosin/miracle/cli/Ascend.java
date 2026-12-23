@@ -47,8 +47,12 @@ final class Ascend {
     static final String GITHUB = "https://api.github.com";
     private static final String AGENT = "MiracleToolChain/" + Miracle.VERSION + " (github.com/Hronosin/MiracleLoader)";
 
+    /**
+     * No redirects: every request here may carry a token, and a token goes only where we sent it.
+     * The APIs don't redirect what we ask; one that did is refused, with its status.
+     */
     private static final HttpClient CLIENT = HttpClient.newBuilder()
-            .followRedirects(HttpClient.Redirect.NORMAL)
+            .followRedirects(HttpClient.Redirect.NEVER)
             .connectTimeout(Duration.ofSeconds(20))
             .build();
 
@@ -241,9 +245,13 @@ final class Ascend {
         }
         Object created = Json.parse(r.body());
         String upload = Json.str(created, "upload_url");
-        int brace = upload.indexOf('{');
+        int brace = upload == null ? -1 : upload.indexOf('{');
         if (brace >= 0) {
             upload = upload.substring(0, brace);
+        }
+        if (upload == null || !upload.startsWith("https://uploads.github.com/")) {
+            // the token goes with the jar: only to GitHub's own upload host
+            throw new Miracle.Heresy("GitHub made the release, but named an upload address that isn't GitHub's: " + upload);
         }
         String name = o.jar().getFileName().toString();
         HttpResponse<String> a = send(with(HttpRequest.newBuilder(URI.create(upload + "?name="

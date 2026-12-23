@@ -25,6 +25,12 @@ final class Snowstorm {
     /** A tick of the game, in seconds. */
     static final double DT = 0.05;
 
+    /**
+     * The most particles one emitter keeps alive. The game itself keeps 16384 of a kind; a file
+     * (a server's pack can bring one) asking for two billion at once gets this many, not a frozen game.
+     */
+    static final int MOST_ALIVE = 8192;
+
     enum Material { ALPHA, BLEND, ADD }
 
     enum Rate { INSTANT, STEADY, NONE }
@@ -984,6 +990,7 @@ final class Snowstorm {
                     debt += Math.max(0, fx.steadyRate.eval(frame)) * DT;
                     n = (int) debt;
                     debt -= n;
+                    debt = Math.min(debt, MOST_ALIVE);   // a rate of 1e300 mustn't owe forever
                     int room = (int) Math.max(0, Math.round(fx.steadyMax.eval(frame))) - alive;
                     n = Math.max(0, Math.min(n, room));
                 }
@@ -993,7 +1000,7 @@ final class Snowstorm {
             if (fx.life != Life.ONCE && age >= lasting) {
                 end();
             }
-            return n;
+            return Math.max(0, Math.min(n, MOST_ALIVE - alive));
         }
 
         /** A new particle, where the shape puts it (relative to the emitter) and moving as the file says. */

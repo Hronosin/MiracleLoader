@@ -98,6 +98,9 @@ public final class Scroll {
     public int readInt() {
         expect(INT, "an int");
         long v = unzigzag(readVarLong());
+        if (v != (int) v) {
+            throw new IllegalStateException("An int on the scroll is " + v + ", too big for one");
+        }
         return (int) v;
     }
 

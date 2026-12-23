@@ -369,6 +369,13 @@ final class Liturgy {
         private final List<String> notes;
         private final Lexicon lex;
         private int i;
+        /** How deep the parse is, and how many operands it has read: files can come from a server's pack. */
+        private int depth;
+        private int operands;
+
+        /** Deeper than anyone writes by hand or exports; past it the stack, not the file, would decide. */
+        static final int MAX_DEPTH = 256;
+        static final int MAX_OPERANDS = 4096;
 
         Parser(String s, String where, List<String> notes, Lexicon lex) {
             this.s = s.toLowerCase(Locale.ROOT);
@@ -454,6 +461,17 @@ final class Liturgy {
         }
 
         private Molang ternary() {
+            if (++depth > MAX_DEPTH) {
+                throw new IllegalArgumentException("nests more than " + MAX_DEPTH + " deep");
+            }
+            try {
+                return ternaryHere();
+            } finally {
+                depth--;
+            }
+        }
+
+        private Molang ternaryHere() {
             Molang c = or();
             ws();
             if (eat("?")) {
@@ -557,6 +575,21 @@ final class Liturgy {
         }
 
         private Molang unary() {
+            if (++depth > MAX_DEPTH) {
+                throw new IllegalArgumentException("nests more than " + MAX_DEPTH + " deep");
+            }
+            if (++operands > MAX_OPERANDS) {
+                // a chain of a+b+c... is evaluated as deep as it is long
+                throw new IllegalArgumentException("has more than " + MAX_OPERANDS + " operands");
+            }
+            try {
+                return unaryHere();
+            } finally {
+                depth--;
+            }
+        }
+
+        private Molang unaryHere() {
             ws();
             if (eat("-")) {
                 Molang e = unary();

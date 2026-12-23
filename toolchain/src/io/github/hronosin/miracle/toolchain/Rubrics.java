@@ -1,0 +1,336 @@
+package io.github.hronosin.miracle.toolchain;
+
+import io.github.hronosin.miracle.Log;
+import io.github.hronosin.miracle.rgct.Rgct;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
+import net.minecraft.core.component.BlockTransformer;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.component.BlockTransformers;
+import net.minecraft.world.item.component.Compostable;
+import net.minecraft.world.item.component.CookingFuel;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ComposterBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
+import net.minecraft.world.level.storage.loot.providers.number.floats.ContextFloatProviders;
+import net.minecraft.world.level.storage.loot.providers.number.floats.ResolvableFloat;
+import net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.RecordComponent;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * The {@link Sacraments} at work, from 26.3 on: fuel and compost are item components there, and
+ * what tools make of blocks is data (block transformers). Items get the components as the game
+ * builds them (on every data reload), so everything that asks an item sees them. A composter rolls
+ * our chances itself: a component holds only a fixed number or a data reference. A tool on one of
+ * our blocks runs a transformer of its own, made from the game's own for that tool (its sound,
+ * particles and wear) with our result, so it plays out as vanilla's. Older versions have fallbacks.
+ * Touches no game class itself: it's loaded at startup.
+ */
+final class Rubrics {
+
+    private Rubrics() {
+    }
+
+    static void install(Rgct rgct, Set<Sacrament> wanted) {
+        if (wanted.contains(Sacrament.FUEL) || wanted.contains(Sacrament.COMPOST)) {
+            rgct.target("net.minecraft.core.component.DataComponentInitializers")
+                    .method("runInitializers", "(Lnet/minecraft/core/HolderLookup$Provider;)Ljava/util/Map;")
+                    .interceptReturn(ctx -> Hands.components(ctx.returnValue()));
+        }
+        if (wanted.contains(Sacrament.COMPOST)) {
+            rgct.target("net.minecraft.world.level.block.ComposterBlock")
+                    .method("addLayer", "(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/level/block/state/BlockState;"
+                            + "Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;"
+                            + "Lnet/minecraft/world/item/component/Compostable;)Lnet/minecraft/world/level/block/state/BlockState;")
+                    .interceptHead(ctx -> {
+                        Object layers = Hands.roll(ctx.arg(1), ctx.arg(2), ctx.arg(4));
+                        if (layers != null) {
+                            ctx.setArg(4, layers);
+                        }
+                    });
+        }
+        if (wanted.contains(Sacrament.FIRE)) {
+            fire(rgct);
+        }
+        if (wanted.contains(Sacrament.TOOLS)) {
+            rgct.target("net.minecraft.core.component.BlockTransformer")
+                    .method("transformBlock", "(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;")
+                    .interceptHead(ctx -> {
+                        Object r = Hands.transform(ctx.self(), ctx.arg(0));
+                        if (r != null) {
+                            ctx.cancel(r);
+                        }
+                    });
+            rgct.target("net.minecraft.world.item.HoneycombItem")
+                    .method("getWaxed", "(Lnet/minecraft/world/level/block/state/BlockState;)Ljava/util/Optional;")
+                    .interceptReturn(ctx -> {
+                        Object r = Hands.waxed(ctx.arg(0));
+                        if (r != null) {
+                            ctx.setReturnValue(r);
+                        }
+                    });
+        }
+    }
+
+    /** Fire asks a block's two odds of these two methods, on every version. */
+    static void fire(Rgct rgct) {
+        rgct.target("net.minecraft.world.level.block.FireBlock")
+                .method("getIgniteOdds", "(Lnet/minecraft/world/level/block/state/BlockState;)I")
+                .interceptReturn(ctx -> {
+                    Integer odds = Hands.odds(ctx.arg(0), true);
+                    if (odds != null) {
+                        ctx.setReturnValue(odds);
+                    }
+                });
+        rgct.target("net.minecraft.world.level.block.FireBlock")
+                .method("getBurnOdds", "(Lnet/minecraft/world/level/block/state/BlockState;)I")
+                .interceptReturn(ctx -> {
+                    Integer odds = Hands.odds(ctx.arg(0), false);
+                    if (odds != null) {
+                        ctx.setReturnValue(odds);
+                    }
+                });
+    }
+
+    /** What a tool does to a block. */
+    private enum Way {
+        STRIP, UNWAX, TILL, FLATTEN, WAX
+    }
+
+    private static final class Hands {
+
+        private static final Compostable ONE = new Compostable(new ResolvableInt.Constant(1));
+        private static final Compostable NONE = new Compostable(new ResolvableInt.Constant(0));
+        /** Our compost components, each its own object, and their chances. */
+        private static final Map<Object, Float> CHANCES = new IdentityHashMap<>();
+        private static final Set<Object> UNKNOWN = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        /** Set while one of our own transformers runs, which the hook leaves alone. */
+        private static final ThreadLocal<Boolean> OURS = new ThreadLocal<>();
+
+        private Hands() {
+        }
+
+        @SuppressWarnings("unchecked")
+        static void components(Object built) {
+            Map<ResourceKey<?>, DataComponentMap.Builder> map = (Map<ResourceKey<?>, DataComponentMap.Builder>) built;
+            Sacraments.fuels().forEach((item, ticks) -> {
+                DataComponentMap.Builder b = builder(map, item);
+                if (b != null) {
+                    b.set(DataComponents.COOKING_FUEL, ticks > 0 ? new CookingFuel(new ResolvableInt.Constant(ticks),
+                            ResolvableFloat.fromKey(ContextFloatProviders.COOKING_DEFAULT_SPEED_MULTIPLIER)) : null);
+                }
+            });
+            Sacraments.composts().forEach((item, chance) -> {
+                DataComponentMap.Builder b = builder(map, item);
+                if (b != null) {
+                    b.set(DataComponents.COMPOSTABLE, chance > 0 ? marker(chance) : null);
+                }
+            });
+        }
+
+        /** Our component for a chance: one object per chance, made once, so reloads add none. */
+        private static Compostable marker(float chance) {
+            synchronized (CHANCES) {
+                for (Map.Entry<Object, Float> e : CHANCES.entrySet()) {
+                    if (e.getValue() == chance) {
+                        return (Compostable) e.getKey();
+                    }
+                }
+                Compostable c = new Compostable(new ResolvableInt.Constant(1));
+                CHANCES.put(c, chance);
+                return c;
+            }
+        }
+
+        private static DataComponentMap.Builder builder(Map<ResourceKey<?>, DataComponentMap.Builder> map, Object item) {
+            Optional<ResourceKey<Item>> key = BuiltInRegistries.ITEM.getResourceKey((Item) item);
+            DataComponentMap.Builder b = key.isPresent() ? map.get(key.get()) : null;
+            if (b == null && UNKNOWN.add(item)) {
+                Log.warn("MiracleToolChain: Sacraments: " + item + " isn't a registered item; its fuel or compost is ignored");
+            }
+            return b;
+        }
+
+        /** Our chance, rolled: as vanilla, a layer always goes into an empty composter. */
+        static Object roll(Object state, Object level, Object compostable) {
+            Float chance;
+            synchronized (CHANCES) {
+                chance = CHANCES.get(compostable);
+            }
+            if (chance == null) {
+                return null;
+            }
+            int layer = ((BlockState) state).getValue(ComposterBlock.LEVEL);
+            boolean in = layer == 0 || ((LevelAccessor) level).getRandom().nextFloat() < chance;
+            return in ? ONE : NONE;
+        }
+
+        static Integer odds(Object state, boolean catches) {
+            Sacraments.Flame f = Sacraments.flames().get(((BlockState) state).getBlock());
+            return f == null ? null : catches ? f.catches() : f.burns();
+        }
+
+        static Object waxed(Object state) {
+            BlockState s = (BlockState) state;
+            Object to = Sacraments.waxed().get(s.getBlock());
+            return to == null ? null : Optional.of(((Block) to).withPropertiesOf(s));
+        }
+
+        /** Our transform when this tool, on this block, is one of ours; null lets the game's run. */
+        static Object transform(Object self, Object context) {
+            if (OURS.get() != null) {
+                return null;
+            }
+            UseOnContext ctx = (UseOnContext) context;
+            Registry<BlockTransformer> transformers = ctx.getLevel().registryAccess().lookup(Registries.BLOCK_TRANSFORMER).orElse(null);
+            if (transformers == null) {
+                return null;
+            }
+            ResourceKey<BlockTransformer> key = transformers.getResourceKey((BlockTransformer) self).orElse(null);
+            if (key == null) {
+                return null;
+            }
+            BlockState state = ctx.getLevel().getBlockState(ctx.getClickedPos());
+            Block block = state.getBlock();
+            for (Way way : ways(key)) {
+                Block to = (Block) table(way).get(block);
+                if (to == null) {
+                    continue;
+                }
+                Object made = made(way, (BlockTransformer) self, block, to);
+                if (made == null) {
+                    continue;
+                }
+                OURS.set(Boolean.TRUE);
+                try {
+                    InteractionResult r = ((BlockTransformer) made).transformBlock(ctx);
+                    if (r != InteractionResult.PASS) {
+                        return r;
+                    }
+                } finally {
+                    OURS.remove();
+                }
+            }
+            return null;
+        }
+
+        private static Set<Way> ways(ResourceKey<BlockTransformer> key) {
+            if (key.equals(BlockTransformers.AXE)) {
+                return EnumSet.of(Way.STRIP, Way.UNWAX);
+            } else if (key.equals(BlockTransformers.HOE)) {
+                return EnumSet.of(Way.TILL);
+            } else if (key.equals(BlockTransformers.SHOVEL)) {
+                return EnumSet.of(Way.FLATTEN);
+            } else if (key.identifier().getPath().equals("honeycomb")) { // 26.4 on
+                return EnumSet.of(Way.WAX);
+            }
+            return EnumSet.noneOf(Way.class);
+        }
+
+        private static Map<Object, Object> table(Way way) {
+            return switch (way) {
+                case STRIP -> Sacraments.stripped();
+                case TILL -> Sacraments.tilled();
+                case FLATTEN -> Sacraments.flattened();
+                case WAX -> Sacraments.waxed();
+                case UNWAX -> unwaxed();
+            };
+        }
+
+        private static Map<Object, Object> unwaxedFor;
+        private static Map<Object, Object> unwaxed;
+
+        private static synchronized Map<Object, Object> unwaxed() {
+            Map<Object, Object> waxed = Sacraments.waxed();
+            if (waxed != unwaxedFor) {
+                Map<Object, Object> back = new HashMap<>();
+                waxed.forEach((from, to) -> back.put(to, from));
+                unwaxed = back;
+                unwaxedFor = waxed;
+            }
+            return unwaxed;
+        }
+
+        /**
+         * A transformer of one transform: the game's own for this way (the first with the particle
+         * it shows), our block in, ours out. Copied component by component, since its parts change
+         * between versions (the sound became optional in 26.4).
+         */
+        private static Object made(Way way, BlockTransformer game, Block from, Block to) {
+            BlockTransformer.TransformParticle particle = switch (way) {
+                case UNWAX -> BlockTransformer.TransformParticle.WAX_OFF;
+                case WAX -> BlockTransformer.TransformParticle.WAX_ON;
+                default -> BlockTransformer.TransformParticle.NONE;
+            };
+            BlockTransformer.BlockTransformData template = null;
+            for (BlockTransformer.BlockTransformData d : game.transforms()) {
+                if (template == null || d.particle() == particle && template.particle() != particle) {
+                    template = d;
+                }
+            }
+            if (template == null) {
+                return null;
+            }
+            boolean airAbove = way == Way.TILL || way == Way.FLATTEN;
+            boolean keep = !airAbove;
+            BlockStateProvider provider = new Becoming(from, to, keep, airAbove);
+            try {
+                RecordComponent[] parts = BlockTransformer.BlockTransformData.class.getRecordComponents();
+                Object[] values = new Object[parts.length];
+                Class<?>[] types = new Class<?>[parts.length];
+                for (int i = 0; i < parts.length; i++) {
+                    types[i] = parts[i].getType();
+                    values[i] = parts[i].getName().equals("blockStateProvider") ? Holder.direct(provider)
+                            : parts[i].getAccessor().invoke(template);
+                }
+                Constructor<BlockTransformer.BlockTransformData> c = BlockTransformer.BlockTransformData.class.getDeclaredConstructor(types);
+                return new BlockTransformer(List.of(c.newInstance(values)));
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("MiracleToolChain: Sacraments can't copy the game's block transform", e);
+            }
+        }
+    }
+
+    /** One block into another, where it still stands; never written anywhere, so it has no codec of its own. */
+    private record Becoming(Block from, Block to, boolean keep, boolean airAbove) implements BlockStateProvider {
+
+        @Override
+        public BlockState getState(LevelAccessor level, RandomSource random, BlockPos pos) {
+            BlockState here = level.getBlockState(pos);
+            if (here.getBlock() != from || airAbove && !level.getBlockState(pos.above()).isAir()) {
+                return null;
+            }
+            return keep ? to.withPropertiesOf(here) : to.defaultBlockState();
+        }
+
+        @Override
+        public BlockState getOptionalState(LevelAccessor level, RandomSource random, BlockPos pos) {
+            return getState(level, random, pos);
+        }
+
+        @Override
+        public com.mojang.serialization.MapCodec<? extends BlockStateProvider> codec() {
+            throw new UnsupportedOperationException("MiracleToolChain: a Sacraments transform lives for one use and is never written");
+        }
+    }
+}
