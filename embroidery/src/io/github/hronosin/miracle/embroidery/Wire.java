@@ -148,15 +148,23 @@ public final class Wire {
             implements ServerPlayNetworking.Context {
     }
 
-    /** A player is in the world: the mods hear it, and the client hears what the server listens to. */
+    /** ServerGamePacketListenerImpl's constructor, at its return: the play connection is made (Fabric's INIT there). */
+    static void init(Object listener, Object server) {
+        ServerPlayConnectionEvents.INIT.invoker().onPlayInit((ServerGamePacketListenerImpl) listener, (net.minecraft.server.MinecraftServer) server);
+    }
+
+    /**
+     * PlayerList.placeNewPlayer, before it makes the abilities packet (Fabric's JOIN there): the
+     * login packet sent, the player not yet in the list nor the level, so what a listener sets of
+     * the player still goes out with the rest. Then the channels this side hears.
+     */
     static void joined(Object player) {
         ServerPlayer p = (ServerPlayer) player;
-        ServerPlayConnectionEvents.INIT.invoker().onPlayInit(p.connection, p.level().getServer());
         PacketSender sender = sender(p.connection);
+        ServerPlayConnectionEvents.JOIN.invoker().onPlayReady(p.connection, sender, p.level().getServer());
         if (!SERVER_HANDLERS.isEmpty()) {
             sender.sendPacket(new Register(ids(SERVER_HANDLERS)));
         }
-        ServerPlayConnectionEvents.JOIN.invoker().onPlayReady(p.connection, sender, p.level().getServer());
     }
 
     static void left(Object listener) {
@@ -266,14 +274,19 @@ public final class Wire {
                 implements ClientPlayNetworking.Context {
         }
 
+        /** ClientPacketListener's constructor, at its return (Fabric's INIT there). */
+        static void init(Object listener) {
+            ClientPlayConnectionEvents.INIT.invoker().onPlayInit((ClientPacketListener) listener, Minecraft.getInstance());
+        }
+
+        /** ClientPacketListener.handleLogin, at its return: JOIN, then the channels this side hears (Fabric's order). */
         static void joined(Object listener) {
             ClientPacketListener l = (ClientPacketListener) listener;
-            ClientPlayConnectionEvents.INIT.invoker().onPlayInit(l, Minecraft.getInstance());
             PacketSender sender = sender(l);
+            ClientPlayConnectionEvents.JOIN.invoker().onPlayReady(l, sender, Minecraft.getInstance());
             if (!CLIENT_HANDLERS.isEmpty()) {
                 sender.sendPacket(new Register(ids(CLIENT_HANDLERS)));
             }
-            ClientPlayConnectionEvents.JOIN.invoker().onPlayReady(l, sender, Minecraft.getInstance());
         }
 
         static void left(Object listener) {

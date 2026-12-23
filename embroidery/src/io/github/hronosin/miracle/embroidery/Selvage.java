@@ -104,6 +104,9 @@ public final class Selvage {
         }
     }
 
+    /** {@code tickServer} reached {@code tickChildren} this time round (a server paused while empty doesn't). */
+    static volatile boolean serverTicking;
+
     private Selvage() {
     }
 

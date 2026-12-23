@@ -38,12 +38,24 @@ final class Hands {
         }
         ServerPlayer player = Reach.player(mode);
         ServerLevel level = Reach.level(mode);
+        BlockPos p = (BlockPos) pos;
+        // as Fabric: a block out of the player's reach, or out of the world, isn't asked about (the game ignores it)
+        if (!player.isWithinBlockInteractionRange(p, 1.0) || !level.isInWorldBounds(p)) {
+            return false;
+        }
         InteractionResult r = AttackBlockCallback.EVENT.invoker().interact(player, level, InteractionHand.MAIN_HAND,
-                (BlockPos) pos, (Direction) direction);
+                p, (Direction) direction);
         if (r == InteractionResult.PASS) {
             return false;
         }
-        player.connection.send(new ClientboundBlockUpdatePacket(level, (BlockPos) pos));     // the client thinks it's breaking
+        player.connection.send(new ClientboundBlockUpdatePacket(level, p));     // the client thinks it's breaking
+        if (level.getBlockState(p).hasBlockEntity()) {
+            BlockEntity be = level.getBlockEntity(p);
+            var update = be == null ? null : be.getUpdatePacket();
+            if (update != null) {
+                player.connection.send(update);
+            }
+        }
         return true;
     }
 
@@ -58,7 +70,11 @@ final class Hands {
         return r == InteractionResult.PASS ? null : r == InteractionResult.SUCCESS;
     }
 
-    /** ServerPlayerGameMode.destroyBlock, at its head: false to keep the block. */
+    /**
+     * ServerPlayerGameMode.destroyBlock, where it calls Block.playerWillDestroy (the game's own
+     * refusals, a tool that can't break it, a game master block, adventure mode, already said):
+     * false to keep the block.
+     */
     static boolean beforeBreak(Object mode, Object pos) {
         ServerPlayer player = Reach.player(mode);
         ServerLevel level = Reach.level(mode);
@@ -67,20 +83,17 @@ final class Hands {
         BlockEntity be = level.getBlockEntity(p);
         if (!PlayerBlockBreakEvents.BEFORE.invoker().beforeBlockBreak(level, player, p, state, be)) {
             PlayerBlockBreakEvents.CANCELED.invoker().onBlockBreakCanceled(level, player, p, state, be);
-            if (be != null) {
-                var update = be.getUpdatePacket();
-                if (update != null) {
-                    player.connection.send(update);
-                }
-            }
-            return false;
+            return false;                                       // the game sends the block back (destroyAndAck)
         }
         BREAKING.get().push(new Breaking(mode, p, state, be));
         return true;
     }
 
-    /** ServerPlayerGameMode.destroyBlock, at its return. */
-    static void afterBreak(Object mode, Object pos, Object broke) {
+    /**
+     * ServerPlayerGameMode.destroyBlock: where it calls Block.destroy ({@code fire}: the block was
+     * removed, before its drops and the tool's wear), and at its return (not fired: what's left is dropped).
+     */
+    static void afterBreak(Object mode, Object pos, boolean fire) {
         ArrayDeque<Breaking> d = BREAKING.get();
         Breaking b = null;
         while (!d.isEmpty()) {
@@ -90,7 +103,7 @@ final class Hands {
                 break;
             }
         }
-        if (b != null && Boolean.TRUE.equals(broke)) {
+        if (b != null && fire) {
             PlayerBlockBreakEvents.AFTER.invoker().afterBlockBreak(Reach.level(mode), Reach.player(mode), b.pos(), b.state(), b.blockEntity());
         }
     }

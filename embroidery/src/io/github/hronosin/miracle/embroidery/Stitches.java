@@ -163,8 +163,10 @@ final class Stitches {
             any = true;
         }
         if (p.names(c, "SERVER_STARTED")) {
-            rgct.target(SERVER).method("loadLevel", "()V")
-                    .atReturn(self -> ServerLifecycleEvents.SERVER_STARTED.invoker().onServerStarted((MinecraftServer) self));
+            // as Fabric: once initServer is done (a dedicated server's "Done" said), before the status is first built
+            rgct.target(SERVER).method("runServer", "()V")
+                    .interceptCall(Rgct.call(SERVER, "buildServerStatus", "()Lnet/minecraft/network/protocol/status/ServerStatus;"), 0,
+                            ctx -> ServerLifecycleEvents.SERVER_STARTED.invoker().onServerStarted((MinecraftServer) ctx.self()));
             any = true;
         }
         if (p.names(c, "SERVER_STOPPING")) {
@@ -206,14 +208,23 @@ final class Stitches {
         String s = "event/lifecycle/v1/ServerTickEvents";
         String tick = "(Ljava/util/function/BooleanSupplier;)V";
         boolean any = false;
+        // as Fabric: a tick is one where the server ticks its children (tickCount already counted);
+        // a server paused while empty returns before that, and neither event fires
+        Rgct.Call children = Rgct.call(SERVER, "tickChildren", tick);
         if (p.names(s, "START_SERVER_TICK")) {
             rgct.target(SERVER).method("tickServer", tick)
-                    .atHead(self -> ServerTickEvents.START_SERVER_TICK.invoker().onStartTick((MinecraftServer) self));
+                    .interceptCall(children, ctx -> ServerTickEvents.START_SERVER_TICK.invoker().onStartTick((MinecraftServer) ctx.self()));
             any = true;
         }
         if (p.names(s, "END_SERVER_TICK")) {
             rgct.target(SERVER).method("tickServer", tick)
-                    .atReturn(self -> ServerTickEvents.END_SERVER_TICK.invoker().onEndTick((MinecraftServer) self));
+                    .interceptCall(children, ctx -> Selvage.serverTicking = true)
+                    .atReturn(self -> {
+                        if (Selvage.serverTicking) {
+                            Selvage.serverTicking = false;
+                            ServerTickEvents.END_SERVER_TICK.invoker().onEndTick((MinecraftServer) self);
+                        }
+                    });
             any = true;
         }
         if (p.names(s, "START_LEVEL_TICK")) {
@@ -239,7 +250,8 @@ final class Stitches {
                 any = true;
             }
             if (p.names(c, "START_LEVEL_TICK")) {
-                rgct.target("net.minecraft.client.multiplayer.ClientLevel").method("tick", tick)
+                // as Fabric: before the entities tick, which the game does before the level's own tick
+                rgct.target("net.minecraft.client.multiplayer.ClientLevel").method("tickEntities", "()V")
                         .atHead(self -> ClientTickEvents.START_LEVEL_TICK.invoker().onStartTick((ClientLevel) self));
                 any = true;
             }
@@ -472,13 +484,19 @@ final class Stitches {
         }
         String b = "event/player/PlayerBlockBreakEvents";
         if (p.names(b, "BEFORE") || p.names(b, "AFTER") || p.names(b, "CANCELED")) {
+            String block = "net.minecraft.world.level.block.Block";
+            String bs = "Lnet/minecraft/world/level/block/state/BlockState;";
+            // as Fabric: before playerWillDestroy (the game's refusals said), after it at destroy (the block removed)
             rgct.target(GAME_MODE).method("destroyBlock", "(Lnet/minecraft/core/BlockPos;)Z")
-                    .interceptHead(ctx -> {
+                    .interceptCall(Rgct.call(block, "playerWillDestroy", "(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;"
+                            + bs + "Lnet/minecraft/world/entity/player/Player;)" + bs), ctx -> {
                         if (!Hands.beforeBreak(ctx.self(), ctx.arg(0))) {
                             ctx.cancel(false);
                         }
                     })
-                    .interceptReturn(ctx -> Hands.afterBreak(ctx.self(), ctx.arg(0), ctx.returnValue()));
+                    .interceptCall(Rgct.call(block, "destroy", "(Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;" + bs + ")V"),
+                            ctx -> Hands.afterBreak(ctx.self(), ctx.arg(0), true))
+                    .interceptReturn(ctx -> Hands.afterBreak(ctx.self(), ctx.arg(0), false));
             done.add("block breaking");
         }
     }
@@ -521,7 +539,10 @@ final class Stitches {
             rgct.target("net.minecraft.server.players.PlayerList")
                     .method("placeNewPlayer", "(Lnet/minecraft/network/Connection;Lnet/minecraft/server/level/ServerPlayer;"
                             + "Lnet/minecraft/server/network/CommonListenerCookie;)V")
-                    .interceptReturn(ctx -> Wire.joined(ctx.arg(1)));
+                    .interceptCall(Rgct.construct("net.minecraft.network.protocol.game.ClientboundPlayerAbilitiesPacket",
+                            "(Lnet/minecraft/world/entity/player/Abilities;)V"), ctx -> Wire.joined(ctx.arg(1)));
+            rgct.target("net.minecraft.server.network.ServerGamePacketListenerImpl").method("<init>")
+                    .interceptReturn(ctx -> Wire.init(ctx.self(), ctx.arg(0)));
         }
         if (p.names("networking/v1/ServerPlayConnectionEvents", "DISCONNECT")) {
             rgct.target("net.minecraft.server.network.ServerGamePacketListenerImpl")
@@ -532,6 +553,8 @@ final class Stitches {
             rgct.target("net.minecraft.client.multiplayer.ClientPacketListener")
                     .method("handleLogin", "(Lnet/minecraft/network/protocol/game/ClientboundLoginPacket;)V")
                     .atReturn(self -> Wire.Client.joined(self));
+            rgct.target("net.minecraft.client.multiplayer.ClientPacketListener").method("<init>")
+                    .atReturn(self -> Wire.Client.init(self));
         }
         if (client && p.names("client/networking/v1/ClientPlayConnectionEvents", "DISCONNECT")) {
             // declared by ClientCommonPacketListenerImpl, which the configuration phase's listener shares
