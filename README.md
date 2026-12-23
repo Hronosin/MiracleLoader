@@ -1259,7 +1259,7 @@ Found a hole in those? Open an issue. If it shouldn't be public until it's fixed
 
 ## Roadmap
 
-Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md](docs/IDEAS.md).
+Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md](docs/IDEAS.md). What each version did, in more detail than here, is in [docs/NOTES.md](docs/NOTES.md).
 
 - [x] Run the real 26.x client and server, Prism Launcher integration
 - [x] Hook access to arguments and return values, cancellation
