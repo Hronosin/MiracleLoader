@@ -11,7 +11,20 @@ import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.EventFactory;
 import net.fabricmc.fabric.api.resource.v1.reloader.ResourceReloaderKeys;
 import net.fabricmc.fabric.api.util.TriState;
+import net.fabricmc.fabric.api.item.v1.BlockTransformerHelper;
+import net.fabricmc.fabric.api.item.v1.DefaultItemComponentEvents;
+import net.fabricmc.fabric.api.registry.FlammableBlockRegistry;
+import net.fabricmc.fabric.api.registry.OxidizableBlocksRegistry;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
 
@@ -19,12 +32,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
+import java.lang.classfile.FieldModel;
 import java.lang.classfile.MethodModel;
 import java.lang.reflect.AccessFlag;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -224,6 +239,8 @@ final class SelfTest {
                 .allMatch(l -> l.matches("(accessible|extendable|mutable) (class \\S+|field \\S+ \\S+ \\S+|method \\S+ \\S+ \\S+)"));
         check("every line of the opens list reads", opens);
 
+        contents();
+
         System.out.println("Embroidery self-test: " + passed + " passed, " + failed + " failed");
         if (failed > 0) {
             System.exit(1);
@@ -243,6 +260,217 @@ final class SelfTest {
         try (InputStream in = SelfTest.class.getClassLoader().getResourceAsStream(internal + ".class")) {
             return in == null ? null : in.readAllBytes();
         }
+    }
+
+    /** Fabric API 0.170.0's public members of the content registries Embroidery stands in for (javap'd). */
+    private static final String FABRIC_CONTENT = """
+                net/fabricmc/fabric/api/registry/FlammableBlockRegistry static getDefaultInstance()Lnet/fabricmc/fabric/api/registry/FlammableBlockRegistry;
+                net/fabricmc/fabric/api/registry/FlammableBlockRegistry static getInstance(Lnet/minecraft/world/level/block/Block;)Lnet/fabricmc/fabric/api/registry/FlammableBlockRegistry;
+                net/fabricmc/fabric/api/registry/FlammableBlockRegistry add(Lnet/minecraft/world/level/block/Block;II)V
+                net/fabricmc/fabric/api/registry/FlammableBlockRegistry add(Lnet/minecraft/tags/TagKey;II)V
+                net/fabricmc/fabric/api/registry/FlammableBlockRegistry$Entry <init>(II)V
+                net/fabricmc/fabric/api/registry/FlammableBlockRegistry$Entry getIgniteOdds()I
+                net/fabricmc/fabric/api/registry/FlammableBlockRegistry$Entry getBurnOdds()I
+                net/fabricmc/fabric/api/registry/FlammableBlockRegistry$Entry equals(Ljava/lang/Object;)Z
+                net/fabricmc/fabric/api/registry/FlammableBlockRegistry$Entry hashCode()I
+                net/fabricmc/fabric/api/registry/OxidizableBlocksRegistry static registerNextStage(Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/registry/OxidizableBlocksRegistry static registerWaxable(Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/registry/OxidizableBlocksRegistry static registerWeatheringCopperBlocks(Lnet/minecraft/world/level/block/WeatheringCopperCollection;)V
+                net/fabricmc/fabric/api/util/Block2ObjectMap get(Lnet/minecraft/world/level/block/Block;)Ljava/lang/Object;
+                net/fabricmc/fabric/api/util/Block2ObjectMap add(Lnet/minecraft/world/level/block/Block;Ljava/lang/Object;)V
+                net/fabricmc/fabric/api/util/Block2ObjectMap add(Lnet/minecraft/tags/TagKey;Ljava/lang/Object;)V
+                net/fabricmc/fabric/api/util/Block2ObjectMap remove(Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/util/Block2ObjectMap remove(Lnet/minecraft/tags/TagKey;)V
+                net/fabricmc/fabric/api/util/Block2ObjectMap clear(Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/util/Block2ObjectMap clear(Lnet/minecraft/tags/TagKey;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerAxe(Lnet/minecraft/core/component/BlockTransformer;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerHoe(Lnet/minecraft/core/component/BlockTransformer;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerShovel(Lnet/minecraft/core/component/BlockTransformer;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerAxe(Lnet/minecraft/core/component/BlockTransformer$BlockTransformData;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerHoe(Lnet/minecraft/core/component/BlockTransformer$BlockTransformData;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerShovel(Lnet/minecraft/core/component/BlockTransformer$BlockTransformData;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerStripping(Lnet/minecraft/world/level/levelgen/blockpredicates/BlockPredicate;Lnet/minecraft/world/level/levelgen/feature/stateproviders/BlockStateProvider;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerTilling(Lnet/minecraft/world/level/levelgen/blockpredicates/BlockPredicate;Lnet/minecraft/world/level/levelgen/feature/stateproviders/BlockStateProvider;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerFlattening(Lnet/minecraft/world/level/levelgen/blockpredicates/BlockPredicate;Lnet/minecraft/world/level/levelgen/feature/stateproviders/BlockStateProvider;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerStripping(Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/levelgen/feature/stateproviders/BlockStateProvider;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerTilling(Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/levelgen/feature/stateproviders/BlockStateProvider;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerFlattening(Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/levelgen/feature/stateproviders/BlockStateProvider;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerStripping([Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/levelgen/feature/stateproviders/BlockStateProvider;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerTilling([Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/levelgen/feature/stateproviders/BlockStateProvider;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerFlattening([Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/levelgen/feature/stateproviders/BlockStateProvider;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerStripping(Lnet/minecraft/tags/TagKey;Lnet/minecraft/world/level/levelgen/feature/stateproviders/BlockStateProvider;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerTilling(Lnet/minecraft/tags/TagKey;Lnet/minecraft/world/level/levelgen/feature/stateproviders/BlockStateProvider;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerFlattening(Lnet/minecraft/tags/TagKey;Lnet/minecraft/world/level/levelgen/feature/stateproviders/BlockStateProvider;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerStripping(Lnet/minecraft/world/level/levelgen/blockpredicates/BlockPredicate;Lnet/minecraft/world/level/block/state/BlockState;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerTilling(Lnet/minecraft/world/level/levelgen/blockpredicates/BlockPredicate;Lnet/minecraft/world/level/block/state/BlockState;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerFlattening(Lnet/minecraft/world/level/levelgen/blockpredicates/BlockPredicate;Lnet/minecraft/world/level/block/state/BlockState;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerStripping(Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/block/state/BlockState;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerTilling(Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/block/state/BlockState;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerFlattening(Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/block/state/BlockState;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerStripping([Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/block/state/BlockState;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerTilling([Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/block/state/BlockState;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerFlattening([Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/block/state/BlockState;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerStripping(Lnet/minecraft/tags/TagKey;Lnet/minecraft/world/level/block/state/BlockState;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerTilling(Lnet/minecraft/tags/TagKey;Lnet/minecraft/world/level/block/state/BlockState;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerFlattening(Lnet/minecraft/tags/TagKey;Lnet/minecraft/world/level/block/state/BlockState;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerStripping(Lnet/minecraft/world/level/levelgen/blockpredicates/BlockPredicate;Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerTilling(Lnet/minecraft/world/level/levelgen/blockpredicates/BlockPredicate;Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerFlattening(Lnet/minecraft/world/level/levelgen/blockpredicates/BlockPredicate;Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerStripping(Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerTilling(Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerFlattening(Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerStripping([Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerTilling([Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerFlattening([Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerStripping(Lnet/minecraft/tags/TagKey;Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerTilling(Lnet/minecraft/tags/TagKey;Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerHelper static registerFlattening(Lnet/minecraft/tags/TagKey;Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents field MODIFY Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyCallback modify(Lnet/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyContext;)V
+                net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyConsumer modify(Lnet/minecraft/core/component/DataComponentMap$Builder;Lnet/minecraft/core/HolderLookup$Provider;Lnet/minecraft/world/item/Item;)V
+                net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyContext modify(Ljava/util/function/Predicate;Lnet/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyConsumer;)V
+                net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyContext modify(Lnet/minecraft/world/item/Item;Lnet/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyConsumer;)V
+                net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyContext modify(Ljava/util/Collection;Lnet/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyConsumer;)V
+                net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyContext modify(Ljava/util/function/Predicate;Ljava/util/function/BiConsumer;)V
+                net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyContext modify(Lnet/minecraft/world/item/Item;Ljava/util/function/Consumer;)V
+                net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyContext modify(Ljava/util/Collection;Ljava/util/function/BiConsumer;)V
+            """;
+
+    /** The parts of Fabric API's content registries Embroidery leaves out, on purpose: OPWGB names them. */
+    private static boolean leftOut(String member) {
+        return member.contains("TagKey") || member.contains("BlockPredicate") || member.contains("BlockStateProvider")
+                || member.contains("BlockTransformer;") || member.contains("BlockTransformer$BlockTransformData;")
+                || member.contains("WeatheringCopperCollection") || member.contains(" static registerNextStage(");
+    }
+
+    /** Public members of a class of ours, as Fabric's list writes them. */
+    private static List<String> publicMembers(String internal) throws IOException {
+        List<String> out = new ArrayList<>();
+        ClassModel cm = ClassFile.of().parse(bytes(internal));
+        for (MethodModel m : cm.methods()) {
+            if (m.flags().has(AccessFlag.PUBLIC) && !m.flags().has(AccessFlag.SYNTHETIC) && !m.flags().has(AccessFlag.BRIDGE)) {
+                out.add(internal + " " + (m.flags().has(AccessFlag.STATIC) ? "static " : "") + m.methodName().stringValue()
+                        + m.methodType().stringValue());
+            }
+        }
+        for (FieldModel f : cm.fields()) {
+            if (f.flags().has(AccessFlag.PUBLIC)) {
+                out.add(internal + " field " + f.fieldName().stringValue() + " " + f.fieldType().stringValue());
+            }
+        }
+        return out;
+    }
+
+    /** Fabric API's content registries, as far as they go without a running game: its classes bootstrapped. */
+    private static void contents() throws IOException {
+        java.util.Set<String> fabric = new java.util.HashSet<>(FABRIC_CONTENT.strip().lines().map(String::strip).toList());
+        java.util.Set<String> classes = new java.util.TreeSet<>();
+        fabric.forEach(m -> classes.add(m.substring(0, m.indexOf(' '))));
+        java.util.Set<String> ours = new java.util.HashSet<>();
+        List<String> invented = new ArrayList<>();
+        for (String c : classes) {
+            for (String m : publicMembers(c)) {
+                ours.add(m);
+                if (!fabric.contains(m)) {
+                    invented.add(m);
+                }
+            }
+        }
+        check("content registries: every public member is Fabric API's own, signature and all" + (invented.isEmpty() ? "" : ": " + invented),
+                ours.size() > 30 && invented.isEmpty());
+        List<String> missing = fabric.stream().filter(m -> !ours.contains(m) && !leftOut(m)).sorted().toList();
+        check("content registries: all of Fabric's is here but tags, predicates, providers, transformers and weathering"
+                + (missing.isEmpty() ? "" : ": " + missing), missing.isEmpty());
+        long left = fabric.stream().filter(m -> !ours.contains(m)).count();
+        check("content registries: what's left out is left out, not half there", fabric.stream().filter(m -> !ours.contains(m)).allMatch(SelfTest::leftOut)
+                && ours.stream().noneMatch(SelfTest::leftOut) && left > 0);
+
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        FlammableBlockRegistry fire = FlammableBlockRegistry.getDefaultInstance();
+        check("flammable: a block no mod spoke of has the game's odds (planks 5/20, leaves 30/60, TNT 15/100, stone none)",
+                fire.get(Blocks.OAK_PLANKS).equals(new FlammableBlockRegistry.Entry(5, 20))
+                        && fire.get(Blocks.OAK_LEAVES).equals(new FlammableBlockRegistry.Entry(30, 60))
+                        && fire.get(Blocks.TNT).equals(new FlammableBlockRegistry.Entry(15, 100))
+                        && fire.get(Blocks.STONE).equals(new FlammableBlockRegistry.Entry(0, 0)));
+        FlammableBlockRegistry.Entry e = new FlammableBlockRegistry.Entry(5, 20);
+        check("flammable: an entry is ignite odds, then burn odds, as Fabric's", e.getIgniteOdds() == 5 && e.getBurnOdds() == 20);
+        check("flammable: entries are values", e.equals(new FlammableBlockRegistry.Entry(5, 20)) && e.hashCode() == new FlammableBlockRegistry.Entry(5, 20).hashCode()
+                && !e.equals(new FlammableBlockRegistry.Entry(20, 5)) && !e.equals(null) && !e.equals("5/20"));
+        check("flammable: every fire block reads one book", FlammableBlockRegistry.getInstance(Blocks.FIRE) == fire);
+        check("flammable: soul fire isn't a fire block, as in Fabric", throwsWith(() -> FlammableBlockRegistry.getInstance(Blocks.SOUL_FIRE), "not a fire block"));
+        check("flammable: nor is stone", throwsWith(() -> FlammableBlockRegistry.getInstance(Blocks.STONE), "not a fire block"));
+        check("flammable: null is refused by name", throwsWith(() -> fire.get(null), "get(null)")
+                && throwsWith(() -> fire.add(null, e), "add(null") && throwsWith(() -> fire.add(Blocks.STONE, (FlammableBlockRegistry.Entry) null), ", null)")
+                && throwsWith(() -> fire.remove(null), "remove(null)") && throwsWith(() -> fire.clear(null), "clear(null)"));
+        check("flammable: a word with no mods discovered is refused, saying so", throwsWith(() -> fire.add(Blocks.STONE, 5, 5), "hasn't discovered mods yet"));
+        check("flammable: nothing outside a mod was written", fire.get(Blocks.STONE).equals(new FlammableBlockRegistry.Entry(0, 0)));
+
+        BlockState farmland = Blocks.FARMLAND.defaultBlockState();
+        check("tools: a block's default state names the block", Sampler.byDefault("X", farmland) == Blocks.FARMLAND);
+        BlockState wet = farmland.setValue(net.minecraft.world.level.block.FarmlandBlock.MOISTURE, 7);
+        check("tools: a state that isn't the default is refused, naming the call and the state",
+                throwsWith(() -> BlockTransformerHelper.registerTilling(Blocks.DIRT, wet), "BlockTransformerHelper.registerTilling(..., Block{minecraft:farmland}[moisture=7])"));
+        check("tools: the same for stripping and flattening", throwsWith(() -> BlockTransformerHelper.registerStripping(Blocks.OAK_LOG, Blocks.STRIPPED_OAK_LOG.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS, net.minecraft.core.Direction.Axis.X)), "isn't")
+                && throwsWith(() -> BlockTransformerHelper.registerFlattening(new Block[]{Blocks.DIRT}, wet), "registerFlattening"));
+        check("tools: no blocks, or a null one, is refused before anyone is asked",
+                throwsWith(() -> BlockTransformerHelper.registerStripping(new Block[0], Blocks.STONE), "no blocks")
+                        && throwsWith(() -> BlockTransformerHelper.registerTilling(new Block[]{Blocks.DIRT, null}, Blocks.FARMLAND), "a null block")
+                        && throwsWith(() -> BlockTransformerHelper.registerFlattening(Blocks.DIRT, (Block) null), "a null block")
+                        && throwsWith(() -> BlockTransformerHelper.registerStripping((Block) null, Blocks.STONE), "a null block"));
+        check("tools: a good call with no mods discovered is refused, saying so",
+                throwsWith(() -> BlockTransformerHelper.registerTilling(Blocks.DIRT, farmland), "hasn't discovered mods yet")
+                        && throwsWith(() -> OxidizableBlocksRegistry.registerWaxable(Blocks.IRON_BLOCK, Blocks.GOLD_BLOCK), "hasn't discovered mods yet"));
+        check("wax: nulls are refused as Fabric refuses them", throwsWith(() -> OxidizableBlocksRegistry.registerWaxable(null, Blocks.STONE), "Unwaxed block cannot be null!")
+                && throwsWith(() -> OxidizableBlocksRegistry.registerWaxable(Blocks.STONE, null), "Waxed block cannot be null!"));
+
+        // default item components: the context's shorthands, and Embroidery's pass over the game's builders
+        List<Item> offered = List.of(Items.STICK, Items.COAL, Items.APPLE);
+        List<String> seen = new ArrayList<>();
+        DefaultItemComponentEvents.ModifyContext ctx = (which, how) -> {
+            for (Item i : offered) {
+                if (which.test(i)) {
+                    how.modify(null, null, i);
+                }
+            }
+        };
+        ctx.modify(Items.COAL, (b, r, i) -> seen.add("one " + i));
+        ctx.modify(List.of(Items.STICK, Items.APPLE), (b, r, i) -> seen.add("some " + i));
+        ctx.modify(i -> i == Items.APPLE, (b, i) -> seen.add("bi " + i));
+        ctx.modify(Items.STICK, b -> seen.add("builder only"));
+        ctx.modify(List.of(Items.COAL), (b, i) -> seen.add("bis " + i));
+        check("components: each shorthand picks its items and nothing else",
+                seen.equals(List.of("one minecraft:coal", "some minecraft:stick", "some minecraft:apple", "bi minecraft:apple",
+                        "builder only", "bis minecraft:coal")));
+
+        Map<ResourceKey<?>, DataComponentMap.Builder> built = new java.util.HashMap<>();
+        for (Item i : List.of(Items.STICK, Items.COAL, Items.DIAMOND)) {
+            built.put(BuiltInRegistries.ITEM.getResourceKey(i).orElseThrow(), DataComponentMap.builder());
+        }
+        List<String> order = new ArrayList<>();
+        DefaultItemComponentEvents.MODIFY.register(c -> {
+            c.modify(Items.STICK, b -> b.set(DataComponents.MAX_STACK_SIZE, 16));
+            c.modify(i -> true, (b, r, i) -> order.add(BuiltInRegistries.ITEM.getKey(i).getPath()));
+        });
+        DefaultItemComponentEvents.MODIFY.register(c -> c.modify(Items.STICK, b -> b.set(DataComponents.MAX_STACK_SIZE, 8)));
+        Sampler.components(built, null);
+        java.util.function.Function<Item, Integer> size = i -> built.get(BuiltInRegistries.ITEM.getResourceKey(i).orElseThrow())
+                .build().get(DataComponents.MAX_STACK_SIZE);
+        check("components: mods change them in the order they registered, the later on top", size.apply(Items.STICK) == 8);
+        check("components: what no mod changes stays as built", size.apply(Items.COAL) == null && size.apply(Items.DIAMOND) == null);
+        List<String> registryOrder = new ArrayList<>();
+        for (Item i : BuiltInRegistries.ITEM) {
+            if (i == Items.STICK || i == Items.COAL || i == Items.DIAMOND) {
+                registryOrder.add(BuiltInRegistries.ITEM.getKey(i).getPath());
+            }
+        }
+        check("components: a mod's predicate sees only the items built, in the registry's order", order.equals(registryOrder));
+        Sampler.components(built, null);
+        check("components: built again (a reload), the mods are asked again", order.size() == 6);
+        check("components: a null predicate or change is refused by name",
+                throwsWith(() -> Sampler.components(built, null, c -> c.modify((java.util.function.Predicate<Item>) null, (b, r, i) -> { })), "modify(null")
+                        && throwsWith(() -> Sampler.components(built, null, c -> c.modify(i -> true, (DefaultItemComponentEvents.ModifyConsumer) null)), "null)"));
     }
 
     private static boolean throwsWith(Runnable r, String part) {

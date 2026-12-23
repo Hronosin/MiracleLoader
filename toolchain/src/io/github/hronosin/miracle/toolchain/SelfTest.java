@@ -350,6 +350,83 @@ final class SelfTest {
         check("sacraments: two names for one thing are one thing", same.standing(t -> "item").get("item") == 5 && heard.size() == 2);
         check("sacraments: what Prophecy reads", Sacrament.byMethod("strip") == Sacrament.TOOLS
                 && Sacrament.byMethod("flammable") == Sacrament.FIRE && Sacrament.byMethod("standing") == null);
+        check("sacraments: every method's sacrament, and nothing else's (Vicar.prepare's names)",
+                Sacrament.byMethod("fuel") == Sacrament.FUEL && Sacrament.byMethod("compost") == Sacrament.COMPOST
+                        && Sacrament.byMethod("till") == Sacrament.TOOLS && Sacrament.byMethod("flatten") == Sacrament.TOOLS
+                        && Sacrament.byMethod("wax") == Sacrament.TOOLS && Sacrament.byMethod("Fuel") == null
+                        && Sacrament.byMethod("") == null && Sacrament.byMethod("oxidize") == null && Sacrament.byMethod("fuelOf") == null);
+
+        // 1.31: a mod's later word, whichever of its names it used; words taken back
+        List<String> said = new ArrayList<>();
+        Ledger<Integer> late = new Ledger<>("fuel", said::add);
+        late.say("amen", "relic", 100);
+        late.say("amen", "item", 200);
+        late.say("amen", "relic", 300);
+        check("sacraments: a mod's later word stands, by whichever of two names it came",
+                late.standing(t -> "item").get("item") == 300 && said.isEmpty());
+        late.say("amen", "item", 400);
+        check("sacraments: and the next later one", late.standing(t -> "item").get("item") == 400 && said.isEmpty());
+        Ledger<Integer> taken = new Ledger<>("fuel", said::add);
+        taken.say("amen", "peat", 1600);
+        taken.say("zeal", "peat", 800);
+        check("sacraments: before it's taken back, the first id's", taken.standing(t -> t).get("peat") == 1600 && said.size() == 1);
+        taken.unsay("amen", "peat");
+        check("sacraments: a word taken back leaves the others' standing", taken.standing(t -> t).get("peat") == 800);
+        taken.unsay("zeal", "peat");
+        check("sacraments: all taken back, nothing stands, and the book is empty again",
+                !taken.standing(t -> t).containsKey("peat") && taken.isEmpty());
+        taken.unsay("zeal", "peat");
+        taken.unsay("nobody", "nothing");
+        check("sacraments: taking back what wasn't said changes nothing", taken.isEmpty() && taken.standing(t -> t).isEmpty());
+        taken.say("amen", "peat", 1);
+        java.util.Map<Object, Integer> cached = taken.standing(t -> t);
+        check("sacraments: what stands is kept until a word changes it", taken.standing(t -> t) == cached);
+        taken.unsay("zeal", "peat");
+        check("sacraments: a word taken back that wasn't there keeps it", taken.standing(t -> t) == cached);
+        taken.unsay("amen", "peat");
+        check("sacraments: one that was, renews it", taken.standing(t -> t) != cached && taken.standing(t -> t).isEmpty());
+        check("sacraments: a word of no mod, or on nothing, is refused",
+                throwsWith(() -> taken.say(null, "peat", 1), "no mod") && throwsWith(() -> taken.say("amen", null, 1), "of null"));
+        Ledger<Integer> unknown = new Ledger<>("fuel", said::add);
+        unknown.say("amen", "ghost", 5);
+        unknown.say("amen", "peat", 7);
+        check("sacraments: a thing the game doesn't have is left out, the rest stands",
+                unknown.standing(t -> t.equals("ghost") ? null : t).equals(java.util.Map.of("peat", 7)));
+        Ledger<Integer> dropped = new Ledger<>("fuel", said::add);
+        dropped.say("amen", "a", 5);
+        dropped.say("amen", "b", 6);
+        check("sacraments: a later word whose value is dropped leaves the mod with none, not its earlier one",
+                !dropped.standing(t -> "x", v -> v == 6 ? null : v).containsKey("x"));
+
+        // the same words in 300 orders, mods and names mixed: one outcome, to the last report
+        java.util.Random shuffle = new java.util.Random(31);
+        java.util.Map<Object, Integer> outcome = null;
+        java.util.Set<String> firstHeard = null;
+        boolean same300 = true;
+        for (int round = 0; round < 300; round++) {
+            List<String> mods = new ArrayList<>(List.of("amen", "zeal", "faith", "hope", "charity"));
+            java.util.Collections.shuffle(mods, shuffle);
+            java.util.Set<String> h = new java.util.TreeSet<>();
+            Ledger<Integer> l = new Ledger<>("fuel", h::add);
+            for (String who : mods) {
+                // each mod's own words keep their order: the later one is the one meant
+                l.say(who, "peat", who.length() * 100);
+                l.say(who, "moss", 50);
+                l.say(who, "relic:" + who, 7);
+                l.say(who, "peat", who.length() * 100 + 1);
+            }
+            java.util.Map<Object, Integer> st = l.standing(t -> t.toString().startsWith("relic:") ? "relic" : t);
+            if (outcome == null) {
+                outcome = st;
+                firstHeard = h;
+            } else if (!outcome.equals(st) || !firstHeard.equals(h)) {
+                same300 = false;
+            }
+        }
+        check("sacraments: 300 load orders, one outcome and the same reports", same300
+                && outcome.get("peat") == 401 && outcome.get("moss") == 50 && outcome.get("relic") == 7 && firstHeard.size() == 2
+                && firstHeard.iterator().next().startsWith("amen and charity disagree on the fuel of peat: 401 and 701")
+                && firstHeard.stream().anyMatch(line -> line.startsWith("amen and faith disagree on the fuel of peat: 401 and 501")));
 
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed != 0) {

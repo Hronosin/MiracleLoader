@@ -129,7 +129,7 @@ public final class MiracleToolChain implements MiracleMod {
             Joshua.install(rgct);
         }
         if (!sacraments.isEmpty()) {
-            Rubrics.install(rgct, sacraments);
+            Vicar.install(rgct, sacraments);
         }
         if (Communion.enabled) {
             Communion.install(rgct, client);

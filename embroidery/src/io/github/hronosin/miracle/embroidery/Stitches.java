@@ -2,6 +2,7 @@ package io.github.hronosin.miracle.embroidery;
 
 import io.github.hronosin.miracle.rgct.Redirect;
 import io.github.hronosin.miracle.rgct.Rgct;
+import io.github.hronosin.miracle.toolchain.Vicar;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -102,6 +103,7 @@ final class Stitches {
         players(rgct, p, client, done);
         networking(rgct, p, client, done);
         commands(rgct, p, client, done);
+        contents(rgct, p, done);
         if (p.names("resource/v1/ResourceLoader")) {
             if (client) {
                 rgct.target("net.minecraft.server.packs.resources.ReloadableResourceManager")
@@ -118,6 +120,31 @@ final class Stitches {
             clientOnly(rgct, p, done);
         }
         return done;
+    }
+
+    /**
+     * Fabric API's content registries, on MiracleToolChain's Sacraments: the game patched for what
+     * the mods name, once, whoever else asked (a Miracle mod's {@code Sacraments} call too).
+     */
+    private static void contents(Rgct rgct, Pattern p, List<String> done) {
+        List<String> sacraments = new ArrayList<>();
+        if (p.names("registry/FlammableBlockRegistry")) {
+            sacraments.add("flammable");
+        }
+        if (p.names("registry/OxidizableBlocksRegistry")) {
+            sacraments.add("wax");
+        }
+        if (p.names("item/v1/BlockTransformerHelper")) {
+            sacraments.add("strip"); // the tools: stripping, tilling and flattening share the patch
+        }
+        if (!sacraments.isEmpty()) {
+            Vicar.prepare(rgct, sacraments.toArray(String[]::new));
+            done.add("content registries (" + String.join(", ", sacraments).replace("strip", "tools") + ")");
+        }
+        if (p.names("item/v1/DefaultItemComponentEvents")) {
+            Vicar.components(rgct, (built, registries) -> Sampler.components(built, registries));
+            done.add("default item components");
+        }
     }
 
     private static void lifecycle(Rgct rgct, Pattern p, List<String> done) {

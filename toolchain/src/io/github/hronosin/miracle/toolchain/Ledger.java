@@ -23,9 +23,14 @@ final class Ledger<V> {
 
     private final String what;
     private final Consumer<String> report;
-    private final Map<Object, TreeMap<String, V>> said = new LinkedHashMap<>();
+    /** A mod's word on a thing, and when it was said: of two words on one thing, the later counts. */
+    private record Word<V>(V value, long when) {
+    }
+
+    private final Map<Object, TreeMap<String, Word<V>>> said = new LinkedHashMap<>();
     private final Set<String> reported = new HashSet<>();
     private Map<Object, V> standing;
+    private long clock;
 
     Ledger(String what) {
         this(what, m -> Log.warn("MiracleToolChain: " + m));
@@ -37,8 +42,20 @@ final class Ledger<V> {
     }
 
     synchronized void say(String mod, Object thing, V value) {
-        said.computeIfAbsent(Objects.requireNonNull(thing, what + " of null"), k -> new TreeMap<>()).put(mod, value);
+        said.computeIfAbsent(Objects.requireNonNull(thing, what + " of null"), k -> new TreeMap<>())
+                .put(Objects.requireNonNull(mod, "a word of no mod"), new Word<>(value, ++clock));
         standing = null;
+    }
+
+    /** Takes back {@code mod}'s word on {@code thing}: what the others said, or the game's, stands again. */
+    synchronized void unsay(String mod, Object thing) {
+        TreeMap<String, Word<V>> words = said.get(thing);
+        if (words != null && words.remove(mod) != null) {
+            if (words.isEmpty()) {
+                said.remove(thing);
+            }
+            standing = null;
+        }
     }
 
     synchronized boolean isEmpty() {
@@ -55,27 +72,35 @@ final class Ledger<V> {
         if (standing != null) {
             return standing;
         }
-        Map<Object, TreeMap<String, V>> byKey = new LinkedHashMap<>();
-        for (Map.Entry<Object, TreeMap<String, V>> e : said.entrySet()) {
+        // Two things may be one (an id and a supplier of the same item): a mod's later word counts.
+        Map<Object, TreeMap<String, Word<V>>> byKey = new LinkedHashMap<>();
+        for (Map.Entry<Object, TreeMap<String, Word<V>>> e : said.entrySet()) {
             Object key = keyOf.apply(e.getKey());
             if (key == null) {
                 continue; // a thing the game doesn't have (the resolver said so)
             }
-            TreeMap<String, V> words = byKey.computeIfAbsent(key, k -> new TreeMap<>());
-            e.getValue().forEach((mod, v) -> {
-                V value = valueOf.apply(v);
-                if (value != null) {
-                    words.put(mod, value);
+            TreeMap<String, Word<V>> words = byKey.computeIfAbsent(key, k -> new TreeMap<>());
+            e.getValue().forEach((mod, w) -> {
+                Word<V> before = words.get(mod);
+                if (before == null || before.when() < w.when()) {
+                    words.put(mod, w);
                 }
             });
         }
         Map<Object, V> out = new HashMap<>();
-        for (Map.Entry<Object, TreeMap<String, V>> e : byKey.entrySet()) {
-            if (e.getValue().isEmpty()) {
+        for (Map.Entry<Object, TreeMap<String, Word<V>>> e : byKey.entrySet()) {
+            TreeMap<String, V> words = new TreeMap<>();
+            e.getValue().forEach((mod, w) -> {
+                V value = valueOf.apply(w.value());
+                if (value != null) {
+                    words.put(mod, value);
+                }
+            });
+            if (words.isEmpty()) {
                 continue;
             }
-            Map.Entry<String, V> first = e.getValue().firstEntry();
-            for (Map.Entry<String, V> other : e.getValue().entrySet()) {
+            Map.Entry<String, V> first = words.firstEntry();
+            for (Map.Entry<String, V> other : words.entrySet()) {
                 if (!Objects.equals(other.getValue(), first.getValue())) {
                     String m = first.getKey() + " and " + other.getKey() + " disagree on the " + what + " of " + e.getKey()
                             + ": " + first.getValue() + " and " + other.getValue() + ". " + first.getKey()

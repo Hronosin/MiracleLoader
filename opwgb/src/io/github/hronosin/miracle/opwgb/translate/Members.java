@@ -26,6 +26,20 @@ final class Members {
     private Members() {
     }
 
+    /**
+     * A method's parameters as code reads them, {@code (TagKey, int, int)}: a method may be there
+     * by one signature and missing by another, and the name alone wouldn't say which.
+     */
+    static String parameters(String desc) {
+        try {
+            return java.lang.constant.MethodTypeDesc.ofDescriptor(desc).parameterList().stream()
+                    .map(c -> c.displayName().replace('$', '.'))
+                    .collect(java.util.stream.Collectors.joining(", ", "(", ")"));
+        } catch (IllegalArgumentException e) {
+            return "()";
+        }
+    }
+
     /** {@code Owner.member} for each member the jar's classes call that the stand-ins don't have. */
     static Set<String> missing(Map<String, byte[]> jar, ClassLoader standIns) {
         Map<String, Optional<ClassModel>> parsed = new HashMap<>();
@@ -52,7 +66,7 @@ final class Members {
                 String desc = m.type().stringValue();
                 if (!has(owner, name, desc, m instanceof FieldRefEntry, standIns, parsed, 0)) {
                     out.add(owner.substring(owner.lastIndexOf('/') + 1).replace('$', '.') + "." + name
-                            + (m instanceof FieldRefEntry ? "" : "()"));
+                            + (m instanceof FieldRefEntry ? "" : parameters(desc)));
                 }
             }
         }

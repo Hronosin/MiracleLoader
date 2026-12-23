@@ -51,11 +51,15 @@ final class Rubrics {
     private Rubrics() {
     }
 
+    /** Whether the items' components are hooked: fuel and compost share the hook, asked for once or twice. */
+    private static boolean components;
+
     static void install(Rgct rgct, Set<Sacrament> wanted) {
-        if (wanted.contains(Sacrament.FUEL) || wanted.contains(Sacrament.COMPOST)) {
+        if ((wanted.contains(Sacrament.FUEL) || wanted.contains(Sacrament.COMPOST)) && !components) {
+            components = true;
             rgct.target("net.minecraft.core.component.DataComponentInitializers")
                     .method("runInitializers", "(Lnet/minecraft/core/HolderLookup$Provider;)Ljava/util/Map;")
-                    .interceptReturn(ctx -> Hands.components(ctx.returnValue()));
+                    .interceptReturn(ctx -> Hands.components(ctx.returnValue(), ctx.arg(0)));
         }
         if (wanted.contains(Sacrament.COMPOST)) {
             rgct.target("net.minecraft.world.level.block.ComposterBlock")
@@ -131,7 +135,8 @@ final class Rubrics {
         }
 
         @SuppressWarnings("unchecked")
-        static void components(Object built) {
+        static void components(Object built, Object registries) {
+            Vicar.passes(built, registries);  // libraries' (Embroidery's Fabric mods'), so the Sacraments come last
             Map<ResourceKey<?>, DataComponentMap.Builder> map = (Map<ResourceKey<?>, DataComponentMap.Builder>) built;
             Sacraments.fuels().forEach((item, ticks) -> {
                 DataComponentMap.Builder b = builder(map, item);

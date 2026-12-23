@@ -7,6 +7,7 @@ import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.Block;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
@@ -78,22 +79,22 @@ public class Sacraments {
 
     /** The item {@code id} ({@code "minecraft:stick"}) burns for {@code ticks} in a furnace (coal: 1600). 0: not a fuel. */
     public static void fuel(String id, int ticks) {
-        fuelOf(id(id, "Sacraments.fuel"), ticks);
+        fuelOf(mod("Sacraments.fuel"), id(id, "Sacraments.fuel"), ticks);
     }
 
     /** {@link #fuel(String, int)}, for an item of your own (a {@link Relic}) or {@code () -> Items.STICK}. */
     public static void fuel(Supplier<? extends ItemLike> item, int ticks) {
-        fuelOf(item, ticks);
+        fuelOf(mod("Sacraments.fuel"), item, ticks);
     }
 
     /** The item {@code id} goes into a composter as a layer with {@code chance}, 0 to 1. 0: not compostable. */
     public static void compost(String id, float chance) {
-        compostOf(id(id, "Sacraments.compost"), chance);
+        compostOf(mod("Sacraments.compost"), id(id, "Sacraments.compost"), chance);
     }
 
     /** {@link #compost(String, float)}, for an item of your own. */
     public static void compost(Supplier<? extends ItemLike> item, float chance) {
-        compostOf(item, chance);
+        compostOf(mod("Sacraments.compost"), item, chance);
     }
 
     /**
@@ -101,52 +102,65 @@ public class Sacraments {
      * {@code burns} (planks: 5 and 20). 0 and 0: not flammable.
      */
     public static void flammable(String id, int catches, int burns) {
-        flameOf(id(id, "Sacraments.flammable"), catches, burns);
+        flameOf(mod("Sacraments.flammable"), id(id, "Sacraments.flammable"), catches, burns);
     }
 
     /** {@link #flammable(String, int, int)}, for a block of your own. */
     public static void flammable(Supplier<? extends Block> block, int catches, int burns) {
-        flameOf(block, catches, burns);
+        flameOf(mod("Sacraments.flammable"), block, catches, burns);
     }
 
     /** An axe makes the block {@code from} into {@code to}, keeping the properties they share. */
     public static void strip(String from, String to) {
-        transform("Sacraments.strip", STRIP, id(from, "Sacraments.strip"), id(to, "Sacraments.strip"));
+        transform(mod("Sacraments.strip"), "Sacraments.strip", STRIP, id(from, "Sacraments.strip"), id(to, "Sacraments.strip"));
     }
 
     /** {@link #strip(String, String)}, for blocks of your own. */
     public static void strip(Supplier<? extends Block> from, Supplier<? extends Block> to) {
-        transform("Sacraments.strip", STRIP, from, to);
+        transform(mod("Sacraments.strip"), "Sacraments.strip", STRIP, from, to);
     }
 
     /** A hoe makes the block {@code from} into {@code to}, with air above it. */
     public static void till(String from, String to) {
-        transform("Sacraments.till", TILL, id(from, "Sacraments.till"), id(to, "Sacraments.till"));
+        transform(mod("Sacraments.till"), "Sacraments.till", TILL, id(from, "Sacraments.till"), id(to, "Sacraments.till"));
     }
 
     /** {@link #till(String, String)}, for blocks of your own. */
     public static void till(Supplier<? extends Block> from, Supplier<? extends Block> to) {
-        transform("Sacraments.till", TILL, from, to);
+        transform(mod("Sacraments.till"), "Sacraments.till", TILL, from, to);
     }
 
     /** A shovel makes the block {@code from} into {@code to}, with air above it. */
     public static void flatten(String from, String to) {
-        transform("Sacraments.flatten", FLATTEN, id(from, "Sacraments.flatten"), id(to, "Sacraments.flatten"));
+        transform(mod("Sacraments.flatten"), "Sacraments.flatten", FLATTEN, id(from, "Sacraments.flatten"), id(to, "Sacraments.flatten"));
     }
 
     /** {@link #flatten(String, String)}, for blocks of your own. */
     public static void flatten(Supplier<? extends Block> from, Supplier<? extends Block> to) {
-        transform("Sacraments.flatten", FLATTEN, from, to);
+        transform(mod("Sacraments.flatten"), "Sacraments.flatten", FLATTEN, from, to);
     }
 
     /** A honeycomb makes the block {@code from} into {@code to}, and an axe {@code to} back into {@code from}. */
     public static void wax(String from, String to) {
-        transform("Sacraments.wax", WAX, id(from, "Sacraments.wax"), id(to, "Sacraments.wax"));
+        transform(mod("Sacraments.wax"), "Sacraments.wax", WAX, id(from, "Sacraments.wax"), id(to, "Sacraments.wax"));
     }
 
     /** {@link #wax(String, String)}, for blocks of your own. */
     public static void wax(Supplier<? extends Block> from, Supplier<? extends Block> to) {
-        transform("Sacraments.wax", WAX, from, to);
+        transform(mod("Sacraments.wax"), "Sacraments.wax", WAX, from, to);
+    }
+
+    /** A thing handed over as it is (a {@link Vicar}'s): one per object, so a word on it can be taken back. */
+    record Held(Object thing) implements Supplier<Object> {
+        @Override
+        public Object get() {
+            return thing;
+        }
+
+        @Override
+        public String toString() {
+            return String.valueOf(thing);
+        }
     }
 
     /** A thing named by its id, looked up when first asked for. */
@@ -165,32 +179,39 @@ public class Sacraments {
         return new Named(parsed);
     }
 
-    private static void fuelOf(Object item, int ticks) {
-        String mod = Faithful.check("Sacraments.fuel", KEY).id();
+    /** The mod calling {@code what}, checked as every part of the library checks it. */
+    private static String mod(String what) {
+        return Faithful.check(what, KEY).id();
+    }
+
+    static void fuelOf(String mod, Object item, int ticks) {
+        Objects.requireNonNull(item, "fuel of what?");
         if (ticks < 0) {
             throw new IllegalArgumentException("Sacraments.fuel(..., " + ticks + "): ticks from 0 (0: not a fuel)");
         }
         FUEL.say(mod, item, ticks);
     }
 
-    private static void compostOf(Object item, float chance) {
-        String mod = Faithful.check("Sacraments.compost", KEY).id();
+    static void compostOf(String mod, Object item, float chance) {
+        Objects.requireNonNull(item, "compost of what?");
         if (!(chance >= 0 && chance <= 1)) {
             throw new IllegalArgumentException("Sacraments.compost(..., " + chance + "): a chance from 0 to 1 (0: not compostable)");
         }
         COMPOST.say(mod, item, chance);
     }
 
-    private static void flameOf(Object block, int catches, int burns) {
-        String mod = Faithful.check("Sacraments.flammable", KEY).id();
+    static void flameOf(String mod, Object block, int catches, int burns) {
+        Objects.requireNonNull(block, "flammable, what?");
         if (catches < 0 || burns < 0) {
             throw new IllegalArgumentException("Sacraments.flammable(..., " + catches + ", " + burns + "): odds from 0");
         }
         FLAMMABLE.say(mod, block, new Flame(catches, burns));
     }
 
-    private static void transform(String what, Ledger<Object> ledger, Object from, Object to) {
-        String mod = Faithful.check(what, KEY).id();
+    static void transform(String mod, String what, Ledger<Object> ledger, Object from, Object to) {
+        if (from == null) {
+            throw new IllegalArgumentException(what + "(null, " + to + "): from what?");
+        }
         if (to == null) {
             throw new IllegalArgumentException(what + "(" + from + ", null): into what?");
         }

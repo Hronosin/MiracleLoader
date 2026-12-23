@@ -1,0 +1,192 @@
+package io.github.hronosin.miracle.toolchain;
+
+import io.github.hronosin.miracle.api.Mods;
+import io.github.hronosin.miracle.rgct.Rgct;
+import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.level.block.Block;
+
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
+
+/**
+ * The {@link Sacraments}, administered for another mod: for a library that stands in for someone
+ * else's API (Miracle Embroidery, for Fabric API's content registries), so each mod's word is
+ * still its own, merged by its own id, and a disagreement names the two mods, not the library.
+ * Not for mods: a mod speaks for itself, through {@link Sacraments}.
+ *
+ * <pre>{@code
+ * // transform(): only what the mods you stand in for will ask
+ * Vicar.prepare(rgct, "flammable", "wax");
+ * // later, when a Fabric mod calls FlammableBlockRegistry.add(block, 5, 20):
+ * Vicar.of("their-mod").flammable(block, 5, 20);
+ * }</pre>
+ *
+ * <p>Things are the game's own objects, as the mods hand them over, and each is one thing however
+ * often it's named: a mod's later word on it replaces its earlier one, and {@code forget...} takes
+ * it back. Pope Fabric keeps a registry per sacrament and lets anyone write in it; a vicar signs
+ * every entry with the name of whoever spoke.
+ */
+public final class Vicar {
+
+    /** What is installed, by MiracleToolChain or a library: each part of the game is patched once. */
+    private static final Set<Sacrament> INSTALLED = EnumSet.noneOf(Sacrament.class);
+
+    private final String mod;
+
+    private Vicar(String mod) {
+        this.mod = mod;
+    }
+
+    /**
+     * In {@code transform()}: patches the game for the sacraments named by their {@link Sacraments}
+     * method ({@code "fuel"}, {@code "compost"}, {@code "flammable"}, {@code "strip"}, {@code "till"},
+     * {@code "flatten"}, {@code "wax"}), each part once however many ask, and lets the calling
+     * library speak through {@link #of}.
+     */
+    public static void prepare(Rgct rgct, String... sacraments) {
+        Objects.requireNonNull(rgct, "Vicar.prepare(null, ...): the Rgct your transform() was given");
+        Set<Sacrament> wanted = EnumSet.noneOf(Sacrament.class);
+        for (String name : sacraments) {
+            Sacrament s = Sacrament.byMethod(name);
+            if (s == null) {
+                throw new IllegalArgumentException("Vicar.prepare(..., \"" + name + "\"): a Sacraments method:"
+                        + " fuel, compost, flammable, strip, till, flatten or wax");
+            }
+            wanted.add(s);
+        }
+        if (wanted.isEmpty()) {
+            return;
+        }
+        Faithful.foresee(rgct.modId(), Sacraments.KEY);
+        install(rgct, wanted);
+    }
+
+    /** The game patched for {@code wanted}, what of it isn't yet. */
+    static void install(Rgct rgct, Set<Sacrament> wanted) {
+        Set<Sacrament> missing = EnumSet.noneOf(Sacrament.class);
+        synchronized (INSTALLED) {
+            for (Sacrament s : wanted) {
+                if (INSTALLED.add(s)) {
+                    missing.add(s);
+                }
+            }
+        }
+        if (!missing.isEmpty()) {
+            Rubrics.install(rgct, missing);
+        }
+    }
+
+    /** What libraries do to the items' default components, before the Sacraments: in the order they asked. */
+    private static final List<BiConsumer<Object, Object>> PASSES = new CopyOnWriteArrayList<>();
+
+    /**
+     * In {@code transform()}: {@code pass} gets the game's items' default components each time the
+     * game builds them (26.3 and newer: {@code DataComponentInitializers#runInitializers}'s map of
+     * item key to {@code DataComponentMap.Builder}, and the registries it was given), before the
+     * Sacraments are applied, so a mod's {@code Sacraments.fuel} has the last word on what it names.
+     * The passes run in the order libraries asked.
+     */
+    public static void components(Rgct rgct, BiConsumer<Object, Object> pass) {
+        Objects.requireNonNull(rgct, "Vicar.components(null, ...): the Rgct your transform() was given");
+        PASSES.add(Objects.requireNonNull(pass, "Vicar.components(..., null): a pass"));
+        install(rgct, EnumSet.of(Sacrament.FUEL));
+    }
+
+    /** The libraries' passes over the items' components (Rubrics, as the game builds them). */
+    static void passes(Object built, Object registries) {
+        for (BiConsumer<Object, Object> p : PASSES) {
+            p.accept(built, registries);
+        }
+    }
+
+    /** Whether the game is patched for the sacrament a {@link Sacraments} method of this name administers. */
+    static boolean installed(String method) {
+        synchronized (INSTALLED) {
+            return INSTALLED.contains(Sacrament.byMethod(method));
+        }
+    }
+
+    /**
+     * Speaking for the mod {@code modId}, which must be loaded. The library calling must have
+     * {@link #prepare prepared}, in {@code transform()}.
+     */
+    public static Vicar of(String modId) {
+        Mods.Mod library = Faithful.check("Vicar.of", Sacraments.KEY);
+        if (modId == null || !Mods.isLoaded(modId)) {
+            throw new IllegalArgumentException(library.id() + " speaks for " + modId + " through Vicar.of, and no such mod is loaded");
+        }
+        return new Vicar(modId);
+    }
+
+    /** Whom this vicar speaks for. */
+    public String mod() {
+        return mod;
+    }
+
+    /** {@link Sacraments#fuel(java.util.function.Supplier, int)}. */
+    public void fuel(ItemLike item, int ticks) {
+        Sacraments.fuelOf(mod, held(item), ticks);
+    }
+
+    /** {@link Sacraments#compost(java.util.function.Supplier, float)}. */
+    public void compost(ItemLike item, float chance) {
+        Sacraments.compostOf(mod, held(item), chance);
+    }
+
+    /** {@link Sacraments#flammable(java.util.function.Supplier, int, int)}. */
+    public void flammable(Block block, int catches, int burns) {
+        Sacraments.flameOf(mod, held(block), catches, burns);
+    }
+
+    /** {@link Sacraments#strip(java.util.function.Supplier, java.util.function.Supplier)}. */
+    public void strip(Block from, Block to) {
+        Sacraments.transform(mod, "Vicar.strip", Sacraments.STRIP, held(from), held(to));
+    }
+
+    /** {@link Sacraments#till(java.util.function.Supplier, java.util.function.Supplier)}. */
+    public void till(Block from, Block to) {
+        Sacraments.transform(mod, "Vicar.till", Sacraments.TILL, held(from), held(to));
+    }
+
+    /** {@link Sacraments#flatten(java.util.function.Supplier, java.util.function.Supplier)}. */
+    public void flatten(Block from, Block to) {
+        Sacraments.transform(mod, "Vicar.flatten", Sacraments.FLATTEN, held(from), held(to));
+    }
+
+    /** {@link Sacraments#wax(java.util.function.Supplier, java.util.function.Supplier)}. */
+    public void wax(Block from, Block to) {
+        Sacraments.transform(mod, "Vicar.wax", Sacraments.WAX, held(from), held(to));
+    }
+
+    /** Takes back this mod's word on the fuel of {@code item}. */
+    public void forgetFuel(ItemLike item) {
+        Sacraments.FUEL.unsay(mod, held(item));
+    }
+
+    /** Takes back this mod's word on the compost chance of {@code item}. */
+    public void forgetCompost(ItemLike item) {
+        Sacraments.COMPOST.unsay(mod, held(item));
+    }
+
+    /** Takes back this mod's word on the flammability of {@code block}: the others', or the game's, stands. */
+    public void forgetFlammable(Block block) {
+        Sacraments.FLAMMABLE.unsay(mod, held(block));
+    }
+
+    /**
+     * What stands of the flammability of {@code block}, said by any mod, as {@code {catches, burns}};
+     * null when no mod said anything (the game's own odds stand).
+     */
+    public static int[] flammability(Block block) {
+        Sacraments.Flame f = Sacraments.flames().get(Objects.requireNonNull(block, "flammability of null"));
+        return f == null ? null : new int[]{f.catches(), f.burns()};
+    }
+
+    private static Sacraments.Held held(Object thing) {
+        return thing == null ? null : new Sacraments.Held(thing);
+    }
+}
