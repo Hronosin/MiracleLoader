@@ -338,9 +338,13 @@ final class SelfTest {
 
     /** The parts of Fabric API's content registries Embroidery leaves out, on purpose: OPWGB names them. */
     private static boolean leftOut(String member) {
-        return member.contains("TagKey") || member.contains("BlockPredicate") || member.contains("BlockStateProvider")
+        return member.contains("BlockPredicate") || member.contains("BlockStateProvider")
                 || member.contains("BlockTransformer;") || member.contains("BlockTransformer$BlockTransformData;")
                 || member.contains("WeatheringCopperCollection") || member.contains(" static registerNextStage(");
+    }
+
+    private static BlockState wetFarmland() {
+        return Blocks.FARMLAND.defaultBlockState().setValue(net.minecraft.world.level.block.FarmlandBlock.MOISTURE, 7);
     }
 
     /** Public members of a class of ours, as Fabric's list writes them. */
@@ -379,7 +383,7 @@ final class SelfTest {
         check("content registries: every public member is Fabric API's own, signature and all" + (invented.isEmpty() ? "" : ": " + invented),
                 ours.size() > 30 && invented.isEmpty());
         List<String> missing = fabric.stream().filter(m -> !ours.contains(m) && !leftOut(m)).sorted().toList();
-        check("content registries: all of Fabric's is here but tags, predicates, providers, transformers and weathering"
+        check("content registries: all of Fabric's is here but predicates, providers, transformers and weathering"
                 + (missing.isEmpty() ? "" : ": " + missing), missing.isEmpty());
         long left = fabric.stream().filter(m -> !ours.contains(m)).count();
         check("content registries: what's left out is left out, not half there", fabric.stream().filter(m -> !ours.contains(m)).allMatch(SelfTest::leftOut)
@@ -401,8 +405,18 @@ final class SelfTest {
         check("flammable: soul fire isn't a fire block, as in Fabric", throwsWith(() -> FlammableBlockRegistry.getInstance(Blocks.SOUL_FIRE), "not a fire block"));
         check("flammable: nor is stone", throwsWith(() -> FlammableBlockRegistry.getInstance(Blocks.STONE), "not a fire block"));
         check("flammable: null is refused by name", throwsWith(() -> fire.get(null), "get(null)")
-                && throwsWith(() -> fire.add(null, e), "add(null") && throwsWith(() -> fire.add(Blocks.STONE, (FlammableBlockRegistry.Entry) null), ", null)")
-                && throwsWith(() -> fire.remove(null), "remove(null)") && throwsWith(() -> fire.clear(null), "clear(null)"));
+                && throwsWith(() -> fire.add((Block) null, e), "add(null") && throwsWith(() -> fire.add(Blocks.STONE, (FlammableBlockRegistry.Entry) null), ", null)")
+                && throwsWith(() -> fire.remove((Block) null), "remove(null)") && throwsWith(() -> fire.clear((Block) null), "clear(null)"));
+        net.minecraft.tags.TagKey<Block> logs = net.minecraft.tags.BlockTags.LOGS;
+        check("flammable: a null tag is refused by name, as a null block",
+                throwsWith(() -> fire.add((net.minecraft.tags.TagKey<Block>) null, e), "add(null") && throwsWith(() -> fire.add(logs, (FlammableBlockRegistry.Entry) null), ", null)")
+                        && throwsWith(() -> fire.remove((net.minecraft.tags.TagKey<Block>) null), "remove(null)")
+                        && throwsWith(() -> fire.clear((net.minecraft.tags.TagKey<Block>) null), "clear(null)"));
+        check("flammable: a tag's word with no mods discovered is refused, saying so", throwsWith(() -> fire.add(logs, 5, 5), "hasn't discovered mods yet"));
+        check("tools: a null tag, or into a null block or a wet state, is refused before anyone is asked",
+                throwsWith(() -> BlockTransformerHelper.registerStripping((net.minecraft.tags.TagKey<Block>) null, Blocks.STONE), "registerStripping(null")
+                        && throwsWith(() -> BlockTransformerHelper.registerTilling(logs, (Block) null), "a null block")
+                        && throwsWith(() -> BlockTransformerHelper.registerFlattening(logs, wetFarmland()), "isn't"));
         check("flammable: a word with no mods discovered is refused, saying so", throwsWith(() -> fire.add(Blocks.STONE, 5, 5), "hasn't discovered mods yet"));
         check("flammable: nothing outside a mod was written", fire.get(Blocks.STONE).equals(new FlammableBlockRegistry.Entry(0, 0)));
 

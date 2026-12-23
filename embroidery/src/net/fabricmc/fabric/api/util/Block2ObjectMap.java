@@ -1,10 +1,11 @@
 package net.fabricmc.fabric.api.util;
 
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
 
 /**
- * Miracle Embroidery's stand-in for Fabric API's: a value per block. Blocks only: Fabric's tag
- * overloads aren't here yet, and OPWGB says so of a mod that calls them.
+ * Miracle Embroidery's stand-in for Fabric API's: a value per block, or per tag of blocks (each
+ * block in it, as the data says at the time). A mod's word on a block beats its word on a tag.
  */
 public interface Block2ObjectMap<V> {
 
@@ -19,4 +20,13 @@ public interface Block2ObjectMap<V> {
 
     /** Takes back the calling mod's word on {@code block}: the others', or the game's, stands again. */
     void clear(Block block);
+
+    /** The calling mod's word on every block of {@code tag}. */
+    void add(TagKey<Block> tag, V value);
+
+    /** The calling mod's word that the blocks of {@code tag} have none of it. */
+    void remove(TagKey<Block> tag);
+
+    /** Takes back the calling mod's word on {@code tag}. */
+    void clear(TagKey<Block> tag);
 }

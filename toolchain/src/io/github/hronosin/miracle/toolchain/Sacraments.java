@@ -37,6 +37,12 @@ import java.util.function.Supplier;
  * id the game doesn't have is said once and ignored. Vanilla things work as well as yours: a mod
  * may make sticks compostable, or coal burn longer.
  *
+ * <p>Since 1.32 a tag's id ({@code "#minecraft:logs"}, {@code "#minecraft:planks"}) names
+ * everything in it, as the data says at the time: a datapack adding to the tag adds to the word.
+ * Fuel, compost, fire, and what a tool makes of a block take tags; waxing doesn't (an axe must
+ * know what to scrape back into), and what a block becomes is one block. A mod's word on a thing
+ * itself beats its word on a tag holding it; between mods, the first by id stands, as always.
+ *
  * <ul>
  * <li>{@code fuel(item, ticks)}: burns for {@code ticks} in a furnace, a smoker (half as long, as
  * every fuel) and a blast furnace; coal is 1600, a plank 300. 0: not a fuel, vanilla's or not.</li>
@@ -66,12 +72,14 @@ public class Sacraments {
 
     static final String KEY = "sacraments";
 
-    static final Ledger<Integer> FUEL = new Ledger<>("fuel");
-    static final Ledger<Float> COMPOST = new Ledger<>("compost chance");
-    static final Ledger<Flame> FLAMMABLE = new Ledger<>("flammability");
-    static final Ledger<Object> STRIP = new Ledger<>("stripped form");
-    static final Ledger<Object> TILL = new Ledger<>("tilled form");
-    static final Ledger<Object> FLATTEN = new Ledger<>("flattened form");
+    private static final java.util.function.Predicate<Object> TAG = t -> t instanceof Tagged;
+
+    static final Ledger<Integer> FUEL = new Ledger<>("fuel", Ledger.LOG, TAG);
+    static final Ledger<Float> COMPOST = new Ledger<>("compost chance", Ledger.LOG, TAG);
+    static final Ledger<Flame> FLAMMABLE = new Ledger<>("flammability", Ledger.LOG, TAG);
+    static final Ledger<Object> STRIP = new Ledger<>("stripped form", Ledger.LOG, TAG);
+    static final Ledger<Object> TILL = new Ledger<>("tilled form", Ledger.LOG, TAG);
+    static final Ledger<Object> FLATTEN = new Ledger<>("flattened form", Ledger.LOG, TAG);
     static final Ledger<Object> WAX = new Ledger<>("waxed form");
 
     protected Sacraments() {
@@ -142,7 +150,8 @@ public class Sacraments {
 
     /** A honeycomb makes the block {@code from} into {@code to}, and an axe {@code to} back into {@code from}. */
     public static void wax(String from, String to) {
-        transform(mod("Sacraments.wax"), "Sacraments.wax", WAX, id(from, "Sacraments.wax"), id(to, "Sacraments.wax"));
+        transform(mod("Sacraments.wax"), "Sacraments.wax", WAX, noTag(id(from, "Sacraments.wax"), "Sacraments.wax",
+                "a tag isn't waxed: name each block"), id(to, "Sacraments.wax"));
     }
 
     /** {@link #wax(String, String)}, for blocks of your own. */
@@ -163,6 +172,25 @@ public class Sacraments {
         }
     }
 
+    /**
+     * A tag, by its id ({@code "#minecraft:logs"}): a word on it is a word on everything in it,
+     * whoever adds to it, as the data says it at the time. A mod's word on a thing itself beats
+     * its word on a tag holding it. A tag nobody defines holds nothing.
+     */
+    record Tagged(Identifier id) {
+        @Override
+        public String toString() {
+            return "#" + id;
+        }
+    }
+
+    private static Object noTag(Object thing, String what, String why) {
+        if (thing instanceof Tagged t) {
+            throw new IllegalArgumentException(what + "(\"" + t + "\", ...): " + why);
+        }
+        return thing;
+    }
+
     /** A thing named by its id, looked up when first asked for. */
     private record Named(Identifier id) {
         @Override
@@ -171,12 +199,13 @@ public class Sacraments {
         }
     }
 
-    private static Named id(String id, String what) {
-        Identifier parsed = id == null ? null : Identifier.tryParse(id);
+    private static Object id(String id, String what) {
+        boolean tag = id != null && id.startsWith("#");
+        Identifier parsed = id == null ? null : Identifier.tryParse(tag ? id.substring(1) : id);
         if (parsed == null) {
-            throw new IllegalArgumentException(what + "(\"" + id + "\", ...): an id, like \"minecraft:stick\"");
+            throw new IllegalArgumentException(what + "(\"" + id + "\", ...): an id, like \"minecraft:stick\", or a tag's, like \"#minecraft:logs\"");
         }
-        return new Named(parsed);
+        return tag ? new Tagged(parsed) : new Named(parsed);
     }
 
     /** The mod calling {@code what}, checked as every part of the library checks it. */
@@ -215,6 +244,9 @@ public class Sacraments {
         if (to == null) {
             throw new IllegalArgumentException(what + "(" + from + ", null): into what?");
         }
+        if (to instanceof Tagged t) {
+            throw new IllegalArgumentException(what + "(" + from + ", \"" + t + "\"): into one block, not a tag");
+        }
         ledger.say(mod, from, to);
     }
 
@@ -227,6 +259,101 @@ public class Sacraments {
     }
 
     // --- what stands, for the Rubrics (game code, run once the registries are built) ------------
+
+    // --- what stands for one thing, tags included -------------------------------------------------
+
+    private static final Map<Identifier, Object> ITEM_TAGS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Identifier, Object> BLOCK_TAGS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The game's tag of items {@code t} names. */
+    @SuppressWarnings("unchecked")
+    static net.minecraft.tags.TagKey<net.minecraft.world.item.Item> itemTag(Tagged t) {
+        return (net.minecraft.tags.TagKey<net.minecraft.world.item.Item>) ITEM_TAGS.computeIfAbsent(t.id(),
+                id -> net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, id));
+    }
+
+    /** The game's tag of blocks {@code t} names. */
+    @SuppressWarnings("unchecked")
+    static net.minecraft.tags.TagKey<Block> blockTag(Tagged t) {
+        return (net.minecraft.tags.TagKey<Block>) BLOCK_TAGS.computeIfAbsent(t.id(),
+                id -> net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK, id));
+    }
+
+    /** Whether an item is in a tag, as the game's tags say now: before they're bound (a mod's init), none is. */
+    static final java.util.function.BiPredicate<Object, Object> ITEMS_NOW = (tag, item) -> {
+        try {
+            return BuiltInRegistries.ITEM.wrapAsHolder((net.minecraft.world.item.Item) item).is(itemTag((Tagged) tag));
+        } catch (IllegalStateException unbound) {
+            return false;
+        }
+    };
+
+    /** Whether a block is in a tag, as the game's tags say now: before they're bound, none is. */
+    static final java.util.function.BiPredicate<Object, Object> BLOCKS_NOW = (tag, block) -> {
+        try {
+            return ((Block) block).defaultBlockState().is(blockTag((Tagged) tag));
+        } catch (IllegalStateException unbound) {
+            return false;
+        }
+    };
+
+    /** The fuel of {@code item}, tags as {@code holds} says; null: no mod's word. */
+    static Integer fuel(Object item, java.util.function.BiPredicate<Object, Object> holds) {
+        return FUEL.of(item, Sacraments::item, v -> v, holds);
+    }
+
+    static Float compost(Object item, java.util.function.BiPredicate<Object, Object> holds) {
+        return COMPOST.of(item, Sacraments::item, v -> v, holds);
+    }
+
+    static Flame flame(Object block) {
+        return FLAMMABLE.of(block, Sacraments::block, v -> v, BLOCKS_NOW);
+    }
+
+    static Object stripped(Object block) {
+        return STRIP.of(block, Sacraments::block, Sacraments::block, BLOCKS_NOW);
+    }
+
+    static Object tilled(Object block) {
+        return TILL.of(block, Sacraments::block, Sacraments::block, BLOCKS_NOW);
+    }
+
+    static Object flattened(Object block) {
+        return FLATTEN.of(block, Sacraments::block, Sacraments::block, BLOCKS_NOW);
+    }
+
+    /**
+     * Each of {@code items} with a fuel word standing, and its ticks (tags as {@code holds} says):
+     * only the things named, when no word is on a tag.
+     */
+    static void eachFuel(Iterable<?> items, java.util.function.BiPredicate<Object, Object> holds,
+                         java.util.function.BiConsumer<Object, Integer> to) {
+        if (!FUEL.hasGroups()) {
+            fuels().forEach(to);
+            return;
+        }
+        for (Object item : items) {
+            Integer v = fuel(item, holds);
+            if (v != null) {
+                to.accept(item, v);
+            }
+        }
+    }
+
+    /** {@link #eachFuel}, for compost chances. */
+    static void eachCompost(Iterable<?> items, java.util.function.BiPredicate<Object, Object> holds,
+                            java.util.function.BiConsumer<Object, Float> to) {
+        if (!COMPOST.hasGroups()) {
+            composts().forEach(to);
+            return;
+        }
+        for (Object item : items) {
+            Float v = compost(item, holds);
+            if (v != null) {
+                to.accept(item, v);
+            }
+        }
+    }
 
     static Map<Object, Integer> fuels() {
         return FUEL.standing(Sacraments::item);

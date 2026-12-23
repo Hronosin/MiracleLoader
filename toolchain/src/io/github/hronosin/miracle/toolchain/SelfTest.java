@@ -428,6 +428,88 @@ final class SelfTest {
                 && firstHeard.iterator().next().startsWith("amen and charity disagree on the fuel of peat: 401 and 701")
                 && firstHeard.stream().anyMatch(line -> line.startsWith("amen and faith disagree on the fuel of peat: 401 and 501")));
 
+        // 1.32: words on groups (tags): "#logs" holds oak and birch, "#wood" holds oak
+        java.util.Map<String, java.util.Set<String>> tags = java.util.Map.of("#logs", java.util.Set.of("oak", "birch"),
+                "#wood", java.util.Set.of("oak"));
+        int[] asked = {0};
+        java.util.function.BiPredicate<Object, Object> holds = (g, k) -> {
+            asked[0]++;
+            return tags.getOrDefault(g, java.util.Set.of()).contains(k);
+        };
+        java.util.function.Function<Object, Object> id = t -> t;
+        List<String> quarrels = new ArrayList<>();
+        java.util.function.Supplier<Ledger<Integer>> book = () -> new Ledger<>("fuel", quarrels::add, t -> t.toString().startsWith("#"));
+        Ledger<Integer> g1 = book.get();
+        g1.say("amen", "#logs", 300);
+        check("tags: a word on a tag is a word on everything in it, and nothing else",
+                g1.of("oak", id, v -> v, holds) == 300 && g1.of("birch", id, v -> v, holds) == 300 && g1.of("stone", id, v -> v, holds) == null);
+        check("tags: a book with a word on a tag knows it; what stands of things leaves tags out",
+                g1.hasGroups() && g1.standing(id).isEmpty() && !book.get().hasGroups());
+        Ledger<Integer> g2 = book.get();
+        g2.say("amen", "oak", 100);
+        g2.say("amen", "#logs", 300);
+        check("tags: a mod's word on the thing beats its later word on a tag",
+                g2.of("oak", id, v -> v, holds) == 100 && g2.of("birch", id, v -> v, holds) == 300);
+        Ledger<Integer> g3 = book.get();
+        g3.say("amen", "#logs", 300);
+        g3.say("amen", "#wood", 200);
+        check("tags: of two tags holding a thing, a mod's later word counts", g3.of("oak", id, v -> v, holds) == 200
+                && g3.of("birch", id, v -> v, holds) == 300);
+        g3.say("amen", "#logs", 400);
+        check("tags: and said again, the again", g3.of("oak", id, v -> v, holds) == 400);
+        Ledger<Integer> g4 = book.get();
+        g4.say("zeal", "oak", 100);
+        g4.say("amen", "#logs", 300);
+        check("tags: between mods the first by id stands, its word on a tag or not", g4.of("oak", id, v -> v, holds) == 300
+                && quarrels.size() == 1 && quarrels.getFirst().startsWith("amen and zeal disagree on the fuel of oak: 300 and 100"));
+        g4.of("oak", id, v -> v, holds);
+        g4.of("oak", id, v -> v, holds);
+        check("tags: a disagreement asked about again is still reported once", quarrels.size() == 1);
+        g4.unsay("amen", "#logs");
+        check("tags: a word on a tag taken back, the other's stands", g4.of("oak", id, v -> v, holds) == 100
+                && g4.of("birch", id, v -> v, holds) == null);
+        Ledger<Integer> g5 = book.get();
+        g5.say("amen", "oak", 1);
+        g5.say("amen", "#logs", 300);
+        asked[0] = 0;
+        g5.of("oak", id, v -> v, holds);
+        check("tags: who's in a tag isn't asked when nobody's word on it could count", asked[0] == 0);
+        g5.of("birch", id, v -> v, holds);
+        check("tags: and is, when it could", asked[0] == 1);
+        Ledger<Integer> g6 = book.get();
+        g6.say("amen", "ghost", 1);
+        g6.say("amen", "#logs", 300);
+        check("tags: a word on the thing that resolves to nothing still beats the tag",
+                g6.of("ghost", t -> t, v -> v == 1 ? null : v, holds) == null);
+        Ledger<Integer> g7 = book.get();
+        g7.say("amen", "#logs", 300);
+        java.util.Map<String, java.util.Set<String>> later = new java.util.HashMap<>(tags);
+        java.util.function.BiPredicate<Object, Object> now = (g, k) -> later.getOrDefault(g, java.util.Set.of()).contains(k);
+        check("tags: who's in it is asked each time", g7.of("birch", id, v -> v, now) == 300);
+        later.put("#logs", java.util.Set.of("oak"));
+        check("tags: so a datapack taking birch out of the tag takes it out of the word", g7.of("birch", id, v -> v, now) == null
+                && g7.of("oak", id, v -> v, now) == 300);
+        java.util.Random tagShuffle = new java.util.Random(32);
+        Integer[] seen = null;
+        boolean sameTags = true;
+        for (int round = 0; round < 300; round++) {
+            List<String[]> words = new ArrayList<>(List.of(new String[]{"zeal", "oak", "1"}, new String[]{"amen", "#logs", "2"},
+                    new String[]{"hope", "#wood", "3"}, new String[]{"hope", "birch", "4"}, new String[]{"faith", "#logs", "5"}));
+            java.util.Collections.shuffle(words, tagShuffle);
+            Ledger<Integer> l = new Ledger<>("fuel", x -> { }, t -> t.toString().startsWith("#"));
+            for (String[] w : words) {
+                l.say(w[0], w[1], Integer.parseInt(w[2]));
+            }
+            Integer[] got = {l.of("oak", id, v -> v, holds), l.of("birch", id, v -> v, holds), l.of("stone", id, v -> v, holds)};
+            if (seen == null) {
+                seen = got;
+            } else if (!java.util.Arrays.equals(seen, got)) {
+                sameTags = false;
+            }
+        }
+        check("tags: 300 load orders of words on tags and things, one outcome", sameTags
+                && seen[0] == 2 && seen[1] == 2 && seen[2] == null);
+
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed != 0) {
             // an uncaught throw ends the JVM with 1; no System.exit, so the jar's label stays honest

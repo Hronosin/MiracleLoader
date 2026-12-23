@@ -893,6 +893,16 @@ if [ -f build/miracle-toolchain.jar ]; then
     expect selftest "ok    sacraments: taking back what wasn't said changes nothing"
     expect selftest "ok    sacraments: a later word whose value is dropped leaves the mod with none, not its earlier one"
     expect selftest "ok    sacraments: 300 load orders, one outcome and the same reports"
+    expect selftest "ok    tags: a word on a tag is a word on everything in it, and nothing else"
+    expect selftest "ok    tags: a mod's word on the thing beats its later word on a tag"
+    expect selftest "ok    tags: of two tags holding a thing, a mod's later word counts"
+    expect selftest "ok    tags: between mods the first by id stands, its word on a tag or not"
+    expect selftest "ok    tags: a disagreement asked about again is still reported once"
+    expect selftest "ok    tags: a word on a tag taken back, the other's stands"
+    expect selftest "ok    tags: who's in a tag isn't asked when nobody's word on it could count"
+    expect selftest "ok    tags: a word on the thing that resolves to nothing still beats the tag"
+    expect selftest "ok    tags: so a datapack taking birch out of the tag takes it out of the word"
+    expect selftest "ok    tags: 300 load orders of words on tags and things, one outcome"
     expect selftest "ok    sacraments: every method's sacrament, and nothing else's (Vicar.prepare's names)"
 fi
 
@@ -921,7 +931,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.31.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.32.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1591,7 +1601,9 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    a mesh keeps copies of what was emitted into it, cleared or not"
     expect embroidery-selftest "ok    orderings are kept: among mods', and before the game's"
     expect embroidery-selftest "ok    content registries: every public member is Fabric API's own, signature and all"
-    expect embroidery-selftest "ok    content registries: all of Fabric's is here but tags, predicates, providers, transformers and weathering"
+    expect embroidery-selftest "ok    content registries: all of Fabric's is here but predicates, providers, transformers and weathering"
+    expect embroidery-selftest "ok    flammable: a null tag is refused by name, as a null block"
+    expect embroidery-selftest "ok    tools: a null tag, or into a null block or a wet state, is refused before anyone is asked"
     expect embroidery-selftest "ok    content registries: what's left out is left out, not half there"
     expect embroidery-selftest "ok    flammable: a block no mod spoke of has the game's odds (planks 5/20, leaves 30/60, TNT 15/100, stone none)"
     expect embroidery-selftest "ok    flammable: an entry is ignite odds, then burn odds, as Fabric's"

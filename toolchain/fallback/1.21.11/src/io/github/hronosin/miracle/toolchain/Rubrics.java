@@ -3,6 +3,7 @@ package io.github.hronosin.miracle.toolchain;
 import io.github.hronosin.miracle.rgct.Here;
 import io.github.hronosin.miracle.rgct.Rgct;
 import com.mojang.datafixers.util.Pair;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -20,7 +21,8 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * The {@link Sacraments} at work before 26.3 (this file is the same for 1.21.11, 26.1 and 26.2):
+ * The {@link Sacraments} at work before 26.3 (this file is the same for 1.21.11, 26.1 and 26.2 but
+ * for the name of the method that applies the server's tags):
  * the game keeps them in tables there. Fuel is asked of {@code FuelValues}, so its answers get
  * ours; the composter's chances are a map ours join once every item is registered; fire's odds as
  * from 26.3; tools read their tables in one place each, and what they read there gets ours.
@@ -59,6 +61,10 @@ final class Rubrics {
                     .atReturn(self -> Hands.compost(true));
             rgct.target("net.minecraft.world.level.block.ComposterBlock")
                     .method("bootStrap", "()V")
+                    .atReturn(self -> Hands.compost(false));
+            // a word on a tag reaches the table once the server's tags are applied, and again on /reload
+            rgct.target("net.minecraft.server.ReloadableServerResources")
+                    .method("updateStaticRegistryTags", "()V")
                     .atReturn(self -> Hands.compost(false));
         }
         if (wanted.contains(Sacrament.FIRE)) {
@@ -119,13 +125,13 @@ final class Rubrics {
         }
 
         static Integer fuel(Object stack) {
-            return Sacraments.fuels().get(((ItemStack) stack).getItem());
+            return Sacraments.fuel(((ItemStack) stack).getItem(), Sacraments.ITEMS_NOW);
         }
 
         @SuppressWarnings("unchecked")
         static Object fuelItems(Object vanilla) {
             SequencedSet<Item> all = new LinkedHashSet<>((SequencedSet<Item>) vanilla);
-            Sacraments.fuels().forEach((item, ticks) -> {
+            Sacraments.eachFuel(BuiltInRegistries.ITEM, Sacraments.ITEMS_NOW, (item, ticks) -> {
                 if (ticks > 0) {
                     all.add((Item) item);
                 } else {
@@ -143,7 +149,17 @@ final class Rubrics {
             if (!frozen || Sacraments.COMPOST.isEmpty()) {
                 return;
             }
-            Sacraments.composts().forEach((item, chance) -> {
+            // what we changed before goes back as it was: an item may have left a tag
+            BEFORE.forEach((item, was) -> {
+                if (was == null) {
+                    ComposterBlock.COMPOSTABLES.removeFloat(item);
+                } else {
+                    ComposterBlock.COMPOSTABLES.put((Item) item, (float) was);
+                }
+            });
+            BEFORE.clear();
+            Sacraments.eachCompost(BuiltInRegistries.ITEM, Sacraments.ITEMS_NOW, (item, chance) -> {
+                BEFORE.put(item, ComposterBlock.COMPOSTABLES.containsKey(item) ? ComposterBlock.COMPOSTABLES.getFloat(item) : null);
                 if (chance > 0) {
                     ComposterBlock.COMPOSTABLES.put((Item) item, (float) chance);
                 } else {
@@ -152,14 +168,17 @@ final class Rubrics {
             });
         }
 
+        /** The table's values before ours, for each item we changed: null, it had none. */
+        private static final Map<Object, Float> BEFORE = new HashMap<>();
+
         static Integer odds(Object state, boolean catches) {
-            Sacraments.Flame f = Sacraments.flames().get(((BlockState) state).getBlock());
+            Sacraments.Flame f = Sacraments.flame(((BlockState) state).getBlock());
             return f == null ? null : catches ? f.catches() : f.burns();
         }
 
         static Object stripped(Object state) {
             BlockState s = (BlockState) state;
-            Object to = Sacraments.stripped().get(s.getBlock());
+            Object to = Sacraments.stripped(s.getBlock());
             return to == null ? null : Optional.of(((Block) to).withPropertiesOf(s));
         }
 
@@ -187,7 +206,7 @@ final class Rubrics {
 
         /** The hoe's table's answer: a test and an action, ours as vanilla's farmland's. */
         static Object tilled(Object was, Object context) {
-            Object to = Sacraments.tilled().get(clicked(context));
+            Object to = Sacraments.tilled(clicked(context));
             if (to == null) {
                 return was;
             }
@@ -197,7 +216,7 @@ final class Rubrics {
 
         /** The shovel's table's answer: a state (the shovel itself wants air above). */
         static Object flattened(Object was, Object context) {
-            Object to = Sacraments.flattened().get(clicked(context));
+            Object to = Sacraments.flattened(clicked(context));
             return to == null ? was : ((Block) to).defaultBlockState();
         }
 

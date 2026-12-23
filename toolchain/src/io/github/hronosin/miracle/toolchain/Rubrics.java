@@ -8,6 +8,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.component.BlockTransformer;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -60,6 +61,15 @@ final class Rubrics {
             rgct.target("net.minecraft.core.component.DataComponentInitializers")
                     .method("runInitializers", "(Lnet/minecraft/core/HolderLookup$Provider;)Ljava/util/Map;")
                     .interceptReturn(ctx -> Hands.components(ctx.returnValue(), ctx.arg(0)));
+            // words on tags: an item's components are bound after the server's tags are, so they're settled there
+            rgct.target("net.minecraft.core.Holder$Reference")
+                    .method("bindComponents", "(Lnet/minecraft/core/component/DataComponentMap;)V")
+                    .interceptHead(ctx -> {
+                        Object bound = Hands.tagged(ctx.self(), ctx.arg(0));
+                        if (bound != null) {
+                            ctx.setArg(0, bound);
+                        }
+                    });
         }
         if (wanted.contains(Sacrament.COMPOST)) {
             rgct.target("net.minecraft.world.level.block.ComposterBlock")
@@ -138,19 +148,62 @@ final class Rubrics {
         static void components(Object built, Object registries) {
             Vicar.passes(built, registries);  // libraries' (Embroidery's Fabric mods'), so the Sacraments come last
             Map<ResourceKey<?>, DataComponentMap.Builder> map = (Map<ResourceKey<?>, DataComponentMap.Builder>) built;
-            Sacraments.fuels().forEach((item, ticks) -> {
+            // the new tags aren't bound yet: words on them are settled as the components are bound (tagged)
+            Sacraments.eachFuel(BuiltInRegistries.ITEM, NOT_YET, (item, ticks) -> {
                 DataComponentMap.Builder b = builder(map, item);
                 if (b != null) {
-                    b.set(DataComponents.COOKING_FUEL, ticks > 0 ? new CookingFuel(new ResolvableInt.Constant(ticks),
-                            ResolvableFloat.fromKey(ContextFloatProviders.COOKING_DEFAULT_SPEED_MULTIPLIER)) : null);
+                    fuel(b, ticks);
                 }
             });
-            Sacraments.composts().forEach((item, chance) -> {
+            Sacraments.eachCompost(BuiltInRegistries.ITEM, NOT_YET, (item, chance) -> {
                 DataComponentMap.Builder b = builder(map, item);
                 if (b != null) {
-                    b.set(DataComponents.COMPOSTABLE, chance > 0 ? marker(chance) : null);
+                    compost(b, chance);
                 }
             });
+        }
+
+        /** Tags as the components are made: none is bound yet. */
+        private static final java.util.function.BiPredicate<Object, Object> NOT_YET = (tag, item) -> false;
+
+        private static void fuel(DataComponentMap.Builder b, int ticks) {
+            b.set(DataComponents.COOKING_FUEL, ticks > 0 ? new CookingFuel(new ResolvableInt.Constant(ticks),
+                    ResolvableFloat.fromKey(ContextFloatProviders.COOKING_DEFAULT_SPEED_MULTIPLIER)) : null);
+        }
+
+        private static void compost(DataComponentMap.Builder b, float chance) {
+            b.set(DataComponents.COMPOSTABLE, chance > 0 ? marker(chance) : null);
+        }
+
+        /**
+         * An item's components as they're bound, with what stands now its tags are (the server
+         * binds tags, then components): null when no word on a tag is anywhere, or none changes it.
+         * A word on the item itself was put in already; one on a tag may beat it (a mod first by id).
+         */
+        static Object tagged(Object holder, Object components) {
+            boolean fuels = Sacraments.FUEL.hasGroups();
+            boolean composts = Sacraments.COMPOST.hasGroups();
+            if (!fuels && !composts) {
+                return null;
+            }
+            Holder.Reference<?> ref = (Holder.Reference<?>) holder;
+            if (!ref.key().isFor(Registries.ITEM)) {
+                return null;
+            }
+            Object item = ref.value();
+            Integer ticks = fuels ? Sacraments.fuel(item, Sacraments.ITEMS_NOW) : null;
+            Float chance = composts ? Sacraments.compost(item, Sacraments.ITEMS_NOW) : null;
+            if (ticks == null && chance == null) {
+                return null;
+            }
+            DataComponentMap.Builder b = DataComponentMap.builder().addAll((DataComponentMap) components);
+            if (ticks != null) {
+                fuel(b, ticks);
+            }
+            if (chance != null) {
+                compost(b, chance);
+            }
+            return b.build();
         }
 
         /** Our component for a chance: one object per chance, made once, so reloads add none. */
@@ -191,7 +244,7 @@ final class Rubrics {
         }
 
         static Integer odds(Object state, boolean catches) {
-            Sacraments.Flame f = Sacraments.flames().get(((BlockState) state).getBlock());
+            Sacraments.Flame f = Sacraments.flame(((BlockState) state).getBlock());
             return f == null ? null : catches ? f.catches() : f.burns();
         }
 
@@ -218,7 +271,7 @@ final class Rubrics {
             BlockState state = ctx.getLevel().getBlockState(ctx.getClickedPos());
             Block block = state.getBlock();
             for (Way way : ways(key)) {
-                Block to = (Block) table(way).get(block);
+                Block to = (Block) lookup(way, block);
                 if (to == null) {
                     continue;
                 }
@@ -252,13 +305,13 @@ final class Rubrics {
             return EnumSet.noneOf(Way.class);
         }
 
-        private static Map<Object, Object> table(Way way) {
+        private static Object lookup(Way way, Block block) {
             return switch (way) {
-                case STRIP -> Sacraments.stripped();
-                case TILL -> Sacraments.tilled();
-                case FLATTEN -> Sacraments.flattened();
-                case WAX -> Sacraments.waxed();
-                case UNWAX -> unwaxed();
+                case STRIP -> Sacraments.stripped(block);
+                case TILL -> Sacraments.tilled(block);
+                case FLATTEN -> Sacraments.flattened(block);
+                case WAX -> Sacraments.waxed().get(block);
+                case UNWAX -> unwaxed().get(block);
             };
         }
 

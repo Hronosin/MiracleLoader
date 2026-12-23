@@ -2,6 +2,7 @@ package io.github.hronosin.miracle.toolchain;
 
 import io.github.hronosin.miracle.api.Mods;
 import io.github.hronosin.miracle.rgct.Rgct;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.Block;
 
@@ -162,6 +163,31 @@ public final class Vicar {
         Sacraments.transform(mod, "Vicar.wax", Sacraments.WAX, held(from), held(to));
     }
 
+    /** {@link #flammable(Block, int, int)} for every block of {@code tag}, as the data says it at the time. */
+    public void flammable(TagKey<Block> tag, int catches, int burns) {
+        Sacraments.flameOf(mod, tagged(tag, "Vicar.flammable"), catches, burns);
+    }
+
+    /** {@link #strip(Block, Block)} for every block of {@code tag}. */
+    public void strip(TagKey<Block> from, Block to) {
+        Sacraments.transform(mod, "Vicar.strip", Sacraments.STRIP, tagged(from, "Vicar.strip"), held(to));
+    }
+
+    /** {@link #till(Block, Block)} for every block of {@code tag}. */
+    public void till(TagKey<Block> from, Block to) {
+        Sacraments.transform(mod, "Vicar.till", Sacraments.TILL, tagged(from, "Vicar.till"), held(to));
+    }
+
+    /** {@link #flatten(Block, Block)} for every block of {@code tag}. */
+    public void flatten(TagKey<Block> from, Block to) {
+        Sacraments.transform(mod, "Vicar.flatten", Sacraments.FLATTEN, tagged(from, "Vicar.flatten"), held(to));
+    }
+
+    /** Takes back this mod's word on the flammability of the blocks of {@code tag}. */
+    public void forgetFlammable(TagKey<Block> tag) {
+        Sacraments.FLAMMABLE.unsay(mod, tagged(tag, "Vicar.forgetFlammable"));
+    }
+
     /** Takes back this mod's word on the fuel of {@code item}. */
     public void forgetFuel(ItemLike item) {
         Sacraments.FUEL.unsay(mod, held(item));
@@ -182,8 +208,17 @@ public final class Vicar {
      * null when no mod said anything (the game's own odds stand).
      */
     public static int[] flammability(Block block) {
-        Sacraments.Flame f = Sacraments.flames().get(Objects.requireNonNull(block, "flammability of null"));
+        Sacraments.Flame f = Sacraments.flame(Objects.requireNonNull(block, "flammability of null"));
         return f == null ? null : new int[]{f.catches(), f.burns()};
+    }
+
+    /** A tag of blocks, as the Sacraments name it; one of another registry is refused. */
+    private static Sacraments.Tagged tagged(TagKey<Block> tag, String what) {
+        Objects.requireNonNull(tag, what + "(null, ...)");
+        if (!tag.registry().equals(net.minecraft.core.registries.Registries.BLOCK)) {
+            throw new IllegalArgumentException(what + "(" + tag + ", ...): a tag of blocks");
+        }
+        return new Sacraments.Tagged(tag.location());
     }
 
     private static Sacraments.Held held(Object thing) {

@@ -8,6 +8,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -95,6 +96,25 @@ public final class Sampler {
             Objects.requireNonNull(block, "FlammableBlockRegistry.clear(null)");
             vicar("FlammableBlockRegistry.clear").forgetFlammable(block);
         }
+
+        @Override
+        public void add(TagKey<Block> tag, Entry entry) {
+            Objects.requireNonNull(tag, "FlammableBlockRegistry.add(null, ...)");
+            Objects.requireNonNull(entry, "FlammableBlockRegistry.add(" + tag + ", null)");
+            vicar("FlammableBlockRegistry.add").flammable(tag, entry.getIgniteOdds(), entry.getBurnOdds());
+        }
+
+        @Override
+        public void remove(TagKey<Block> tag) {
+            Objects.requireNonNull(tag, "FlammableBlockRegistry.remove(null)");
+            vicar("FlammableBlockRegistry.remove").flammable(tag, 0, 0);
+        }
+
+        @Override
+        public void clear(TagKey<Block> tag) {
+            Objects.requireNonNull(tag, "FlammableBlockRegistry.clear(null)");
+            vicar("FlammableBlockRegistry.clear").forgetFlammable(tag);
+        }
     }
 
     private static volatile Field[] odds;
@@ -127,6 +147,12 @@ public final class Sampler {
         vicar(what).strip(from, to);
     }
 
+    public static void strip(String what, TagKey<Block> from, Block to) {
+        Objects.requireNonNull(from, what + "(null, ...)");
+        check(what, to);
+        vicar(what).strip(from, to);
+    }
+
     public static void strip(String what, Block[] from, Block to) {
         check(what, from);
         check(what, to);
@@ -142,6 +168,12 @@ public final class Sampler {
         vicar(what).till(from, to);
     }
 
+    public static void till(String what, TagKey<Block> from, Block to) {
+        Objects.requireNonNull(from, what + "(null, ...)");
+        check(what, to);
+        vicar(what).till(from, to);
+    }
+
     public static void till(String what, Block[] from, Block to) {
         check(what, from);
         check(what, to);
@@ -153,6 +185,12 @@ public final class Sampler {
 
     public static void flatten(String what, Block from, Block to) {
         check(what, from);
+        check(what, to);
+        vicar(what).flatten(from, to);
+    }
+
+    public static void flatten(String what, TagKey<Block> from, Block to) {
+        Objects.requireNonNull(from, what + "(null, ...)");
         check(what, to);
         vicar(what).flatten(from, to);
     }

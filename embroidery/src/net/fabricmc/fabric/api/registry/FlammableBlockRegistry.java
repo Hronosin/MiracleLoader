@@ -2,6 +2,7 @@ package net.fabricmc.fabric.api.registry;
 
 import io.github.hronosin.miracle.embroidery.Sampler;
 import net.fabricmc.fabric.api.util.Block2ObjectMap;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
 
 /**
@@ -25,6 +26,11 @@ public interface FlammableBlockRegistry extends Block2ObjectMap<FlammableBlockRe
     /** {@code block}: fire spreads to it with odds {@code igniteOdds} and burns it with {@code burnOdds} (planks: 5, 20). */
     default void add(Block block, int igniteOdds, int burnOdds) {
         add(block, new Entry(igniteOdds, burnOdds));
+    }
+
+    /** Every block of {@code tag}, as the data says at the time: {@link #add(Block, int, int)}. */
+    default void add(TagKey<Block> tag, int igniteOdds, int burnOdds) {
+        add(tag, new Entry(igniteOdds, burnOdds));
     }
 
     /** A block's two odds, as fire reads them. */
