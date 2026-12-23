@@ -45,7 +45,7 @@ public final class Vicar {
     /**
      * In {@code transform()}: patches the game for the sacraments named by their {@link Sacraments}
      * method ({@code "fuel"}, {@code "compost"}, {@code "flammable"}, {@code "strip"}, {@code "till"},
-     * {@code "flatten"}, {@code "wax"}, {@code "weather"}), each part once however many ask, and lets the calling
+     * {@code "flatten"}, {@code "wax"}, {@code "weather"}; {@code "transform"} for {@link #transform}), each part once however many ask, and lets the calling
      * library speak through {@link #of}.
      */
     public static void prepare(Rgct rgct, String... sacraments) {
@@ -55,7 +55,7 @@ public final class Vicar {
             Sacrament s = Sacrament.byMethod(name);
             if (s == null) {
                 throw new IllegalArgumentException("Vicar.prepare(..., \"" + name + "\"): a Sacraments method:"
-                        + " fuel, compost, flammable, strip, till, flatten, wax or weather");
+                        + " fuel, compost, flammable, strip, till, flatten, wax, weather or transform");
             }
             wanted.add(s);
         }
@@ -161,6 +161,17 @@ public final class Vicar {
     /** {@link Sacraments#wax(java.util.function.Supplier, java.util.function.Supplier)}. */
     public void wax(Block from, Block to) {
         Sacraments.transform(mod, "Vicar.wax", Sacraments.WAX, held(from), held(to));
+    }
+
+    /**
+     * One of the game's block transforms more (a {@code BlockTransformer.BlockTransformData}, 26.3
+     * on) for {@code tool}, {@code "axe"}, {@code "hoe"} or {@code "shovel"}, in this mod's name:
+     * tried after the game's own transforms and the Sacraments', the mods' in id order, each
+     * mod's in the order given (since 1.34.0). Needs {@code prepare(rgct, "transform")} (the tools' hook).
+     */
+    public void transform(String tool, Object data) {
+        Rubrics.extra(mod, Objects.requireNonNull(tool, "Vicar.transform(null, ...)"),
+                Objects.requireNonNull(data, "Vicar.transform(\"" + tool + "\", null)"));
     }
 
     /** {@link Sacraments#weather(java.util.function.Supplier, java.util.function.Supplier)} (since 1.33.0). */

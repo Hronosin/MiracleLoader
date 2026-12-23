@@ -336,12 +336,6 @@ final class SelfTest {
                 net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyContext modify(Ljava/util/Collection;Ljava/util/function/BiConsumer;)V
             """;
 
-    /** The parts of Fabric API's content registries Embroidery leaves out, on purpose: OPWGB names them. */
-    private static boolean leftOut(String member) {
-        return member.contains("BlockPredicate") || member.contains("BlockStateProvider")
-                || member.contains("BlockTransformer;") || member.contains("BlockTransformer$BlockTransformData;");
-    }
-
     private static BlockState wetFarmland() {
         return Blocks.FARMLAND.defaultBlockState().setValue(net.minecraft.world.level.block.FarmlandBlock.MOISTURE, 7);
     }
@@ -381,12 +375,10 @@ final class SelfTest {
         }
         check("content registries: every public member is Fabric API's own, signature and all" + (invented.isEmpty() ? "" : ": " + invented),
                 ours.size() > 30 && invented.isEmpty());
-        List<String> missing = fabric.stream().filter(m -> !ours.contains(m) && !leftOut(m)).sorted().toList();
-        check("content registries: all of Fabric's is here but predicates, providers and transformers"
+        List<String> missing = fabric.stream().filter(m -> !ours.contains(m)).sorted().toList();
+        check("content registries: all of Fabric's is here"
                 + (missing.isEmpty() ? "" : ": " + missing), missing.isEmpty());
-        long left = fabric.stream().filter(m -> !ours.contains(m)).count();
-        check("content registries: what's left out is left out, not half there", fabric.stream().filter(m -> !ours.contains(m)).allMatch(SelfTest::leftOut)
-                && ours.stream().noneMatch(SelfTest::leftOut) && left > 0);
+        check("content registries: nothing more, nothing less (" + fabric.size() + " members)", ours.equals(fabric) && fabric.size() == 70);
 
         net.minecraft.SharedConstants.tryDetectVersion();
         net.minecraft.server.Bootstrap.bootStrap();
@@ -435,6 +427,47 @@ final class SelfTest {
         check("tools: a good call with no mods discovered is refused, saying so",
                 throwsWith(() -> BlockTransformerHelper.registerTilling(Blocks.DIRT, farmland), "hasn't discovered mods yet")
                         && throwsWith(() -> OxidizableBlocksRegistry.registerWaxable(Blocks.IRON_BLOCK, Blocks.GOLD_BLOCK), "hasn't discovered mods yet"));
+        // 0.9: Fabric's own transforms, made as Fabric makes them
+        var predicate = net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate.matchesBlocks(Blocks.GRAVEL);
+        var provider = net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider.of(Blocks.MOSS_BLOCK);
+        var stripping = Sampler.stripping("X", predicate, provider);
+        var tilling = Sampler.tilling("X", predicate, provider);
+        var flattening = Sampler.flattening("X", predicate, provider);
+        // Fabric's recipe, written out here: BlockTransformerHelperImpl.createStripping, createTilling, createFlattening (0.170.0)
+        var fabricStripping = net.minecraft.core.component.BlockTransformer.BlockTransformData.builder(
+                        net.minecraft.world.level.levelgen.feature.stateproviders.RuleBasedStateProvider.builder().ifTrueThenProvide(predicate,
+                                new net.minecraft.world.level.levelgen.feature.stateproviders.CopyPropertiesProvider(net.minecraft.core.Holder.direct(provider))).build())
+                .sound(sound("item.axe.strip")).build();
+        var above = net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate.allOf(predicate,
+                net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate.matchesTag(net.minecraft.core.Direction.UP, net.minecraft.tags.BlockTags.AIR));
+        var fabricTilling = net.minecraft.core.component.BlockTransformer.BlockTransformData.builder(
+                        net.minecraft.world.level.levelgen.feature.stateproviders.RuleBasedStateProvider.builder().ifTrueThenProvide(above, provider).build())
+                .sound(sound("item.hoe.till")).disallowedFaces(List.of(net.minecraft.core.Direction.DOWN)).build();
+        var fabricFlattening = net.minecraft.core.component.BlockTransformer.BlockTransformData.builder(
+                        net.minecraft.world.level.levelgen.feature.stateproviders.RuleBasedStateProvider.builder().ifTrueThenProvide(above, provider).build())
+                .sound(sound("item.shovel.flatten")).disallowedFaces(List.of(net.minecraft.core.Direction.DOWN)).build();
+        String ourStrip = json(stripping), ourTill = json(tilling), ourFlat = json(flattening);
+        check("tools: a stripping transform is Fabric's, to the last field (the axe's sound, properties copied)",
+                ourStrip.equals(json(fabricStripping)) && ourStrip.contains("item.axe.strip") && ourStrip.contains("copy_properties"));
+        check("tools: tilling and flattening are Fabric's, to the last field (their sounds, never from below, only with air above)",
+                ourTill.equals(json(fabricTilling)) && ourFlat.equals(json(fabricFlattening))
+                        && ourTill.contains("item.hoe.till") && ourFlat.contains("item.shovel.flatten") && ourTill.contains("minecraft:air")
+                        && !ourTill.equals(ourFlat));
+        check("tools: a predicate's or a provider's null is refused, naming the call",
+                throwsWith(() -> BlockTransformerHelper.registerTilling((net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate) null, provider),
+                        "BlockTransformerHelper.registerTilling(null, ...)")
+                        && throwsWith(() -> BlockTransformerHelper.registerStripping(predicate,
+                                (net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider) null), "BlockTransformerHelper.registerStripping(..., null)")
+                        && throwsWith(() -> BlockTransformerHelper.registerFlattening(predicate, (BlockState) null), "BlockTransformerHelper.registerFlattening(..., null)")
+                        && throwsWith(() -> BlockTransformerHelper.registerFlattening(predicate, (Block) null), "BlockTransformerHelper.registerFlattening: a null block")
+                        && throwsWith(() -> BlockTransformerHelper.registerStripping(new Block[0], provider), "BlockTransformerHelper.registerStripping: no blocks")
+                        && throwsWith(() -> BlockTransformerHelper.registerTilling((net.minecraft.tags.TagKey<Block>) null, provider), "BlockTransformerHelper.registerTilling(null, ...)")
+                        && throwsWith(() -> BlockTransformerHelper.registerAxe((net.minecraft.core.component.BlockTransformer) null), "BlockTransformerHelper.registerAxe(null)")
+                        && throwsWith(() -> BlockTransformerHelper.registerShovel((net.minecraft.core.component.BlockTransformer.BlockTransformData) null), "BlockTransformerHelper.registerShovel(null)"));
+        check("tools: a good transform with no mods discovered is refused, saying so",
+                throwsWith(() -> BlockTransformerHelper.registerTilling(predicate, provider), "hasn't discovered mods yet")
+                        && throwsWith(() -> BlockTransformerHelper.registerHoe(tilling), "hasn't discovered mods yet")
+                        && throwsWith(() -> BlockTransformerHelper.registerAxe(new net.minecraft.core.component.BlockTransformer(List.of(stripping))), "hasn't discovered mods yet"));
         check("wax: nulls are refused as Fabric refuses them", throwsWith(() -> OxidizableBlocksRegistry.registerWaxable(null, Blocks.STONE), "Unwaxed block cannot be null!")
                 && throwsWith(() -> OxidizableBlocksRegistry.registerWaxable(Blocks.STONE, null), "Waxed block cannot be null!"));
         check("weather: nulls are refused as Fabric refuses them",
@@ -491,6 +524,28 @@ final class SelfTest {
         check("components: a null predicate or change is refused by name",
                 throwsWith(() -> Sampler.components(built, null, c -> c.modify((java.util.function.Predicate<Item>) null, (b, r, i) -> { })), "modify(null")
                         && throwsWith(() -> Sampler.components(built, null, c -> c.modify(i -> true, (DefaultItemComponentEvents.ModifyConsumer) null)), "null)"));
+    }
+
+    /** A sound of the game's, by id (its fields' types changed in 26.4). */
+    private static net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> sound(String id) {
+        return net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.get(net.minecraft.resources.Identifier.withDefaultNamespace(id)).orElseThrow();
+    }
+
+    /** A block transform as the game writes it, with the built-in registries (RegistryOps.create's lookup type changed in 26.4). */
+    @SuppressWarnings("unchecked")
+    private static String json(net.minecraft.core.component.BlockTransformer.BlockTransformData d) {
+        Object lookup = net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY);
+        try {
+            for (var m : net.minecraft.resources.RegistryOps.class.getMethods()) {
+                if (m.getName().equals("create") && m.getParameterCount() == 2 && m.getParameterTypes()[1].isInstance(lookup)) {
+                    var ops = (com.mojang.serialization.DynamicOps<com.google.gson.JsonElement>) m.invoke(null, com.mojang.serialization.JsonOps.INSTANCE, lookup);
+                    return net.minecraft.core.component.BlockTransformer.BlockTransformData.CODEC.encodeStart(ops, d).getOrThrow().toString();
+                }
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        throw new IllegalStateException("no RegistryOps.create for " + lookup.getClass());
     }
 
     private static boolean throwsWith(Runnable r, String part) {

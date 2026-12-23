@@ -36,6 +36,76 @@ public final class Sampler {
     private Sampler() {
     }
 
+    // --- Fabric's own transforms (BlockTransformerHelper's predicates, providers, transformers) --
+
+    /** One transform more for {@code tool}, in the calling mod's name. */
+    public static void transform(String what, String tool, Object data) {
+        vicar(what).transform(tool, data);
+    }
+
+    /** As Fabric's stripping: {@code provider}'s block where {@code predicate} holds, the shared properties copied, the axe's sound. */
+    public static net.minecraft.core.component.BlockTransformer.BlockTransformData stripping(
+            String what, net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate predicate,
+            net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider provider) {
+        Objects.requireNonNull(predicate, what + "(null, ...)");
+        Objects.requireNonNull(provider, what + "(..., null)");
+        var rule = net.minecraft.world.level.levelgen.feature.stateproviders.RuleBasedStateProvider.builder()
+                .ifTrueThenProvide(predicate, new net.minecraft.world.level.levelgen.feature.stateproviders.CopyPropertiesProvider(
+                        net.minecraft.core.Holder.direct(provider)))
+                .build();
+        return net.minecraft.core.component.BlockTransformer.BlockTransformData.builder(rule).sound(sound("item.axe.strip")).build();
+    }
+
+    /** As Fabric's tilling: with air above, not from below, the hoe's sound. */
+    public static net.minecraft.core.component.BlockTransformer.BlockTransformData tilling(
+            String what, net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate predicate,
+            net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider provider) {
+        return aboveAir(what, predicate, provider, "item.hoe.till");
+    }
+
+    /** As Fabric's flattening: with air above, not from below, the shovel's sound. */
+    public static net.minecraft.core.component.BlockTransformer.BlockTransformData flattening(
+            String what, net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate predicate,
+            net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider provider) {
+        return aboveAir(what, predicate, provider, "item.shovel.flatten");
+    }
+
+    private static net.minecraft.core.component.BlockTransformer.BlockTransformData aboveAir(
+            String what, net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate predicate,
+            net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider provider, String sound) {
+        Objects.requireNonNull(predicate, what + "(null, ...)");
+        Objects.requireNonNull(provider, what + "(..., null)");
+        var rule = net.minecraft.world.level.levelgen.feature.stateproviders.RuleBasedStateProvider.builder()
+                .ifTrueThenProvide(net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate.allOf(predicate,
+                        net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate.matchesTag(
+                                net.minecraft.core.Direction.UP, net.minecraft.tags.BlockTags.AIR)), provider)
+                .build();
+        return net.minecraft.core.component.BlockTransformer.BlockTransformData.builder(rule).sound(sound(sound))
+                .disallowedFaces(java.util.List.of(net.minecraft.core.Direction.DOWN)).build();
+    }
+
+    /** A sound of the game's, by id: its fields' types changed in 26.4, its ids didn't. */
+    private static net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> sound(String id) {
+        return net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.get(net.minecraft.resources.Identifier.withDefaultNamespace(id))
+                .orElseThrow(() -> new IllegalStateException("Miracle Embroidery: the game has no sound " + id));
+    }
+
+    public static Block block(String what, Block block) {
+        return check(what, block);
+    }
+
+    public static Block[] blocks(String what, Block[] blocks) {
+        return check(what, blocks);
+    }
+
+    public static TagKey<Block> tag(String what, TagKey<Block> tag) {
+        return Objects.requireNonNull(tag, what + "(null, ...)");
+    }
+
+    public static net.minecraft.world.level.block.state.BlockState state(String what, net.minecraft.world.level.block.state.BlockState state) {
+        return Objects.requireNonNull(state, what + "(..., null)");
+    }
+
     /** The {@link Vicar} for the mod whose code called {@code what}: the first frame not Embroidery's. */
     public static Vicar vicar(String what) {
         Class<?> caller = WALKER.walk(frames -> frames

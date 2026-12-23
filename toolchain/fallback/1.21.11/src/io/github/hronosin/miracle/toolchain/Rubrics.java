@@ -153,6 +153,11 @@ final class Rubrics {
         Creation.afterFreeze(rgct, Sacraments::registered);
     }
 
+    /** Block transformers came in 26.3: before, there's nothing to add a transform to. */
+    static void extra(String mod, String tool, Object data) {
+        throw new UnsupportedOperationException("Vicar.transform: the game's block transformers came in 26.3");
+    }
+
     private static final class Hands {
 
         private static boolean frozen;

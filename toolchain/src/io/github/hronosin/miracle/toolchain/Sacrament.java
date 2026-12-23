@@ -22,7 +22,7 @@ enum Sacrament {
             case "fuel" -> FUEL;
             case "compost" -> COMPOST;
             case "flammable" -> FIRE;
-            case "strip", "till", "flatten", "wax" -> TOOLS;
+            case "strip", "till", "flatten", "wax", "transform" -> TOOLS;
             case "weather" -> WEATHER;
             default -> null;
         };

@@ -358,6 +358,11 @@ final class SelfTest {
         check("sacraments: weathering is a sacrament of its own (its hooks aren't the tools')",
                 Sacrament.byMethod("weather") == Sacrament.WEATHER && Sacrament.byMethod("weathered") == null
                         && Sacrament.values().length == 5);
+        check("sacraments: the game's own transforms go through the tools' hook (Vicar.transform)",
+                Sacrament.byMethod("transform") == Sacrament.TOOLS && Sacrament.byMethod("transforms") == null);
+        check("sacraments: a transform for anything but an axe, a hoe or a shovel is refused, saying so",
+                refusal(() -> Rubrics.extra("amen", "pickaxe", new Object())).equals("Vicar.transform(\"pickaxe\", ...): axe, hoe or shovel")
+                        && refusal(() -> Rubrics.extra("amen", "Axe", new Object())).equals("Vicar.transform(\"Axe\", ...): axe, hoe or shovel"));
 
         // 1.31: a mod's later word, whichever of its names it used; words taken back
         List<String> said = new ArrayList<>();
@@ -529,6 +534,16 @@ final class SelfTest {
             entries.add(new Communion.Manifest.Entry(p[0], p[1], p.length > 2 && p[2].equals("bound"), since));
         }
         return new Communion.Manifest("0.3.0", entries, hash, creations);
+    }
+
+    /** What {@code r} refused with: its message, or "" if it took it. */
+    private static String refusal(Runnable r) {
+        try {
+            r.run();
+            return "";
+        } catch (IllegalArgumentException e) {
+            return String.valueOf(e.getMessage());
+        }
     }
 
     private static void check(String what, boolean ok) {

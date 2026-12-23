@@ -31,6 +31,7 @@ import net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableIn
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.RecordComponent;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -58,6 +59,31 @@ final class Rubrics {
 
     /** Whether block transformers are hooked: tools and weathering share the hook. */
     private static boolean transformers;
+
+    /** The libraries' transforms per tool, then per mod (in id order), each mod's in the order given. */
+    private static final Map<String, java.util.TreeMap<String, List<Object>>> EXTRAS = new HashMap<>();  // the game's types only in Hands
+    private static volatile long extrasVersion;
+
+    /** One transform more for {@code tool} ({@code axe}, {@code hoe}, {@code shovel}), after the game's own. */
+    static synchronized void extra(String mod, String tool, Object data) {
+        if (!(tool.equals("axe") || tool.equals("hoe") || tool.equals("shovel"))) {
+            throw new IllegalArgumentException("Vicar.transform(\"" + tool + "\", ...): axe, hoe or shovel");
+        }
+        if (!Hands.isTransform(data)) {
+            throw new IllegalArgumentException("Vicar.transform(\"" + tool + "\", " + data + "): one of the game's block transforms");
+        }
+        EXTRAS.computeIfAbsent(tool, t -> new java.util.TreeMap<>()).computeIfAbsent(mod, m -> new ArrayList<>()).add(data);
+        extrasVersion++;
+    }
+
+    private static synchronized List<Object> extras(String tool) {
+        List<Object> all = new ArrayList<>();
+        java.util.TreeMap<String, List<Object>> byMod = EXTRAS.get(tool);
+        if (byMod != null) {
+            byMod.values().forEach(all::addAll);
+        }
+        return all;
+    }
 
     static void install(Rgct rgct, Set<Sacrament> wanted) {
         if ((wanted.contains(Sacrament.FUEL) || wanted.contains(Sacrament.COMPOST)) && !components) {
@@ -331,7 +357,60 @@ final class Rubrics {
                     OURS.remove();
                 }
             }
+            BlockTransformer more = more(key, (BlockTransformer) self);
+            if (more == null) {
+                return null;
+            }
+            OURS.set(Boolean.TRUE);  // the game's transforms, then the libraries' (as Fabric adds them)
+            try {
+                return more.transformBlock(ctx);
+            } finally {
+                OURS.remove();
+            }
+        }
+
+        static boolean isTransform(Object data) {
+            return data instanceof BlockTransformer.BlockTransformData;
+        }
+
+        /** The tool a transformer is, for the libraries' transforms: axe, hoe or shovel; else null. */
+        private static String tool(ResourceKey<BlockTransformer> key) {
+            if (key.equals(BlockTransformers.AXE)) {
+                return "axe";
+            } else if (key.equals(BlockTransformers.HOE)) {
+                return "hoe";
+            } else if (key.equals(BlockTransformers.SHOVEL)) {
+                return "shovel";
+            }
             return null;
+        }
+
+        /** The last transformer made with the libraries' transforms, per tool: the game's, the version of ours, the result. */
+        private record More(Object game, long version, Object made) {  // a class of its own: no game types, for older versions' bake
+        }
+
+        private static final Map<String, More> MORE = new java.util.concurrent.ConcurrentHashMap<>();
+
+        /** The game's transformer with the libraries' transforms after its own; null when there are none. */
+        private static BlockTransformer more(ResourceKey<BlockTransformer> key, BlockTransformer game) {
+            String tool = tool(key);
+            if (tool == null) {
+                return null;
+            }
+            long version = extrasVersion;
+            More last = MORE.get(tool);
+            if (last != null && last.game() == game && last.version() == version) {
+                return (BlockTransformer) last.made();
+            }
+            List<Object> ours = extras(tool);
+            if (ours.isEmpty()) {
+                return null;
+            }
+            List<BlockTransformer.BlockTransformData> all = new ArrayList<>(game.transforms());
+            ours.forEach(d -> all.add((BlockTransformer.BlockTransformData) d));
+            BlockTransformer made = new BlockTransformer(List.copyOf(all));
+            MORE.put(tool, new More(game, version, made));
+            return made;
         }
 
         private static Set<Way> ways(ResourceKey<BlockTransformer> key) {
