@@ -348,15 +348,69 @@ final class SelfTest {
 
     /** Fabric API 0.170.0's public members of the lifecycle events Embroidery stands in for whole (javap'd). */
     private static final String FABRIC_LIFECYCLE = """
-                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field SERVER_STARTING Lnet/fabricmc/fabric/api/event/Event;
-                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field SERVER_STARTED Lnet/fabricmc/fabric/api/event/Event;
-                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field SERVER_STOPPING Lnet/fabricmc/fabric/api/event/Event;
-                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field SERVER_STOPPED Lnet/fabricmc/fabric/api/event/Event;
-                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field SYNC_DATA_PACK_CONTENTS Lnet/fabricmc/fabric/api/event/Event;
-                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field START_DATA_PACK_RELOAD Lnet/fabricmc/fabric/api/event/Event;
-                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field END_DATA_PACK_RELOAD Lnet/fabricmc/fabric/api/event/Event;
-                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field BEFORE_SAVE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientBlockEntityEvents field BLOCK_ENTITY_LOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientBlockEntityEvents field BLOCK_ENTITY_UNLOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientBlockEntityEvents$Load onLoad(Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/client/multiplayer/ClientLevel;)V
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientBlockEntityEvents$Unload onUnload(Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/client/multiplayer/ClientLevel;)V
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientChunkEvents field CHUNK_LOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientChunkEvents field CHUNK_UNLOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientChunkEvents$Load onChunkLoad(Lnet/minecraft/client/multiplayer/ClientLevel;Lnet/minecraft/world/level/chunk/LevelChunk;)V
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientChunkEvents$Unload onChunkUnload(Lnet/minecraft/client/multiplayer/ClientLevel;Lnet/minecraft/world/level/chunk/LevelChunk;)V
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientEntityEvents field ENTITY_LOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientEntityEvents field ENTITY_UNLOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientEntityEvents$Load onLoad(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/multiplayer/ClientLevel;)V
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientEntityEvents$Unload onUnload(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/multiplayer/ClientLevel;)V
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientLevelEvents field AFTER_CLIENT_LEVEL_CHANGE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientLevelEvents$AfterClientLevelChange afterLevelChange(Lnet/minecraft/client/Minecraft;Lnet/minecraft/client/multiplayer/ClientLevel;)V
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientLifecycleEvents field CLIENT_STARTED Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientLifecycleEvents field CLIENT_STOPPING Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientLifecycleEvents$ClientStarted onClientStarted(Lnet/minecraft/client/Minecraft;)V
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientLifecycleEvents$ClientStopping onClientStopping(Lnet/minecraft/client/Minecraft;)V
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientTickEvents field END_CLIENT_TICK Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientTickEvents field END_LEVEL_TICK Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientTickEvents field START_CLIENT_TICK Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientTickEvents field START_LEVEL_TICK Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientTickEvents$EndLevelTick onEndTick(Lnet/minecraft/client/multiplayer/ClientLevel;)V
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientTickEvents$EndTick onEndTick(Lnet/minecraft/client/Minecraft;)V
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientTickEvents$StartLevelTick onStartTick(Lnet/minecraft/client/multiplayer/ClientLevel;)V
+                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientTickEvents$StartTick onStartTick(Lnet/minecraft/client/Minecraft;)V
+                net/fabricmc/fabric/api/event/lifecycle/v1/CommonLifecycleEvents field TAGS_LOADED Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/CommonLifecycleEvents$TagsLoaded onTagsLoaded(Lnet/minecraft/core/RegistryAccess;Z)V
+                net/fabricmc/fabric/api/event/lifecycle/v1/EntityLoadData isLoadedFromDisk()Z
+                net/fabricmc/fabric/api/event/lifecycle/v1/EntityLoadData spawnReason()Lnet/minecraft/world/entity/EntitySpawnReason;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerBlockEntityEvents field BLOCK_ENTITY_LOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerBlockEntityEvents field BLOCK_ENTITY_UNLOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerBlockEntityEvents$Load onLoad(Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/server/level/ServerLevel;)V
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerBlockEntityEvents$Unload onUnload(Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/server/level/ServerLevel;)V
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerChunkEvents field CHUNK_GENERATE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerChunkEvents field CHUNK_LOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerChunkEvents field CHUNK_UNLOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerChunkEvents field FULL_CHUNK_STATUS_CHANGE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerChunkEvents$FullChunkStatusChange onFullChunkStatusChange(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/chunk/LevelChunk;Lnet/minecraft/server/level/FullChunkStatus;Lnet/minecraft/server/level/FullChunkStatus;)V
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerChunkEvents$Generate onChunkGenerate(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/chunk/LevelChunk;)V
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerChunkEvents$Load onChunkLoad(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/chunk/LevelChunk;Z)V
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerChunkEvents$Unload onChunkUnload(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/chunk/LevelChunk;)V
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerEntityEvents field ALLOW_LOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerEntityEvents field ENTITY_LOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerEntityEvents field ENTITY_UNLOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerEntityEvents field EQUIPMENT_CHANGE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerEntityEvents$AllowLoad onAllowLoad(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/EntitySpawnReason;Z)Z
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerEntityEvents$EquipmentChange onChange(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)V
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerEntityEvents$Load onLoad(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/server/level/ServerLevel;)V
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerEntityEvents$Unload onUnload(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/server/level/ServerLevel;)V
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLevelEvents field LOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLevelEvents field UNLOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLevelEvents$Load onLevelLoad(Lnet/minecraft/server/MinecraftServer;Lnet/minecraft/server/level/ServerLevel;)V
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLevelEvents$Unload onLevelUnload(Lnet/minecraft/server/MinecraftServer;Lnet/minecraft/server/level/ServerLevel;)V
                 net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field AFTER_SAVE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field BEFORE_SAVE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field END_DATA_PACK_RELOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field SERVER_STARTED Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field SERVER_STARTING Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field SERVER_STOPPED Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field SERVER_STOPPING Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field START_DATA_PACK_RELOAD Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents field SYNC_DATA_PACK_CONTENTS Lnet/fabricmc/fabric/api/event/Event;
                 net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents$AfterSave onAfterSave(Lnet/minecraft/server/MinecraftServer;ZZ)V
                 net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents$BeforeSave onBeforeSave(Lnet/minecraft/server/MinecraftServer;ZZ)V
                 net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents$EndDataPackReload endDataPackReload(Lnet/minecraft/server/MinecraftServer;Lnet/minecraft/server/packs/resources/CloseableResourceManager;Z)V
@@ -366,14 +420,14 @@ final class SelfTest {
                 net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents$ServerStopping onServerStopping(Lnet/minecraft/server/MinecraftServer;)V
                 net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents$StartDataPackReload startDataPackReload(Lnet/minecraft/server/MinecraftServer;Lnet/minecraft/server/packs/resources/CloseableResourceManager;)V
                 net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents$SyncDataPackContents onSyncDataPackContents(Lnet/minecraft/server/level/ServerPlayer;Z)V
-                net/fabricmc/fabric/api/event/lifecycle/v1/ServerEntityEvents field ENTITY_LOAD Lnet/fabricmc/fabric/api/event/Event;
-                net/fabricmc/fabric/api/event/lifecycle/v1/ServerEntityEvents field ALLOW_LOAD Lnet/fabricmc/fabric/api/event/Event;
-                net/fabricmc/fabric/api/event/lifecycle/v1/ServerEntityEvents field ENTITY_UNLOAD Lnet/fabricmc/fabric/api/event/Event;
-                net/fabricmc/fabric/api/event/lifecycle/v1/ServerEntityEvents field EQUIPMENT_CHANGE Lnet/fabricmc/fabric/api/event/Event;
-                net/fabricmc/fabric/api/event/lifecycle/v1/ServerEntityEvents$AllowLoad onAllowLoad(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/EntitySpawnReason;Z)Z
-                net/fabricmc/fabric/api/event/lifecycle/v1/ServerEntityEvents$EquipmentChange onChange(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)V
-                net/fabricmc/fabric/api/event/lifecycle/v1/ServerEntityEvents$Load onLoad(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/server/level/ServerLevel;)V
-                net/fabricmc/fabric/api/event/lifecycle/v1/ServerEntityEvents$Unload onUnload(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/server/level/ServerLevel;)V
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents field END_LEVEL_TICK Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents field END_SERVER_TICK Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents field START_LEVEL_TICK Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents field START_SERVER_TICK Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$EndLevelTick onEndTick(Lnet/minecraft/server/level/ServerLevel;)V
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$EndTick onEndTick(Lnet/minecraft/server/MinecraftServer;)V
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$StartLevelTick onStartTick(Lnet/minecraft/server/level/ServerLevel;)V
+                net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$StartTick onStartTick(Lnet/minecraft/server/MinecraftServer;)V
                 net/fabricmc/fabric/api/entity/event/v1/ServerPlayerEvents field COPY_FROM Lnet/fabricmc/fabric/api/event/Event;
                 net/fabricmc/fabric/api/entity/event/v1/ServerPlayerEvents field AFTER_RESPAWN Lnet/fabricmc/fabric/api/event/Event;
                 net/fabricmc/fabric/api/entity/event/v1/ServerPlayerEvents field JOIN Lnet/fabricmc/fabric/api/event/Event;
@@ -384,18 +438,6 @@ final class SelfTest {
                 net/fabricmc/fabric/api/entity/event/v1/ServerPlayerEvents$CopyFrom copyFromPlayer(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/server/level/ServerPlayer;Z)V
                 net/fabricmc/fabric/api/entity/event/v1/ServerPlayerEvents$Join onJoin(Lnet/minecraft/server/level/ServerPlayer;)V
                 net/fabricmc/fabric/api/entity/event/v1/ServerPlayerEvents$Leave onLeave(Lnet/minecraft/server/level/ServerPlayer;)V
-                net/fabricmc/fabric/api/event/lifecycle/v1/CommonLifecycleEvents field TAGS_LOADED Lnet/fabricmc/fabric/api/event/Event;
-                net/fabricmc/fabric/api/event/lifecycle/v1/CommonLifecycleEvents$TagsLoaded onTagsLoaded(Lnet/minecraft/core/RegistryAccess;Z)V
-                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientEntityEvents field ENTITY_LOAD Lnet/fabricmc/fabric/api/event/Event;
-                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientEntityEvents field ENTITY_UNLOAD Lnet/fabricmc/fabric/api/event/Event;
-                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientEntityEvents$Load onLoad(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/multiplayer/ClientLevel;)V
-                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientEntityEvents$Unload onUnload(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/multiplayer/ClientLevel;)V
-                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientChunkEvents field CHUNK_LOAD Lnet/fabricmc/fabric/api/event/Event;
-                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientChunkEvents field CHUNK_UNLOAD Lnet/fabricmc/fabric/api/event/Event;
-                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientChunkEvents$Load onChunkLoad(Lnet/minecraft/client/multiplayer/ClientLevel;Lnet/minecraft/world/level/chunk/LevelChunk;)V
-                net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientChunkEvents$Unload onChunkUnload(Lnet/minecraft/client/multiplayer/ClientLevel;Lnet/minecraft/world/level/chunk/LevelChunk;)V
-                net/fabricmc/fabric/api/event/lifecycle/v1/EntityLoadData spawnReason()Lnet/minecraft/world/entity/EntitySpawnReason;
-                net/fabricmc/fabric/api/event/lifecycle/v1/EntityLoadData isLoadedFromDisk()Z
             """;
 
     private static BlockState wetFarmland() {
@@ -457,9 +499,12 @@ final class SelfTest {
         };
     }
 
-    /** The lifecycle events made whole in 0.11: their shapes, and what can be asked of them without a game running. */
+    /**
+     * The lifecycle events: their shapes (Fabric's whole lifecycle module, every class of it, as its
+     * jar lists them, and its player events), and what can be asked of them without a game running.
+     */
     private static void lifecycle() throws IOException {
-        conformance("lifecycle events", FABRIC_LIFECYCLE, 48);
+        conformance("lifecycle events", FABRIC_LIFECYCLE, 90);
         List<String> heard = new ArrayList<>();
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents.ALLOW_LOAD.register((e, l, r, d) -> {
             heard.add("no");
@@ -481,6 +526,9 @@ final class SelfTest {
         heard.clear();
         check("ALLOW_DEATH: anything but a player dies as the game says, nobody asked",
                 Selvage.dying("not a player", true, null, 1f) && !Selvage.dying("not a player", false, null, 1f) && heard.isEmpty());
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerBlockEntityEvents.BLOCK_ENTITY_UNLOAD.register((b, l) -> heard.add("server unload"));
+        Selvage.blockEntityGone(null, new net.minecraft.nbt.CompoundTag());
+        check("BLOCK_ENTITY_UNLOAD: a pending tag taken out of a chunk is no block entity, and says nothing", heard.isEmpty());
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_UNLOAD.register((l, c) -> heard.add("unload"));
         Selvage.chunkUnloaded(null);
         check("CHUNK_UNLOAD: an empty slot let go of says nothing", heard.isEmpty());
@@ -492,6 +540,8 @@ final class SelfTest {
         weak.put(a, "a again");
         check("EntityLoadData: what's kept of an entity goes by the object itself, never its hashCode (an entity's id, not yet given as it's made)",
                 "a again".equals(weak.get(a)) && "b".equals(weak.get(b)) && weak.get(noId()) == null && weak.size() == 2);
+        weak.remove(a);
+        check("a chunk holder's status forgotten goes by the object itself, the other kept", weak.get(a) == null && "b".equals(weak.get(b)) && weak.size() == 1);
         check("EntityLoadData: an entity nobody saw made has no reason and didn't come from disk",
                 Selvage.spawnReason(new Object()) == null && !Selvage.isLoadedFromDisk(new Object()));
     }

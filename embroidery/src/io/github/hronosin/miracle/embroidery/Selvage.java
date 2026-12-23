@@ -1,10 +1,15 @@
 package io.github.hronosin.miracle.embroidery;
 
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientBlockEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.CommonLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerBlockEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -20,7 +25,16 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.server.level.ChunkHolder;
+import net.minecraft.server.level.FullChunkStatus;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.ImposterProtoChunk;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.chunk.status.WorldGenContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -85,6 +99,11 @@ public final class Selvage {
             V now = old == null ? v : f.apply(old, v);
             put(k, now);
             return now;
+        }
+
+        synchronized V remove(Object k) {
+            expunge();
+            return k == null ? null : map.remove(probe(k));
         }
 
         synchronized int size() {
@@ -251,7 +270,10 @@ public final class Selvage {
         }
     }
 
-    /** The client's level is going (a new one made, or none): each of its entities unloads. */
+    /**
+     * The client's level is going (a new one made, or none): each of its entities unloads, then the
+     * block entities of its loaded chunks, as Fabric's {@code ClientPacketListener} mixin has them.
+     */
     static void levelGoing(Object listener) {
         ClientLevel level = ((ClientPacketListener) listener).getLevel();
         if (level == null) {
@@ -261,6 +283,204 @@ public final class Selvage {
         level.entitiesForRendering().forEach(all::add);
         for (Entity e : all) {
             ClientEntityEvents.ENTITY_UNLOAD.invoker().onUnload(e, level);
+        }
+        Client.levelGoing(level);
+    }
+
+    // ---- levels, chunks and block entities (since 0.12)
+
+    /** Per level, the chunks loaded in it, in the order they came: Fabric's {@code LoadedChunksCache}. */
+    private static final Weak<Level, java.util.Set<LevelChunk>> LOADED = new Weak<>();
+
+    /** Per chunk holder, the status its chunk was last said to have: Fabric's {@code FullChunkStatusEventTracker}. */
+    private static final Weak<Object, FullChunkStatus> SAID = new Weak<>();
+
+    private static final FullChunkStatus[] STATUSES = FullChunkStatus.values();
+
+    /** {@code createLevels} put a level in the server's list: it's made. */
+    static void levelMade(Object level) {
+        ServerLevel l = (ServerLevel) level;
+        ServerLevelEvents.LOAD.invoker().onLevelLoad(l.getServer(), l);
+    }
+
+    /** {@code stopServer} is about to close a level. */
+    static void levelClosing(Object server, Object level) {
+        ServerLevelEvents.UNLOAD.invoker().onLevelUnload((MinecraftServer) server, (ServerLevel) level);
+    }
+
+    /**
+     * Fabric's own first listener of a level's unloading, for the stand-in: the block entities of
+     * its loaded chunks unload, then its entities.
+     */
+    public static void levelEmptied(MinecraftServer server, ServerLevel level) {
+        for (LevelChunk chunk : loaded(level)) {
+            for (BlockEntity be : List.copyOf(chunk.getBlockEntities().values())) {
+                ServerBlockEntityEvents.BLOCK_ENTITY_UNLOAD.invoker().onUnload(be, level);
+            }
+        }
+        List<Entity> all = new ArrayList<>();
+        level.getAllEntities().forEach(all::add);
+        for (Entity e : all) {
+            ServerEntityEvents.ENTITY_UNLOAD.invoker().onUnload(e, level);
+        }
+    }
+
+    /** Fabric's own listener of chunks loading, for the stand-ins: the level's loaded chunks. */
+    public static void markLoaded(Level level, LevelChunk chunk) {
+        java.util.Set<LevelChunk> set = LOADED.merge(level, new java.util.LinkedHashSet<>(), (a, b) -> a);
+        synchronized (set) {
+            set.add(chunk);
+        }
+    }
+
+    /** ...and of their unloading. */
+    public static void markUnloaded(Level level, LevelChunk chunk) {
+        java.util.Set<LevelChunk> set = LOADED.get(level);
+        if (set != null) {
+            synchronized (set) {
+                set.remove(chunk);
+            }
+        }
+    }
+
+    /** Fabric's own listener of a chunk's unloading: its block entities unload with it. */
+    public static void blockEntitiesGo(Level level, LevelChunk chunk) {
+        for (BlockEntity be : List.copyOf(chunk.getBlockEntities().values())) {
+            blockEntityGone(level, be);
+        }
+    }
+
+    /** A level's loaded chunks, as they are now. */
+    static List<LevelChunk> loaded(Level level) {
+        java.util.Set<LevelChunk> set = LOADED.get(level);
+        if (set == null) {
+            return List.of();
+        }
+        synchronized (set) {
+            return List.copyOf(set);
+        }
+    }
+
+    /**
+     * The full chunk step's lambda in {@code ChunkStatusTasks} returned: the chunk is whole. New
+     * unless it was already a level chunk (wrapped), then made; then its status, step by step, up to
+     * where its holder already is ({@code statuses}: only when a mod listens for them).
+     */
+    static void chunkWhole(Object from, Object context, Object holder, Object made, boolean statuses) {
+        LevelChunk chunk = (LevelChunk) made;
+        ServerLevel level = ((WorldGenContext) context).level();
+        boolean generated = !(from instanceof ImposterProtoChunk);
+        ServerChunkEvents.CHUNK_LOAD.invoker().onChunkLoad(level, chunk, generated);
+        if (generated) {
+            ServerChunkEvents.CHUNK_GENERATE.invoker().onChunkGenerate(level, chunk);
+        }
+        if (statuses) {
+            net.minecraft.server.level.GenerationChunkHolder h = (net.minecraft.server.level.GenerationChunkHolder) holder;
+            for (int i = said(h).ordinal(); i < h.getFullStatus().ordinal(); i++) {
+                step(h, level, chunk, STATUSES[i], STATUSES[i + 1]);
+            }
+        }
+    }
+
+    /** {@code ChunkMap} is about to save a chunk it lets go of. */
+    static void chunkLetGo(Object chunk) {
+        if (chunk instanceof LevelChunk c) {
+            ServerChunkEvents.CHUNK_UNLOAD.invoker().onChunkUnload((ServerLevel) c.getLevel(), c);
+        }
+    }
+
+    /**
+     * {@code ChunkHolder.updateFutures} scheduled a promotion ({@code to}: the {@code n}th of full,
+     * block ticking, entity ticking): said, if the chunk was last said one step below. The first
+     * only for a chunk already whole; the others follow from it.
+     */
+    static void promoted(Object holder, int to) {
+        ChunkHolder h = (ChunkHolder) holder;
+        if (said(h) != STATUSES[to - 1]) {
+            return;
+        }
+        ChunkAccess c = h.getChunkIfPresentUnchecked(ChunkStatus.FULL);
+        if (c instanceof LevelChunk chunk) {
+            step(h, (ServerLevel) chunk.getLevel(), chunk, STATUSES[to - 1], STATUSES[to]);
+        }
+    }
+
+    /** {@code updateFutures} demotes a chunk from {@code from} to {@code to}: said step by step down, as far as it was said up. */
+    static void demoted(Object holder, Object from, Object to) {
+        ChunkHolder h = (ChunkHolder) holder;
+        for (int i = ((FullChunkStatus) from).ordinal(); i > ((FullChunkStatus) to).ordinal(); i--) {
+            if (said(h).isOrAfter(STATUSES[i])) {
+                LevelChunk chunk = (LevelChunk) h.getChunkIfPresentUnchecked(ChunkStatus.FULL);
+                step(h, (ServerLevel) chunk.getLevel(), chunk, STATUSES[i], STATUSES[i - 1]);
+            }
+        }
+    }
+
+    private static FullChunkStatus said(Object holder) {
+        FullChunkStatus s = SAID.get(holder);
+        return s == null ? FullChunkStatus.INACCESSIBLE : s;
+    }
+
+    private static void step(Object holder, ServerLevel level, LevelChunk chunk, FullChunkStatus from, FullChunkStatus to) {
+        ServerChunkEvents.FULL_CHUNK_STATUS_CHANGE.invoker().onFullChunkStatusChange(level, chunk, from, to);
+        if (to == FullChunkStatus.INACCESSIBLE) {
+            SAID.remove(holder);
+        } else {
+            SAID.put(holder, to);
+        }
+    }
+
+    /** {@code LevelChunk.setBlockEntity} put one in: if it isn't the one that was there, it loads. */
+    static void blockEntitySet(Object chunk, Object be, Object was) {
+        if (be != null && be != was) {
+            Level level = ((LevelChunk) chunk).getLevel();
+            if (level instanceof ServerLevel s) {
+                ServerBlockEntityEvents.BLOCK_ENTITY_LOAD.invoker().onLoad((BlockEntity) be, s);
+            } else if (level.isClientSide()) {
+                Client.loaded(level, be);
+            }
+        }
+    }
+
+    /** A block entity leaves its chunk: replaced, removed, found removed, or unloaded with it. */
+    static void blockEntityGone(Object level, Object be) {
+        if (be instanceof BlockEntity b) {
+            if (level instanceof ServerLevel s) {
+                ServerBlockEntityEvents.BLOCK_ENTITY_UNLOAD.invoker().onUnload(b, s);
+            } else if (level instanceof Level l && l.isClientSide()) {
+                Client.gone(level, b);
+            }
+        }
+    }
+
+    /** What touches the client's classes, loaded only on a client (a dedicated server has none to check this against). */
+    private static final class Client {
+        static void loaded(Object level, Object be) {
+            if (level instanceof ClientLevel c) {
+                ClientBlockEntityEvents.BLOCK_ENTITY_LOAD.invoker().onLoad((BlockEntity) be, c);
+            }
+        }
+
+        /** The block entities of a client level's loaded chunks, as it goes. */
+        static void levelGoing(ClientLevel level) {
+            for (LevelChunk chunk : Selvage.loaded(level)) {
+                for (BlockEntity be : List.copyOf(chunk.getBlockEntities().values())) {
+                    ClientBlockEntityEvents.BLOCK_ENTITY_UNLOAD.invoker().onUnload(be, level);
+                }
+            }
+        }
+
+        static void gone(Object level, BlockEntity be) {
+            if (level instanceof ClientLevel c) {
+                ClientBlockEntityEvents.BLOCK_ENTITY_UNLOAD.invoker().onUnload(be, c);
+            }
+        }
+    }
+
+    /** {@code Minecraft.updateLevelInEngines} is done with a new level. */
+    static void levelChanged(Object level) {
+        if (level != null) {
+            ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.invoker().afterLevelChange(Minecraft.getInstance(), (ClientLevel) level);
         }
     }
 }

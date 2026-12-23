@@ -386,6 +386,7 @@ final class Stitches {
                             });
             did.add("equipment changes");
         }
+        levels(rgct, p, client, did);
         if (client) {
             clientSelvage(rgct, p, did);
         }
@@ -403,6 +404,87 @@ final class Stitches {
         return false;
     }
 
+    /**
+     * A server's levels, chunks and block entities (since 0.12), and the client's level and block
+     * entities. Fabric's own listeners ride on some of these (which chunks are loaded; block
+     * entities and entities going with their chunk or level), so a mod naming one gets the hooks
+     * those need too.
+     */
+    private static void levels(Rgct rgct, Pattern p, boolean client, List<String> did) {
+        String le = "event/lifecycle/v1/ServerLevelEvents";
+        String ce = "event/lifecycle/v1/ServerChunkEvents";
+        boolean blockEntities = p.names("event/lifecycle/v1/ServerBlockEntityEvents")
+                || client && p.names("client/event/lifecycle/v1/ClientBlockEntityEvents");
+        boolean chunks = p.names(ce) || p.names("event/lifecycle/v1/ServerBlockEntityEvents");
+        boolean statuses = p.names(ce, "FULL_CHUNK_STATUS_CHANGE");
+        if (p.names(le) || chunks || p.names("event/lifecycle/v1/ServerEntityEvents", "ENTITY_UNLOAD")) {
+            rgct.target(SERVER).method("createLevels", "()V")
+                    .wrap(Rgct.call("java.util.Map", "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"),
+                            (Object map, Object key, Object level, Redirect.Call3<Object, Object, Object, Object> put) -> {
+                                Object was = put.call(map, key, level);
+                                Selvage.levelMade(level);
+                                return was;
+                            });
+            rgct.target(SERVER).method("stopServer", "()V")
+                    .interceptCall(Rgct.call("net.minecraft.server.level.ServerLevel", "close", "()V"),
+                            ctx -> Selvage.levelClosing(ctx.self(), ctx.local("level")));
+            did.add("levels");
+        }
+        if (chunks) {
+            rgct.target("net.minecraft.world.level.chunk.status.ChunkStatusTasks")
+                    .method("lambda$full$0", "(Lnet/minecraft/world/level/chunk/ChunkAccess;Lnet/minecraft/world/level/chunk/status/WorldGenContext;"
+                            + "Lnet/minecraft/server/level/GenerationChunkHolder;)Lnet/minecraft/world/level/chunk/ChunkAccess;")
+                    .interceptReturn(ctx -> Selvage.chunkWhole(ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.returnValue(), statuses));
+            rgct.target("net.minecraft.server.level.ChunkMap")
+                    .method("lambda$scheduleUnload$0", "(Lnet/minecraft/server/level/ChunkHolder;Ljava/util/concurrent/CompletableFuture;J)V")
+                    .interceptCall(Rgct.call("net.minecraft.server.level.ChunkMap", "save", "(Lnet/minecraft/world/level/chunk/ChunkAccess;)Z"),
+                            ctx -> Selvage.chunkLetGo(ctx.local("chunk")));
+            did.add("chunks");
+        }
+        if (statuses) {
+            String holder = "net.minecraft.server.level.ChunkHolder";
+            Rgct.Call depends = Rgct.call(holder, "addSaveDependency", "(Ljava/util/concurrent/CompletableFuture;)V");
+            for (int n = 0; n < 3; n++) {
+                int to = n + 1;   // full, block ticking, entity ticking, as updateFutures schedules them
+                rgct.target(holder).method("updateFutures", "(Lnet/minecraft/server/level/ChunkMap;Ljava/util/concurrent/Executor;)V")
+                        .interceptAfterCall(depends, n, ctx -> Selvage.promoted(ctx.self(), to));
+            }
+            rgct.target(holder).method("updateFutures", "(Lnet/minecraft/server/level/ChunkMap;Ljava/util/concurrent/Executor;)V")
+                    .interceptCall(Rgct.call(holder, "demoteFullChunk", "(Lnet/minecraft/server/level/ChunkMap;Lnet/minecraft/server/level/FullChunkStatus;)V"),
+                            ctx -> Selvage.demoted(ctx.self(), ctx.local("oldFullStatus"), ctx.local("newFullStatus")));
+            did.add("chunk statuses");
+        }
+        if (blockEntities) {
+            String be = "net.minecraft.world.level.block.entity.BlockEntity";
+            Rgct.Call removed = Rgct.call(be, "setRemoved", "()V");
+            rgct.target(LEVEL_CHUNK).method("setBlockEntity", "(Lnet/minecraft/world/level/block/entity/BlockEntity;)V")
+                    .modifyResult(Rgct.call("java.util.Map", "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"),
+                            (Object was, io.github.hronosin.miracle.rgct.Here here) -> {
+                                Selvage.blockEntitySet(here.self(), here.arg(0), was);
+                                return was;
+                            })
+                    .interceptAfterCall(removed, ctx -> Selvage.blockEntityGone(
+                            ((net.minecraft.world.level.chunk.LevelChunk) ctx.self()).getLevel(), ctx.local("previousEntry")));
+            // the second remove: a block entity found removed (the first takes a pending tag, not a block entity)
+            rgct.target(LEVEL_CHUNK).method("getBlockEntity", "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/chunk/LevelChunk$EntityCreationType;)"
+                            + "Lnet/minecraft/world/level/block/entity/BlockEntity;")
+                    .modifyResult(Rgct.call("java.util.Map", "remove", "(Ljava/lang/Object;)Ljava/lang/Object;"),
+                            (Object gone, io.github.hronosin.miracle.rgct.Here here) -> {
+                                Selvage.blockEntityGone(((net.minecraft.world.level.chunk.LevelChunk) here.self()).getLevel(), gone);
+                                return gone;
+                            });
+            rgct.target(LEVEL_CHUNK).method("removeBlockEntity", "(Lnet/minecraft/core/BlockPos;)V")
+                    .interceptCall(removed, ctx -> Selvage.blockEntityGone(
+                            ((net.minecraft.world.level.chunk.LevelChunk) ctx.self()).getLevel(), ctx.local("removeThis")));
+            did.add("block entities");
+        }
+        if (client && p.names("client/event/lifecycle/v1/ClientLevelEvents", "AFTER_CLIENT_LEVEL_CHANGE")) {
+            rgct.target("net.minecraft.client.Minecraft").method("updateLevelInEngines", "(Lnet/minecraft/client/multiplayer/ClientLevel;Z)V")
+                    .interceptReturn(ctx -> Selvage.levelChanged(ctx.arg(0)));
+            did.add("client levels");
+        }
+    }
+
     private static void clientSelvage(Rgct rgct, Pattern p, List<String> did) {
         String ce = "client/event/lifecycle/v1/ClientEntityEvents";
         String callbacks = "net.minecraft.client.multiplayer.ClientLevel$EntityCallbacks";
@@ -410,9 +492,12 @@ final class Stitches {
             rgct.target(callbacks).method("onTrackingStart", "(Lnet/minecraft/world/entity/Entity;)V")
                     .interceptReturn(ctx -> Selvage.clientLoad(ctx.arg(0)));
         }
+        boolean blockEntities = p.names("client/event/lifecycle/v1/ClientBlockEntityEvents");
         if (p.names(ce, "ENTITY_UNLOAD")) {
             rgct.target(callbacks).method("onTrackingEnd", "(Lnet/minecraft/world/entity/Entity;)V")
                     .interceptHead(ctx -> Selvage.clientUnload(ctx.arg(0)));
+        }
+        if (p.names(ce, "ENTITY_UNLOAD") || blockEntities) {
             // a new level (joining, another dimension) or none: the old one's entities all go
             rgct.target("net.minecraft.client.multiplayer.ClientLevel").method("<init>")
                     .interceptHead(ctx -> Selvage.levelGoing(ctx.arg(0)));
@@ -424,7 +509,7 @@ final class Stitches {
         }
         String ch = "client/event/lifecycle/v1/ClientChunkEvents";
         String fill = "(IILnet/minecraft/network/protocol/game/ClientboundLevelChunkPacketData;)Lnet/minecraft/world/level/chunk/LevelChunk;";
-        if (p.names(ch, "CHUNK_LOAD")) {
+        if (p.names(ch, "CHUNK_LOAD") || blockEntities) {
             rgct.target(CHUNK_CACHE).method("replaceWithPacketData", fill)
                     .interceptReturn(ctx -> {
                         if (ctx.returnValue() != null) {
@@ -432,7 +517,7 @@ final class Stitches {
                         }
                     });
         }
-        if (p.names(ch, "CHUNK_UNLOAD")) {
+        if (p.names(ch, "CHUNK_UNLOAD") || blockEntities) {
             rgct.target(CHUNK_CACHE).method("replaceWithPacketData", fill)
                     .interceptCall(Rgct.construct(LEVEL_CHUNK, "(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/ChunkPos;)V"),
                             ctx -> Selvage.chunkUnloaded(ctx.local("chunk")));
@@ -448,7 +533,7 @@ final class Stitches {
                                 return in;
                             });
         }
-        if (p.names(ch, "CHUNK_LOAD") || p.names(ch, "CHUNK_UNLOAD")) {
+        if (p.names(ch, "CHUNK_LOAD") || p.names(ch, "CHUNK_UNLOAD") || blockEntities) {
             did.add("client chunks");
         }
     }

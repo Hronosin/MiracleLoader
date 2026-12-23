@@ -935,7 +935,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.36.1 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.37.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1613,7 +1613,9 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    content registries: nothing more, nothing less (79 members)"
     expect embroidery-selftest "ok    lifecycle events: every public member is Fabric API's own, signature and all"
     expect embroidery-selftest "ok    lifecycle events: all of Fabric's is here"
-    expect embroidery-selftest "ok    lifecycle events: nothing more, nothing less (48 members)"
+    expect embroidery-selftest "ok    lifecycle events: nothing more, nothing less (90 members)"
+    expect embroidery-selftest "ok    BLOCK_ENTITY_UNLOAD: a pending tag taken out of a chunk is no block entity, and says nothing"
+    expect embroidery-selftest "ok    a chunk holder's status forgotten goes by the object itself, the other kept"
     expect embroidery-selftest "ok    ALLOW_LOAD: the first no keeps the entity out, and nobody after is asked"
     expect embroidery-selftest "ok    ALLOW_DEATH: every yes, and the player dies"
     expect embroidery-selftest "ok    ALLOW_DEATH: anything but a player dies as the game says, nobody asked"
