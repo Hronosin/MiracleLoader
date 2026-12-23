@@ -1,0 +1,29 @@
+package net.fabricmc.fabric.api.client.event.lifecycle.v1;
+
+import net.fabricmc.fabric.api.event.Event;
+import net.fabricmc.fabric.api.event.EventFactory;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.chunk.LevelChunk;
+
+/** Miracle Embroidery's stand-in for Fabric API's: chunks the client is sent and lets go of. */
+public final class ClientChunkEvents {
+
+    /** A chunk was filled from what the server sent. */
+    public static final Event<Load> CHUNK_LOAD = EventFactory.create(Load.class);
+
+    /** A chunk is let go of: dropped, out of the view distance, or replaced by a new one. */
+    public static final Event<Unload> CHUNK_UNLOAD = EventFactory.create(Unload.class);
+
+    private ClientChunkEvents() {
+    }
+
+    @FunctionalInterface
+    public interface Load {
+        void onChunkLoad(ClientLevel level, LevelChunk chunk);
+    }
+
+    @FunctionalInterface
+    public interface Unload {
+        void onChunkUnload(ClientLevel level, LevelChunk chunk);
+    }
+}

@@ -101,6 +101,7 @@ final class Stitches {
         lifecycle(rgct, p, done);
         ticks(rgct, p, client, done);
         players(rgct, p, client, done);
+        selvage(rgct, p, client, done);
         networking(rgct, p, client, done);
         commands(rgct, p, client, done);
         contents(rgct, p, done);
@@ -250,6 +251,193 @@ final class Stitches {
         }
         if (any) {
             done.add("ticks");
+        }
+    }
+
+    private static final String PLAYER_LIST = "net.minecraft.server.players.PlayerList";
+    private static final String SERVER_PLAYER_D = "Lnet/minecraft/server/level/ServerPlayer;";
+    private static final String CHUNK_CACHE = "net.minecraft.client.multiplayer.ClientChunkCache";
+    private static final String LEVEL_CHUNK = "net.minecraft.world.level.chunk.LevelChunk";
+
+    /**
+     * The rest of Fabric API's lifecycle events (since 0.11): datapack reloads and syncs, saves,
+     * tags, players joining, leaving, respawning and dying, entities let in, equipment, and the
+     * client's entities and chunks; each where Fabric's mixins fire it.
+     */
+    private static void selvage(Rgct rgct, Pattern p, boolean client, List<String> done) {
+        String c = "event/lifecycle/v1/ServerLifecycleEvents";
+        List<String> did = new ArrayList<>();
+        if (p.names(c, "START_DATA_PACK_RELOAD")) {
+            rgct.target(SERVER).method("reloadResources", "(Ljava/util/Collection;)Ljava/util/concurrent/CompletableFuture;")
+                    .atHead(Selvage::startReload);
+            did.add("reloads");
+        }
+        if (p.names(c, "END_DATA_PACK_RELOAD")) {
+            rgct.target(SERVER).method("reloadResources", "(Ljava/util/Collection;)Ljava/util/concurrent/CompletableFuture;")
+                    .interceptReturn(ctx -> ctx.setReturnValue(Selvage.endReload(ctx.self(), ctx.returnValue())));
+            if (!did.contains("reloads")) {
+                did.add("reloads");
+            }
+        }
+        if (p.names(c, "BEFORE_SAVE")) {
+            rgct.target(SERVER).method("saveAllChunks", "(ZZZ)Z")
+                    .interceptHead(ctx -> Selvage.beforeSave(ctx.self(), ctx.arg(1), ctx.arg(2)));
+        }
+        if (p.names(c, "AFTER_SAVE")) {
+            rgct.target(SERVER).method("saveAllChunks", "(ZZZ)Z")
+                    .interceptReturn(ctx -> Selvage.afterSave(ctx.self(), ctx.arg(1), ctx.arg(2)));
+        }
+        if (p.names(c, "BEFORE_SAVE") || p.names(c, "AFTER_SAVE")) {
+            did.add("saves");
+        }
+        if (p.names(c, "SYNC_DATA_PACK_CONTENTS")) {
+            rgct.target(PLAYER_LIST).method("placeNewPlayer", "(Lnet/minecraft/network/Connection;" + SERVER_PLAYER_D
+                            + "Lnet/minecraft/server/network/CommonListenerCookie;)V")
+                    .interceptCall(Rgct.construct("net.minecraft.network.protocol.game.ClientboundUpdateRecipesPacket",
+                                    "(Ljava/util/Map;Lnet/minecraft/world/item/crafting/SelectableRecipe$SingleInputSet;)V"),
+                            ctx -> Selvage.synced(ctx.arg(1), true));
+            rgct.target(PLAYER_LIST).method("reloadResources", "()V")
+                    .interceptCall(Rgct.construct("net.minecraft.network.protocol.common.ClientboundUpdateTagsPacket", "(Ljava/util/Map;)V"),
+                            ctx -> Selvage.syncedAll(ctx.self()));
+            did.add("datapack syncs");
+        }
+        if (p.names("event/lifecycle/v1/CommonLifecycleEvents", "TAGS_LOADED")) {
+            String rsr = "net.minecraft.server.ReloadableServerResources";
+            rgct.target(rsr).method("<init>")
+                    .interceptReturn(ctx -> Selvage.resources(ctx.self(), ctx.arg(0)));
+            rgct.target(rsr).method("updateComponentsAndStaticRegistryTags", "()V")
+                    .atReturn(Selvage::serverTags);
+            if (client) {
+                rgct.target("net.minecraft.client.multiplayer.ClientPacketListener")
+                        .method("handleUpdateTags", "(Lnet/minecraft/network/protocol/common/ClientboundUpdateTagsPacket;)V")
+                        .interceptCall(Rgct.call("net.minecraft.world.item.CreativeModeTabs", "searchTab", "()Lnet/minecraft/world/item/CreativeModeTab;"),
+                                ctx -> Selvage.clientTags(((net.minecraft.client.multiplayer.ClientPacketListener) ctx.self()).registryAccess()));
+                rgct.target("net.minecraft.client.multiplayer.ClientConfigurationPacketListenerImpl")
+                        .method("handleConfigurationFinished", "(Lnet/minecraft/network/protocol/configuration/ClientboundFinishConfigurationPacket;)V")
+                        .interceptCall(Rgct.call("net.minecraft.network.Connection", "setupInboundProtocol",
+                                        "(Lnet/minecraft/network/ProtocolInfo;Lnet/minecraft/network/PacketListener;)V"),
+                                ctx -> Selvage.clientTags(ctx.local("registries")));
+            }
+            did.add("tags loaded");
+        }
+        String pe = "entity/event/v1/ServerPlayerEvents";
+        if (p.names(pe, "JOIN")) {
+            rgct.target(PLAYER_LIST).method("placeNewPlayer", "(Lnet/minecraft/network/Connection;" + SERVER_PLAYER_D
+                            + "Lnet/minecraft/server/network/CommonListenerCookie;)V")
+                    .interceptReturn(ctx -> Selvage.joined(ctx.arg(1)));
+        }
+        if (p.names(pe, "LEAVE")) {
+            rgct.target(PLAYER_LIST).method("remove", "(" + SERVER_PLAYER_D + ")V")
+                    .interceptHead(ctx -> Selvage.leaving(ctx.arg(0)));
+        }
+        if (p.names(pe, "AFTER_RESPAWN")) {
+            rgct.target(PLAYER_LIST).method("respawn", "(" + SERVER_PLAYER_D + "ZLnet/minecraft/world/entity/Entity$RemovalReason;)" + SERVER_PLAYER_D)
+                    .interceptReturn(ctx -> Selvage.respawned(ctx.arg(0), ctx.returnValue(), ctx.arg(1)));
+        }
+        if (p.names(pe, "ALLOW_DEATH")) {
+            // Fabric's redirect of the second isDeadOrDying(): the one after the damage is taken,
+            // where the method's tookFullDamage is already in scope (the first, at the head, isn't asked)
+            rgct.target("net.minecraft.world.entity.LivingEntity")
+                    .method("hurtServer", "(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/damagesource/DamageSource;F)Z")
+                    .modifyResult(Rgct.call("net.minecraft.world.entity.LivingEntity", "isDeadOrDying", "()Z"),
+                            (Boolean dying, io.github.hronosin.miracle.rgct.Here here) -> afterDamage(here)
+                                    ? Selvage.dying(here.self(), dying, here.local("source"), here.local("damage"))
+                                    : dying);
+        }
+        if (p.names(pe, "JOIN") || p.names(pe, "LEAVE") || p.names(pe, "AFTER_RESPAWN") || p.names(pe, "ALLOW_DEATH")) {
+            did.add("players' lives");
+        }
+        String e = "event/lifecycle/v1/ServerEntityEvents";
+        String data = "event/lifecycle/v1/EntityLoadData";
+        if (p.names(e, "ALLOW_LOAD") || p.names(data) || p.calls("spawnReason") || p.calls("isLoadedFromDisk")) {
+            rgct.target("net.minecraft.world.entity.EntityType")
+                    .method("create", "(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/EntitySpawnRequest;)Lnet/minecraft/world/entity/Entity;")
+                    .interceptReturn(ctx -> Selvage.made(ctx.returnValue(),
+                            ((net.minecraft.world.entity.EntitySpawnRequest) ctx.arg(1)).reason()));
+            rgct.target("net.minecraft.world.level.entity.PersistentEntitySectionManager")
+                    .method("addEntity", "(Lnet/minecraft/world/level/entity/EntityAccess;Z)Z")
+                    .interceptHead(ctx -> {
+                        Selvage.adding(ctx.arg(0), (Boolean) ctx.arg(1));
+                        if (p.names(e, "ALLOW_LOAD") && !Selvage.allowLoad(ctx.arg(0), (Boolean) ctx.arg(1))) {
+                            ctx.cancel(false);
+                        }
+                    });
+            did.add("entities let in");
+        }
+        if (p.names(e, "EQUIPMENT_CHANGE")) {
+            // the slot isn't a named local there: it's what's put
+            rgct.target("net.minecraft.world.entity.LivingEntity").method("collectEquipmentChanges", "(Ljava/util/Map;)Ljava/util/Map;")
+                    .modifyArg(Rgct.call("java.util.Map", "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"), 0,
+                            (Object slot, io.github.hronosin.miracle.rgct.Here here) -> {
+                                Selvage.equipment(here.self(), slot, here.local("previous"), here.local("current"));
+                                return slot;
+                            });
+            did.add("equipment changes");
+        }
+        if (client) {
+            clientSelvage(rgct, p, did);
+        }
+        if (!did.isEmpty()) {
+            done.add(String.join(", ", did));
+        }
+    }
+
+    private static boolean afterDamage(io.github.hronosin.miracle.rgct.Here here) {
+        for (String l : here.localNames()) {
+            if (l.startsWith("tookFullDamage:")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void clientSelvage(Rgct rgct, Pattern p, List<String> did) {
+        String ce = "client/event/lifecycle/v1/ClientEntityEvents";
+        String callbacks = "net.minecraft.client.multiplayer.ClientLevel$EntityCallbacks";
+        if (p.names(ce, "ENTITY_LOAD")) {
+            rgct.target(callbacks).method("onTrackingStart", "(Lnet/minecraft/world/entity/Entity;)V")
+                    .interceptReturn(ctx -> Selvage.clientLoad(ctx.arg(0)));
+        }
+        if (p.names(ce, "ENTITY_UNLOAD")) {
+            rgct.target(callbacks).method("onTrackingEnd", "(Lnet/minecraft/world/entity/Entity;)V")
+                    .interceptHead(ctx -> Selvage.clientUnload(ctx.arg(0)));
+            // a new level (joining, another dimension) or none: the old one's entities all go
+            rgct.target("net.minecraft.client.multiplayer.ClientLevel").method("<init>")
+                    .interceptHead(ctx -> Selvage.levelGoing(ctx.arg(0)));
+            rgct.target("net.minecraft.client.multiplayer.ClientPacketListener").method("clearLevel", "()V")
+                    .atHead(Selvage::levelGoing);
+        }
+        if (p.names(ce, "ENTITY_LOAD") || p.names(ce, "ENTITY_UNLOAD")) {
+            did.add("client entities");
+        }
+        String ch = "client/event/lifecycle/v1/ClientChunkEvents";
+        String fill = "(IILnet/minecraft/network/protocol/game/ClientboundLevelChunkPacketData;)Lnet/minecraft/world/level/chunk/LevelChunk;";
+        if (p.names(ch, "CHUNK_LOAD")) {
+            rgct.target(CHUNK_CACHE).method("replaceWithPacketData", fill)
+                    .interceptReturn(ctx -> {
+                        if (ctx.returnValue() != null) {
+                            Selvage.chunkLoaded(ctx.returnValue());
+                        }
+                    });
+        }
+        if (p.names(ch, "CHUNK_UNLOAD")) {
+            rgct.target(CHUNK_CACHE).method("replaceWithPacketData", fill)
+                    .interceptCall(Rgct.construct(LEVEL_CHUNK, "(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/ChunkPos;)V"),
+                            ctx -> Selvage.chunkUnloaded(ctx.local("chunk")));
+            rgct.target(CHUNK_CACHE).method("drop", "(Lnet/minecraft/world/level/ChunkPos;)V")
+                    .interceptCall(Rgct.call(CHUNK_CACHE + "$Storage", "drop", "(ILnet/minecraft/world/level/chunk/LevelChunk;)V"),
+                            ctx -> Selvage.chunkUnloaded(ctx.local("currentChunk")));
+            rgct.target(CHUNK_CACHE).method("updateViewRadius", "(I)V")
+                    .modifyResult(Rgct.call(CHUNK_CACHE + "$Storage", "inRange", "(II)Z"),
+                            (Boolean in, io.github.hronosin.miracle.rgct.Here here) -> {
+                                if (!in) {
+                                    Selvage.chunkUnloaded(here.local("chunk"));
+                                }
+                                return in;
+                            });
+        }
+        if (p.names(ch, "CHUNK_LOAD") || p.names(ch, "CHUNK_UNLOAD")) {
+            did.add("client chunks");
         }
     }
 
