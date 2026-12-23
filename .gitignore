@@ -11,3 +11,6 @@ out/
 /notes.md
 /publish.sh
 /holy-hops/
+
+# The game writes these when a self-test bootstraps it from the checkout.
+/logs/
