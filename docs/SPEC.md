@@ -922,6 +922,12 @@ OPWGB 1.6:
 - An expression coming to a comparison (8.23): under `@ModifyExpressionValue` and `@WrapOperation` (call kind `compare`, name the operator as the expression writes it, descriptor as above); under another injection, refused; a comparison of longs, floats or doubles, or of objects with `<`, `>`, `<=`, `>=`: refused.
 - `Iface.super.m()` in a mixin method: the graft interface extends every interface the mixin implements, the game's too, so the call stays an interface super call there; a mixin method overriding an inherited default of the game's interface no longer conflicts with it.
 
+### 8.27 Fabric API's own modules; grafts onto interfaces (since 1.29.1)
+
+With Embroidery in `mods/`, a Fabric API module (`fabric-<name>-v<n>`) a jar carries inside is let out when none of its classes under `net/fabricmc/fabric/api/` is Embroidery's, and it isn't registry sync, Indigo, data generation, crash report info or the API base (OPWGB 1.7, `Nested.borrowed`); `fabric-api` itself in `mods/` is only what it carries. These modules are translated first, the translator's class loader holding OPWGB's, Embroidery's and every module's jar; one that can't be is left out with a warning naming its first reason, and the rest translated again without it, until none is left out. The other Fabric mods are translated with the modules left in sight. A translation's cache key holds a hash of the modules in sight.
+
+`ClassTarget.graftAsIs(String iface, ClassLoader loader)`: the graft by its binary name, its class file (and its superinterfaces', for the abstract methods it needs) read from `loader`; no class is loaded. OPWGB grafts this way, so a graft extending a game interface (8.26) doesn't load it while mods transform. A graft onto an interface: one with no slots (default methods only) becomes the interface's superinterface; any other: `IllegalStateException` when the interface loads. OPWGB grafts an interface mixin with default methods (and none abstract) too.
+
 ## 9. The library
 
 ### 9.1 What it is

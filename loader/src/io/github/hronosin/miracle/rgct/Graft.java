@@ -146,16 +146,18 @@ final class Graft {
         if (iface == null) {
             throw new IllegalArgumentException("graft: the interface is null");
         }
-        String who = "mod '" + modId + "', graft " + iface.getName();
-        if (!iface.isInterface() || iface.isAnnotation()) {
-            throw new IllegalArgumentException(who + ": a graft is an interface, and this isn't one");
-        }
-        if (!java.lang.reflect.Modifier.isPublic(iface.getModifiers())) {
-            throw new IllegalArgumentException(who + ": a graft has to be public (the game's classes live in other packages)");
-        }
-        String res = iface.getName().replace('.', '/') + ".class";
+        return read(modId, iface.getName(), iface.getClassLoader(), strict);
+    }
+
+    /**
+     * {@link #read(String, Class, boolean)} by name, from {@code cl}'s class files, loading no class
+     * (since 1.29.1): a graft extending a game interface loads it with its class, and a game class
+     * loaded while mods transform is one their patches miss.
+     */
+    static Patch read(String modId, String iface, ClassLoader cl, boolean strict) {
+        String who = "mod '" + modId + "', graft " + iface;
+        String res = iface.replace('.', '/') + ".class";
         byte[] bytes;
-        ClassLoader cl = iface.getClassLoader();
         try (InputStream in = cl == null ? null : cl.getResourceAsStream(res)) {
             if (in == null) {
                 throw new IllegalArgumentException(who + ": can't read its class file");
@@ -165,9 +167,15 @@ final class Graft {
             throw new IllegalArgumentException(who + ": can't read its class file: " + e, e);
         }
         ClassModel m = ClassFile.of().parse(bytes);
+        if (!m.flags().has(AccessFlag.INTERFACE) || m.flags().has(AccessFlag.ANNOTATION)) {
+            throw new IllegalArgumentException(who + ": a graft is an interface, and this isn't one");
+        }
+        if (!m.flags().has(AccessFlag.PUBLIC)) {
+            throw new IllegalArgumentException(who + ": a graft has to be public (the game's classes live in other packages)");
+        }
         Set<String> required = new LinkedHashSet<>();
         if (!strict) {
-            required(iface, required, new java.util.HashSet<>());
+            required(m, cl, iface, required, new java.util.HashSet<>());
         } else if (!m.interfaces().isEmpty()) {
             throw new IllegalArgumentException(who + ": a graft can't extend other interfaces (" + String.join(", ",
                     m.interfaces().stream().map(i -> i.asInternalName().replace('/', '.')).toList())
@@ -319,25 +327,26 @@ final class Graft {
     }
 
     /** The abstract methods ({@code name + descriptor}) of every interface {@code iface} extends, however far up. */
-    private static void required(Class<?> iface, Set<String> out, Set<Class<?>> seen) {
-        for (Class<?> sup : iface.getInterfaces()) {
+    private static void required(ClassModel iface, ClassLoader cl, String name, Set<String> out, Set<String> seen) {
+        for (var e : iface.interfaces()) {
+            String sup = e.asInternalName();
             if (!seen.add(sup)) {
                 continue;
             }
-            String res = sup.getName().replace('.', '/') + ".class";
-            ClassLoader cl = sup.getClassLoader() != null ? sup.getClassLoader() : ClassLoader.getPlatformClassLoader();
-            try (InputStream in = cl.getResourceAsStream(res)) {
+            ClassLoader from = cl != null ? cl : ClassLoader.getPlatformClassLoader();
+            try (InputStream in = from.getResourceAsStream(sup + ".class")) {
                 if (in != null) {
-                    for (MethodModel mm : ClassFile.of().parse(in.readAllBytes()).methods()) {
+                    ClassModel s = ClassFile.of().parse(in.readAllBytes());
+                    for (MethodModel mm : s.methods()) {
                         if (mm.flags().has(AccessFlag.ABSTRACT)) {
                             out.add(mm.methodName().stringValue() + mm.methodType().stringValue());
                         }
                     }
+                    required(s, cl, name, out, seen);
                 }
-            } catch (IOException e) {
-                throw new IllegalArgumentException("graft " + iface.getName() + ": can't read " + sup.getName() + ": " + e, e);
+            } catch (IOException ex) {
+                throw new IllegalArgumentException("graft " + name + ": can't read " + sup.replace('/', '.') + ": " + ex, ex);
             }
-            required(sup, out, seen);
         }
     }
 
@@ -416,6 +425,7 @@ final class Graft {
         return ClassTransform.ofStateful(() -> new ClassTransform() {
             boolean interfacesSeen;
             boolean checked;
+            boolean onInterface;
             ClassDesc parent = ConstantDescs.CD_Object;   // the superclass: where a super limb's call starts
             final Map<String, AccessFlags> fields = new LinkedHashMap<>();    // "name:desc" -> flags, for limbs
             final Map<String, AccessFlags> methods = new LinkedHashMap<>();   // "name(desc)" -> flags
@@ -439,8 +449,14 @@ final class Graft {
                 if (element instanceof AccessFlags flags && !checked) {
                     checked = true;
                     if (flags.has(AccessFlag.INTERFACE)) {
-                        throw new IllegalStateException("RGCT: " + grafts.get(0).modId() + " grafts onto " + className
-                                + ", an interface: grafts go onto classes");
+                        // onto an interface (since 1.29.1): one with default methods only, the graft its superinterface
+                        onInterface = true;
+                        for (Patch g : grafts) {
+                            if (!g.slots().isEmpty()) {
+                                throw new IllegalStateException("RGCT: " + g.modId() + " grafts onto " + className
+                                        + ", an interface: a graft onto an interface has default methods only, no fields or limbs");
+                            }
+                        }
                     }
                 }
                 if (element instanceof FieldModel fm) {
@@ -489,7 +505,7 @@ final class Graft {
 
             @Override
             public void atEnd(ClassBuilder builder) {
-                for (Patch g : grafts) {
+                for (Patch g : onInterface ? List.<Patch>of() : grafts) {
                     for (String r : g.required()) {
                         if (!methods.containsKey(r)) {
                             Log.warn("RGCT: " + g.modId() + "'s graft " + g.simpleName() + " on " + className + " needs " + r

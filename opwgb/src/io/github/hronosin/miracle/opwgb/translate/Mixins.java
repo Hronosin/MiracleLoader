@@ -199,7 +199,9 @@ final class Mixins {
         String t = targets.getFirst();
         tag = name.substring(name.lastIndexOf('/') + 1).replace('$', '_');
         targetCount = 1;
-        boolean limbs = cm.methods().stream().anyMatch(m -> m.flags().has(AccessFlag.ABSTRACT));
+        // grafted when it has limbs (accessors, invokers) or default methods to give the target
+        boolean limbs = cm.methods().stream().anyMatch(m -> m.flags().has(AccessFlag.ABSTRACT)
+                || !m.flags().has(AccessFlag.STATIC) && m.code().isPresent());
         List<String> wrong = new ArrayList<>();
         byte[] out = cf.transformClass(cm, (cb, e) -> {
             if (e instanceof java.lang.classfile.Interfaces ifs) {

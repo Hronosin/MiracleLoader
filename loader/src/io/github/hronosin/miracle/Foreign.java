@@ -89,12 +89,12 @@ final class Foreign {
         List<Path> out = new ArrayList<>();
         List<String> refused = new ArrayList<>();
         Set<String> keep = new HashSet<>(Set.of("nested"));
-        Method translate = null;
         URL[] translator = embroidery == null ? new URL[]{opwgb.toUri().toURL()}
                 : new URL[]{opwgb.toUri().toURL(), embroidery.toUri().toURL()};
-        try (URLClassLoader isolated = new URLClassLoader(translator, ClassLoader.getPlatformClassLoader())) {
+        List<Path> modules = new ArrayList<>();            // Fabric API's own modules, borrowed (since 1.29.1)
+        try (URLClassLoader unpacking = new URLClassLoader(translator, ClassLoader.getPlatformClassLoader())) {
             // jar-in-jar: what the mods carry inside, let out; Fabric mods among them translated too
-            List<Path> nested = unpack(isolated, opwgb, foreign, cache.resolve("nested"));
+            List<Path> nested = unpack(unpacking, opwgb, foreign, cache.resolve("nested"));
             for (Path jar : nested) {
                 if (isForeign(jar)) {
                     foreign.add(jar);
@@ -102,40 +102,54 @@ final class Foreign {
                     out.add(jar);              // a plain library: a library mod already
                 }
             }
+            // Fabric API's whole is only what it carries; its modules Embroidery leaves to it come first
+            List<Path> containers = new ArrayList<>();
             for (Path jar : foreign) {
-                String base = jar.getFileName().toString().replaceFirst("\\.jar$", "");
-                String key = base + "-" + hash(Files.readAllBytes(jar)).substring(0, 12) + "-" + opwgbHash + "-" + gameId.replaceAll("[^A-Za-z0-9._-]", "_");
-                Path done = cache.resolve(key + ".jar");
-                Path why = cache.resolve(key + ".why.txt");
-                keep.add(done.getFileName().toString());
-                keep.add(why.getFileName().toString());
-                if (!Files.isRegularFile(done) && !Files.isRegularFile(why)) {
-                    if (translate == null) {
-                        try {
-                            translate = Class.forName(TRANSLATOR, true, isolated)
-                                    .getMethod("translate", Path.class, Path.class, Function.class);
-                        } catch (ReflectiveOperationException e) {
-                            throw new MiracleFailure(opwgb.getFileName() + " has no translator (" + TRANSLATOR
-                                    + "): an OPWGB from before 1.21? Take a newer one.", e);
-                        }
-                    }
-                    Log.info("OPWGB: translating " + jar.getFileName() + " (once; then it waits in " + cache + ")");
-                    String problems;
-                    try {
-                        problems = (String) translate.invoke(null, jar, done, game);
-                    } catch (ReflectiveOperationException e) {
-                        Throwable cause = e.getCause() != null ? e.getCause() : e;
-                        throw new MiracleFailure("OPWGB failed translating " + jar.getFileName(), cause);
-                    }
-                    if (problems != null) {
-                        Files.writeString(why, problems + "\n", StandardCharsets.UTF_8);
+                if (call(unpacking, "container", jar)) {
+                    containers.add(jar);
+                } else if (call(unpacking, "module", jar)) {
+                    modules.add(jar);
+                }
+            }
+            foreign.removeAll(containers);
+            foreign.removeAll(modules);
+        }
+        // The modules, translated with each other's classes in sight; one that can't be is left
+        // out with a word (a mod needing it says so itself), and the rest again without it
+        Translation t = new Translation(opwgb, game, cache, gameId, keep);
+        List<Path> borrowed = new ArrayList<>(modules);
+        Map<Path, Path> modulesDone = new java.util.LinkedHashMap<>();
+        for (boolean again = true; again && !borrowed.isEmpty(); ) {
+            again = false;
+            modulesDone.clear();
+            String set = opwgbHash + "+" + setHash(borrowed);
+            try (URLClassLoader isolated = loader(translator, borrowed)) {
+                for (Path jar : List.copyOf(borrowed)) {
+                    Path done = t.run(isolated, jar, set);
+                    if (done == null) {
+                        borrowed.remove(jar);
+                        again = true;
+                    } else {
+                        modulesDone.put(jar, done);
                     }
                 }
-                if (Files.isRegularFile(done)) {
+            }
+        }
+        for (Path jar : modules) {
+            if (!borrowed.contains(jar)) {
+                Log.warn("OPWGB: Fabric API's " + jar.getFileName().toString().replaceFirst("-[0-9a-f]{12}\\.jar$", "")
+                        + " can't come back yet (" + t.firstWhy(jar) + "); left out");
+            }
+        }
+        out.addAll(modulesDone.values());
+        String set = borrowed.isEmpty() ? opwgbHash : opwgbHash + "+" + setHash(borrowed);
+        try (URLClassLoader isolated = loader(translator, borrowed)) {
+            for (Path jar : foreign) {
+                Path done = t.run(isolated, jar, set);
+                if (done != null) {
                     out.add(done);
                 } else {
-                    List<String> lines = Files.readAllLines(why, StandardCharsets.UTF_8);
-                    refused.add(jar.getFileName() + ", for:\n      " + String.join("\n      ", lines.stream().filter(l -> !l.isBlank()).toList()));
+                    refused.add(jar.getFileName() + ", for:\n      " + String.join("\n      ", t.why(jar)));
                 }
             }
         }
@@ -151,6 +165,95 @@ final class Foreign {
                     + String.join("\n  - ", refused));
         }
         return out;
+    }
+
+    /** The translator's class loader: OPWGB's (and Embroidery's) jars, and the borrowed modules'. */
+    private static URLClassLoader loader(URL[] translator, List<Path> borrowed) throws IOException {
+        List<URL> urls = new ArrayList<>(List.of(translator));
+        for (Path p : borrowed) {
+            urls.add(p.toUri().toURL());
+        }
+        return new URLClassLoader(urls.toArray(URL[]::new), ClassLoader.getPlatformClassLoader());
+    }
+
+    /** A short hash of which modules are borrowed: a translation made with other ones is made again. */
+    private static String setHash(List<Path> borrowed) {
+        return hash(borrowed.stream().map(p -> p.getFileName().toString()).sorted()
+                .reduce("", (a, b) -> a + "\n" + b).getBytes(StandardCharsets.UTF_8)).substring(0, 6);
+    }
+
+    /** Translating one jar, once: its result waits in the cache under a key of the jar, OPWGB, what it sees and the game. */
+    private static final class Translation {
+        private final Path opwgb;
+        private final Function<String, byte[]> game;
+        private final Path cache;
+        private final String gameId;
+        private final Set<String> keep;
+        private final Map<Path, Path> whys = new java.util.HashMap<>();
+
+        Translation(Path opwgb, Function<String, byte[]> game, Path cache, String gameId, Set<String> keep) {
+            this.opwgb = opwgb;
+            this.game = game;
+            this.cache = cache;
+            this.gameId = gameId;
+            this.keep = keep;
+        }
+
+        /** The translated jar, or null when it can't be ({@link #why}). */
+        Path run(ClassLoader isolated, Path jar, String seen) throws IOException {
+            String base = jar.getFileName().toString().replaceFirst("\\.jar$", "");
+            String key = base + "-" + hash(Files.readAllBytes(jar)).substring(0, 12) + "-" + seen + "-" + gameId.replaceAll("[^A-Za-z0-9._-]", "_");
+            Path done = cache.resolve(key + ".jar");
+            Path why = cache.resolve(key + ".why.txt");
+            keep.add(done.getFileName().toString());
+            keep.add(why.getFileName().toString());
+            if (!Files.isRegularFile(done) && !Files.isRegularFile(why)) {
+                Method translate;
+                try {
+                    translate = Class.forName(TRANSLATOR, true, isolated).getMethod("translate", Path.class, Path.class, Function.class);
+                } catch (ReflectiveOperationException e) {
+                    throw new MiracleFailure(opwgb.getFileName() + " has no translator (" + TRANSLATOR
+                            + "): an OPWGB from before 1.21? Take a newer one.", e);
+                }
+                Log.info("OPWGB: translating " + jar.getFileName() + " (once; then it waits in " + cache + ")");
+                String problems;
+                try {
+                    problems = (String) translate.invoke(null, jar, done, game);
+                } catch (ReflectiveOperationException e) {
+                    Throwable cause = e.getCause() != null ? e.getCause() : e;
+                    throw new MiracleFailure("OPWGB failed translating " + jar.getFileName(), cause);
+                }
+                if (problems != null) {
+                    Files.writeString(why, problems + "\n", StandardCharsets.UTF_8);
+                }
+            }
+            if (Files.isRegularFile(done)) {
+                return done;
+            }
+            whys.put(jar, why);
+            return null;
+        }
+
+        /** Why a jar can't be translated, a reason a line. */
+        List<String> why(Path jar) throws IOException {
+            Path why = whys.get(jar);
+            return why == null ? List.of() : Files.readAllLines(why, StandardCharsets.UTF_8).stream().filter(l -> !l.isBlank()).toList();
+        }
+
+        String firstWhy(Path jar) throws IOException {
+            List<String> w = why(jar);
+            String first = w.isEmpty() ? "?" : w.getFirst();
+            return first.length() > 160 ? first.substring(0, 160) + "..." : first;
+        }
+    }
+
+    /** OPWGB's {@code Nested.<what>(jar)}: false for an OPWGB without it. */
+    private static boolean call(ClassLoader isolated, String what, Path jar) {
+        try {
+            return (Boolean) Class.forName(NESTED, true, isolated).getMethod(what, Path.class).invoke(null, jar);
+        } catch (ReflectiveOperationException e) {
+            return false;
+        }
     }
 
     @SuppressWarnings("unchecked")

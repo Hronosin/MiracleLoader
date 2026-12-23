@@ -88,6 +88,7 @@ expect vanilla "[FakeMinecraft] pantry crate=[crate]"
 expect vanilla "[FakeMinecraft] pantry tins=1|23"
 expect vanilla "[FakeMinecraft] pantry pail=pail!"
 expect vanilla "[FakeMinecraft] pantry sort=jjjjjjj"
+expect vanilla "[FakeMinecraft] pantry loud=-"
 expect vanilla "[FakeMinecraft] done"
 expect vanilla "[FakeMinecraft] shelf=apple,cake weight=10 label=shelf of alex sound=creak biggest=7 shout=ALEX"
 expect vanilla "Cool :D"                                              # the last word of a good ending
@@ -912,7 +913,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.29.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.29.1 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1232,7 +1233,7 @@ expect_code opwgb-shelf 0
 expect opwgb-shelf "OPWGB: translating fabric-shelf.jar (once; then it waits in"
 expect opwgb-shelf "Shelf Mod (shelfmod 2.0.0)"
 expect opwgb-shelf "[shelfmod] plugin loaded for test.shelf.off: shelf true, lithium false"     # a config plugin, asking Mixin's service
-expect opwgb-shelf "[OPWGB] shelfmod: 7 mixin(s) applied, 1 left out by the mod's own config (OffMixin), 8 thing(s) of the game opened for it (its access widener, what its mixins reach)"
+expect opwgb-shelf "[OPWGB] shelfmod: 8 mixin(s) applied, 1 left out by the mod's own config (OffMixin), 8 thing(s) of the game opened for it (its access widener, what its mixins reach)"
 expect opwgb-shelf "harvest net.minecraft.world.level.Shelf.items[]:Ljava/lang/String;"         # @At(args = "array=get")
 expect opwgb-shelf "limb owner String (henshin!)"                                               # @Accessor @Mutable
 expect opwgb-shelf "field\$ShelfMixin\$reads int (ab ovo)"                                                  # @Unique with a first value
@@ -1265,6 +1266,7 @@ expect opwgb-shelf "[FakeMinecraft] pantry crate=list made"                     
 expect opwgb-shelf "[FakeMinecraft] pantry tins=1|t230"                                          # slices: a call and a constant, only in their part of the method
 expect opwgb-shelf "[FakeMinecraft] pantry pail=pail picked"                                     # shift = BY: 3 past the call, after the store, the local read
 expect opwgb-shelf "[FakeMinecraft] pantry sort=labelled jjjjj"                                  # comparisons changed: != null (jumped on ==), a loop's <
+expect opwgb-shelf "[FakeMinecraft] pantry loud=FANCY PLAIN"                                    # a mixin into the game's interface: the graft its superinterface
 expect opwgb-shelf "shelf(I)Ljava/lang/String;   intercept@CALL load of room #0 <- shelfmod"
 expect opwgb-shelf "shelf(I)Ljava/lang/String;   intercept@AFTER_CALL store to room #0 <- shelfmod"     # the store, as RGCT names it
 expect opwgb-shelf "stock(I)Ljava/lang/String;   intercept@AFTER_CALL store to total #1 <- shelfmod"    # INVOKE_ASSIGN: the second store to total

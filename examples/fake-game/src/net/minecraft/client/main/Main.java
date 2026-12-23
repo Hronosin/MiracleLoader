@@ -46,9 +46,19 @@ public class Main {
         System.out.println("[FakeMinecraft] pantry tins=" + pantry.tins());
         System.out.println("[FakeMinecraft] pantry pail=" + pantry.pail());
         System.out.println("[FakeMinecraft] pantry sort=" + pantry.sort());
+        System.out.println("[FakeMinecraft] pantry loud=" + loudOf(pantry));
         java.util.function.Function<Object, String> show = String::valueOf;     // a method reference made
         System.out.println("[FakeMinecraft] shown=" + show.apply(42));
         System.out.println("[FakeMinecraft] done");
+    }
+
+    /** A default method a mod grafted onto the game's interface, if any: "-" without. */
+    private static String loudOf(Object o) {
+        try {
+            return String.valueOf(o.getClass().getMethod("shelf$loud").invoke(o));
+        } catch (ReflectiveOperationException e) {
+            return "-";
+        }
     }
 
     /** What a mod's interface on the pantry says, if one is there (the game doesn't know it). */

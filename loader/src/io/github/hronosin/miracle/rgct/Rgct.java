@@ -833,6 +833,16 @@ public final class Rgct {
         }
 
         /**
+         * {@link #graftAsIs(Class)} by the interface's binary name, its class file read from
+         * {@code loader} (since 1.29.1): nothing is loaded, so an interface extending the game's
+         * interfaces doesn't load them while mods transform (their patches would miss them).
+         */
+        public ClassTarget graftAsIs(String iface, ClassLoader loader) {
+            registry.addGraft(className, modId, iface, loader);
+            return this;
+        }
+
+        /**
          * Open Sesame (since 1.21): the class, as it loads, opened as {@code how} says: made
          * public ({@link Sesame#ACCESSIBLE}), or public and not final ({@link Sesame#EXTENDABLE}).
          * What Fabric's access wideners do to the game before a mod compiles against it; here, when

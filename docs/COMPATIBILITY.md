@@ -82,7 +82,7 @@ What OPWGB says the mod needs, the biggest things first. `miracle exhume <jar>` 
 
 As `miracle exhume` read them against 26.4.1 with OPWGB 1.6.0 (their builds for 26.4).
 
-Fabric API itself (0.167.0) translates too, but there's no need: Embroidery is the Fabric API mods get.
+Fabric API itself can go into `mods/` too (since 1.29.1): Embroidery stays the Fabric API mods get, and the modules it doesn't touch at all come from Fabric API's jar, translated like mods. With 0.170.0 on 26.4.1 that's convention tags, debug, serialization and sound; the others say what they wait for and are left out. The 16 above ran with it on 26.4.1, client and server.
 
 ## Adding a mod here
 

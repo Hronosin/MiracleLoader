@@ -152,7 +152,7 @@ public final class Translated implements MiracleMod {
                     }
                     opened++;
                 }
-                case "inject-interface" -> rgct.target(f[1]).graftAsIs(load(f[2], loader));
+                case "inject-interface" -> rgct.target(f[1]).graftAsIs(f[2], loader);
                 case "implement" -> {
                     if (mixin == null || target != null) {            // a mixin's: only when it applies
                         rgct.target(f[1]).implement(f[2]);
@@ -173,7 +173,7 @@ public final class Translated implements MiracleMod {
                     if (apply) {
                         applied++;
                         if (!f[4].equals("-")) {
-                            target.graftAsIs(load(f[4], loader));
+                            target.graftAsIs(f[4], loader);
                         }
                     } else if (sideOk) {
                         skipped.add(mixin.substring(mixin.lastIndexOf('.') + 1));

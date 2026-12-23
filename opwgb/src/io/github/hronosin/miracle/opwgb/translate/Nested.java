@@ -88,7 +88,7 @@ public final class Nested {
                 }
                 byte[] inner = z.readAllBytes();
                 Found f = found(n.substring(n.lastIndexOf('/') + 1), inner, from);
-                if (f == null || provided(f.id())) {
+                if (f == null || provided(f.id()) && !(fabricApiModule(f.id()) && borrowed(f.id(), inner))) {
                     continue;
                 }
                 Found had = best.get(f.id());
@@ -106,9 +106,56 @@ public final class Nested {
                 || id.equals("mixinextras") || id.startsWith("mixinextras-");
     }
 
+    /**
+     * Fabric API's modules Miracle Embroidery leaves to Fabric API itself (since OPWGB 1.7): with
+     * Embroidery given, one none of whose API classes ({@code net/fabricmc/fabric/api/}) Embroidery
+     * has is translated like any mod, so the mods that need it find it, Fabric API's own code
+     * running on RGCT. Not the ones whose role Embroidery takes as a whole, or that a game has no
+     * use for: registry sync (Embroidery freezes the registries), Indigo (Embroidery's Applique is
+     * the renderer), data generation, crash report info. Without Embroidery: none.
+     */
+    static boolean borrowed(String id, byte[] module) throws IOException {
+        if (UNBORROWED.contains(id)) {
+            return false;
+        }
+        ClassLoader own = Nested.class.getClassLoader();
+        if (own.getResource(Translator.EMBROIDERY_MARK) == null) {
+            return false;
+        }
+        boolean any = false;
+        try (ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(module))) {
+            for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                String n = e.getName();
+                if (n.startsWith("net/fabricmc/fabric/api/") && n.endsWith(".class")) {
+                    any = true;
+                    if (own.getResource(n) != null) {
+                        return false;                   // Embroidery's, if only in part
+                    }
+                }
+            }
+        }
+        return any;
+    }
+
+    private static final Set<String> UNBORROWED = Set.of("fabric-registry-sync-v0", "fabric-renderer-indigo",
+            "fabric-data-generation-api-v1", "fabric-crash-report-info-v1", "fabric-api-base");
+
+    /** Whether a jar of mods/ is Fabric API's whole ({@code fabric-api}): only what it carries is for translating. */
+    public static boolean container(Path jar) throws IOException {
+        Found f = found(jar.getFileName().toString(), Files.readAllBytes(jar), "mods/");
+        return f != null && f.id().equals("fabric-api");
+    }
+
+    /** Whether a jar is one of Fabric API's modules, by its {@code fabric.mod.json}'s id: the translator's class path takes it. */
+    public static boolean module(Path jar) throws IOException {
+        Found f = found(jar.getFileName().toString(), Files.readAllBytes(jar), "mods/");
+        return f != null && f.fabric() && fabricApiModule(f.id());
+    }
+
     /** One of Fabric API's modules ({@code fabric-networking-api-v1}, {@code fabric-api-base}), not another mod named fabric-something (Fabric Language Kotlin). */
     static boolean fabricApiModule(String id) {
-        return id.startsWith("fabric-") && (id.matches("fabric-.*-v\\d+") || id.equals("fabric-api-base"));
+        return id.startsWith("fabric-") && (id.matches("fabric-.*-v\\d+") || id.equals("fabric-api-base")
+                || id.equals("fabric-renderer-indigo"));
     }
 
     /** A jar's id and version: its {@code fabric.mod.json}'s, or, for a plain library, its file name's. */

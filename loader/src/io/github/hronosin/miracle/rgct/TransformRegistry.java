@@ -564,7 +564,19 @@ public final class TransformRegistry {
     /** {@code strict}: the graft follows RGCT's naming rules; false only for translated mods (OPWGB). */
     synchronized void addGraft(String className, String modId, Class<?> iface, boolean strict) {
         checkOpen();
-        Graft.Patch g = Graft.read(modId, iface, strict);
+        if (iface == null) {
+            throw new IllegalArgumentException("graft: the interface is null");
+        }
+        addGraft(className, modId, Graft.read(modId, iface, strict));
+    }
+
+    /** {@link #addGraft} by the interface's name, its class file read from {@code loader}, loading nothing (since 1.29.1). */
+    synchronized void addGraft(String className, String modId, String iface, ClassLoader loader) {
+        checkOpen();
+        addGraft(className, modId, Graft.read(modId, iface, loader, false));
+    }
+
+    private void addGraft(String className, String modId, Graft.Patch g) {
         for (Graft.Slot s : g.slots()) {
             if (s.isLimb() && !s.owner().equals(className)) {
                 throw new IllegalArgumentException("mod '" + modId + "', graft " + g.simpleName() + ": the limb " + s.name()
