@@ -300,6 +300,25 @@ public final class Sampler {
         return blocks;
     }
 
+    // --- BlockTransformerEvents --------------------------------------------------------------------
+
+    /** A block transformer as the game loads it: the Fabric mods change its transforms (Vicar.transformers' pass). */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static void transformers(Object key, java.util.List<Object> transforms, Vicar.Source source, Object lookup) {
+        net.fabricmc.fabric.api.item.v1.BlockTransformerEvents.MODIFY.invoker().modify(
+                (net.minecraft.resources.ResourceKey<net.minecraft.core.component.BlockTransformer>) key, (java.util.List) transforms,
+                fabric(source), (net.minecraft.core.HolderGetter.Provider) lookup);
+    }
+
+    /** Fabric's name for where a transformer came from. */
+    static net.fabricmc.fabric.api.item.v1.ResourceSource fabric(Vicar.Source source) {
+        return switch (source) {
+            case GAME -> net.fabricmc.fabric.api.item.v1.ResourceSource.VANILLA;
+            case MOD -> net.fabricmc.fabric.api.item.v1.ResourceSource.MOD;
+            case DATA_PACK -> net.fabricmc.fabric.api.item.v1.ResourceSource.DATA_PACK;
+        };
+    }
+
     // --- DefaultItemComponentEvents ---------------------------------------------------------------
 
     /** The game's items' default components, as built: the Fabric mods change them (Vicar.components' pass). */

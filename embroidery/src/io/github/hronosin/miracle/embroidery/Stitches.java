@@ -146,6 +146,10 @@ final class Stitches {
             Vicar.components(rgct, (built, registries) -> Sampler.components(built, registries));
             done.add("default item components");
         }
+        if (p.names("item/v1/BlockTransformerEvents")) {
+            Vicar.transformers(rgct, Sampler::transformers);
+            done.add("block transformer events");
+        }
     }
 
     private static void lifecycle(Rgct rgct, Pattern p, List<String> done) {

@@ -106,6 +106,11 @@ public class Scripture {
                 });
     }
 
+    /** Whether {@code packId} is one of the packs this library adds for mods (a mod's revealed scripture, or a library's book). */
+    static boolean isMods(String packId) {
+        return packId.startsWith("miracle/") || Canon.BOOKS.stream().anyMatch(b -> b.packId().equals(packId));
+    }
+
     /** The packs, with each revealed mod's pack right after vanilla's (or first), in mod order. */
     @SuppressWarnings("unchecked")
     static List<?> withPsalms(List<?> packs) {

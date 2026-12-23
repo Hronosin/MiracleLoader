@@ -11,6 +11,38 @@ public final class EventFactory {
     private EventFactory() {
     }
 
+    /**
+     * An event whose invoker calls every listener, in order, and returns nothing (Fabric's
+     * {@code INVOKE_ALL}, a listener's exception passed on): for listeners returning {@code void}.
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> Event<T> create(Class<T> type) {
+        if (!type.isInterface()) {
+            throw new IllegalArgumentException("EventFactory.create(" + type.getName() + "): an interface");
+        }
+        return createArrayBacked(type, listeners -> (T) java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
+                (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return switch (method.getName()) {
+                            case "equals" -> proxy == args[0];
+                            case "hashCode" -> System.identityHashCode(proxy);
+                            default -> "invoker of " + type.getName();
+                        };
+                    }
+                    if (method.isDefault()) {
+                        return java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args);
+                    }
+                    for (T listener : listeners) {
+                        try {
+                            method.invoke(listener, args);
+                        } catch (java.lang.reflect.InvocationTargetException e) {
+                            throw e.getCause();
+                        }
+                    }
+                    return null;
+                }));
+    }
+
     /** An event whose invoker {@code invokerFactory} makes from the array of listeners. */
     public static <T> Event<T> createArrayBacked(Class<? super T> type, Function<T[], T> invokerFactory) {
         return new Woven<>(type, null, invokerFactory, new Identifier[]{Event.DEFAULT_PHASE});

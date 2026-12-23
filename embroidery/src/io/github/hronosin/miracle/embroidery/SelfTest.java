@@ -328,6 +328,15 @@ final class SelfTest {
                 net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents field MODIFY Lnet/fabricmc/fabric/api/event/Event;
                 net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyCallback modify(Lnet/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyContext;)V
                 net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyConsumer modify(Lnet/minecraft/core/component/DataComponentMap$Builder;Lnet/minecraft/core/HolderLookup$Provider;Lnet/minecraft/world/item/Item;)V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerEvents field MODIFY Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/item/v1/BlockTransformerEvents <init>()V
+                net/fabricmc/fabric/api/item/v1/BlockTransformerEvents$Modify modify(Lnet/minecraft/resources/ResourceKey;Ljava/util/List;Lnet/fabricmc/fabric/api/item/v1/ResourceSource;Lnet/minecraft/core/HolderGetter$Provider;)V
+                net/fabricmc/fabric/api/item/v1/ResourceSource field VANILLA Lnet/fabricmc/fabric/api/item/v1/ResourceSource;
+                net/fabricmc/fabric/api/item/v1/ResourceSource field MOD Lnet/fabricmc/fabric/api/item/v1/ResourceSource;
+                net/fabricmc/fabric/api/item/v1/ResourceSource field DATA_PACK Lnet/fabricmc/fabric/api/item/v1/ResourceSource;
+                net/fabricmc/fabric/api/item/v1/ResourceSource static values()[Lnet/fabricmc/fabric/api/item/v1/ResourceSource;
+                net/fabricmc/fabric/api/item/v1/ResourceSource static valueOf(Ljava/lang/String;)Lnet/fabricmc/fabric/api/item/v1/ResourceSource;
+                net/fabricmc/fabric/api/item/v1/ResourceSource isBuiltIn()Z
                 net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyContext modify(Ljava/util/function/Predicate;Lnet/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyConsumer;)V
                 net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyContext modify(Lnet/minecraft/world/item/Item;Lnet/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyConsumer;)V
                 net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyContext modify(Ljava/util/Collection;Lnet/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyConsumer;)V
@@ -378,7 +387,7 @@ final class SelfTest {
         List<String> missing = fabric.stream().filter(m -> !ours.contains(m)).sorted().toList();
         check("content registries: all of Fabric's is here"
                 + (missing.isEmpty() ? "" : ": " + missing), missing.isEmpty());
-        check("content registries: nothing more, nothing less (" + fabric.size() + " members)", ours.equals(fabric) && fabric.size() == 70);
+        check("content registries: nothing more, nothing less (" + fabric.size() + " members)", ours.equals(fabric) && fabric.size() == 79);
 
         net.minecraft.SharedConstants.tryDetectVersion();
         net.minecraft.server.Bootstrap.bootStrap();
@@ -468,6 +477,46 @@ final class SelfTest {
                 throwsWith(() -> BlockTransformerHelper.registerTilling(predicate, provider), "hasn't discovered mods yet")
                         && throwsWith(() -> BlockTransformerHelper.registerHoe(tilling), "hasn't discovered mods yet")
                         && throwsWith(() -> BlockTransformerHelper.registerAxe(new net.minecraft.core.component.BlockTransformer(List.of(stripping))), "hasn't discovered mods yet"));
+        // 0.10: BlockTransformerEvents.MODIFY, as the game loads a transformer
+        check("transformer events: where a transformer came from, as Fabric names it (the game's and mods' built in, a datapack's not)",
+                Sampler.fabric(io.github.hronosin.miracle.toolchain.Vicar.Source.GAME) == net.fabricmc.fabric.api.item.v1.ResourceSource.VANILLA
+                        && Sampler.fabric(io.github.hronosin.miracle.toolchain.Vicar.Source.MOD) == net.fabricmc.fabric.api.item.v1.ResourceSource.MOD
+                        && Sampler.fabric(io.github.hronosin.miracle.toolchain.Vicar.Source.DATA_PACK) == net.fabricmc.fabric.api.item.v1.ResourceSource.DATA_PACK
+                        && net.fabricmc.fabric.api.item.v1.ResourceSource.VANILLA.isBuiltIn() && net.fabricmc.fabric.api.item.v1.ResourceSource.MOD.isBuiltIn()
+                        && !net.fabricmc.fabric.api.item.v1.ResourceSource.DATA_PACK.isBuiltIn()
+                        && java.util.Arrays.toString(net.fabricmc.fabric.api.item.v1.ResourceSource.values()).equals("[VANILLA, MOD, DATA_PACK]"));
+        List<String> heardModify = new ArrayList<>();
+        var axeKey = net.minecraft.world.item.component.BlockTransformers.AXE;
+        net.fabricmc.fabric.api.item.v1.BlockTransformerEvents.MODIFY.register((key, list, source, registries) -> {
+            heardModify.add("first " + key.identifier() + " " + source + " " + list.size() + " " + (registries == null));
+            if (source == net.fabricmc.fabric.api.item.v1.ResourceSource.DATA_PACK) {
+                list.clear();
+            } else {
+                list.add(stripping);
+            }
+        });
+        net.fabricmc.fabric.api.item.v1.BlockTransformerEvents.MODIFY.register((key, list, source, registries) -> heardModify.add("then " + list.size()));
+        List<Object> axeList = new ArrayList<>(List.of(tilling));
+        Sampler.transformers(axeKey, axeList, io.github.hronosin.miracle.toolchain.Vicar.Source.GAME, null);
+        List<Object> packList = new ArrayList<>(List.of(tilling, flattening));
+        Sampler.transformers(axeKey, packList, io.github.hronosin.miracle.toolchain.Vicar.Source.DATA_PACK, null);
+        check("transformer events: listeners in the order registered, each seeing the list as the one before left it, changing it in place",
+                heardModify.equals(List.of("first minecraft:axe VANILLA 1 true", "then 2", "first minecraft:axe DATA_PACK 2 true", "then 0"))
+                        && axeList.equals(List.of(tilling, stripping)) && packList.isEmpty());
+        var invoker = net.fabricmc.fabric.api.item.v1.BlockTransformerEvents.MODIFY.invoker();
+        check("transformer events: the invoker is its own object, naming its event, equal only to itself",
+                invoker.toString().contains("BlockTransformerEvents$Modify") && invoker.equals(invoker) && !invoker.equals(axeList)
+                        && invoker.hashCode() == System.identityHashCode(invoker));
+        var boom = net.fabricmc.fabric.api.event.EventFactory.create(Runnable.class);
+        List<String> ran = new ArrayList<>();
+        boom.register(() -> ran.add("a"));
+        boom.register(() -> {
+            throw new IllegalStateException("b fell");
+        });
+        boom.register(() -> ran.add("c"));
+        check("events: create's invoker calls each listener in order, and a listener's exception is passed on as it was (Fabric's INVOKE_ALL, PROPAGATE)",
+                throwsWith(() -> boom.invoker().run(), "b fell") && ran.equals(List.of("a"))
+                        && throwsWith(() -> net.fabricmc.fabric.api.event.EventFactory.create(Object.class), "an interface"));
         check("wax: nulls are refused as Fabric refuses them", throwsWith(() -> OxidizableBlocksRegistry.registerWaxable(null, Blocks.STONE), "Unwaxed block cannot be null!")
                 && throwsWith(() -> OxidizableBlocksRegistry.registerWaxable(Blocks.STONE, null), "Waxed block cannot be null!"));
         check("weather: nulls are refused as Fabric refuses them",

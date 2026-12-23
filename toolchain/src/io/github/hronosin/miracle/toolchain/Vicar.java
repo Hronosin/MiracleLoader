@@ -97,6 +97,50 @@ public final class Vicar {
         install(rgct, EnumSet.of(Sacrament.FUEL));
     }
 
+    /** Where a block transformer the game loads came from (since 1.35.0). */
+    public enum Source {
+        /** The game's own data (its built-in packs). */
+        GAME,
+        /** A mod's data: a Miracle mod's revealed scripture, or a pack a library added for its mods. */
+        MOD,
+        /** A datapack's. */
+        DATA_PACK
+    }
+
+    /** A library's look at a block transformer as the game loads it (since 1.35.0). */
+    @FunctionalInterface
+    public interface TransformerPass {
+        /**
+         * {@code key}: the transformer's {@code ResourceKey}; {@code transforms}: its
+         * {@code BlockTransformer.BlockTransformData}s, the libraries' own for its tool already
+         * after the game's, to change in place; {@code lookup}: a {@code HolderGetter.Provider}
+         * over the registries being loaded.
+         */
+        void pass(Object key, List<Object> transforms, Source source, Object lookup);
+    }
+
+    private static final List<TransformerPass> TRANSFORMER_PASSES = new CopyOnWriteArrayList<>();
+
+    /**
+     * In {@code transform()}: {@code pass} sees each block transformer the game loads (26.3 and
+     * newer; the game's, a mod's or a datapack's, on each load and {@code /reload}, on a client too
+     * for those it reads from its own packs), and may change its transforms; a changed list is
+     * what the registry holds. The passes run in the order libraries asked, after the libraries'
+     * transforms ({@link #transform}) are added to the axe's, the hoe's and the shovel's.
+     */
+    public static void transformers(Rgct rgct, TransformerPass pass) {
+        Objects.requireNonNull(rgct, "Vicar.transformers(null, ...): the Rgct your transform() was given");
+        TRANSFORMER_PASSES.add(Objects.requireNonNull(pass, "Vicar.transformers(..., null): a pass"));
+        install(rgct, EnumSet.of(Sacrament.TOOLS));
+    }
+
+    /** The libraries' passes over a block transformer being loaded (Rubrics). */
+    static void transformerPasses(Object key, List<Object> transforms, Source source, Object lookup) {
+        for (TransformerPass p : TRANSFORMER_PASSES) {
+            p.pass(key, transforms, source, lookup);
+        }
+    }
+
     /** The libraries' passes over the items' components (Rubrics, as the game builds them). */
     static void passes(Object built, Object registries) {
         for (BiConsumer<Object, Object> p : PASSES) {

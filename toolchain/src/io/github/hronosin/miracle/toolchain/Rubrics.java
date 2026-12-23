@@ -72,11 +72,20 @@ final class Rubrics {
         if (!Hands.isTransform(data)) {
             throw new IllegalArgumentException("Vicar.transform(\"" + tool + "\", " + data + "): one of the game's block transforms");
         }
+        said(mod, tool, data);
+    }
+
+    /** {@link #extra}, its words checked: kept by tool, then by mod id, each mod's in order. */
+    static synchronized void said(String mod, String tool, Object data) {
         EXTRAS.computeIfAbsent(tool, t -> new java.util.TreeMap<>()).computeIfAbsent(mod, m -> new ArrayList<>()).add(data);
         extrasVersion++;
     }
 
-    private static synchronized List<Object> extras(String tool) {
+    static long extrasVersion() {
+        return extrasVersion;
+    }
+
+    static synchronized List<Object> extras(String tool) {
         List<Object> all = new ArrayList<>();
         java.util.TreeMap<String, List<Object>> byMod = EXTRAS.get(tool);
         if (byMod != null) {
@@ -131,6 +140,16 @@ final class Rubrics {
             weather(rgct);
         }
         if (wanted.contains(Sacrament.TOOLS)) {
+            // as the game loads a block transformer: the libraries' transforms added, their passes run (as Fabric's at load)
+            rgct.target("net.minecraft.resources.RegistryLoadTask$PendingRegistration")
+                    .method("loadFromResource", "(Lcom/mojang/serialization/Decoder;Lnet/minecraft/resources/RegistryOps;"
+                            + "Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/server/packs/resources/Resource;)Lcom/mojang/datafixers/util/Either;")
+                    .interceptReturn(ctx -> {
+                        Object r = Hands.loaded(ctx.arg(1), ctx.arg(2), ctx.arg(3), ctx.returnValue());
+                        if (r != null) {
+                            ctx.setReturnValue(r);
+                        }
+                    });
             rgct.target("net.minecraft.world.item.HoneycombItem")
                     .method("getWaxed", "(Lnet/minecraft/world/level/block/state/BlockState;)Ljava/util/Optional;")
                     .interceptReturn(ctx -> {
@@ -369,6 +388,61 @@ final class Rubrics {
             }
         }
 
+        /** The libraries' transforms each transformer the game loaded was given then (later words are added as it's used). */
+        private static final Map<Object, List<Object>> AT_LOAD = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+        /** A block transformer the game loaded, with the libraries' transforms and passes; null to leave it be. */
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        static Object loaded(Object ops, Object key, Object resource, Object result) {
+            ResourceKey<?> k = (ResourceKey<?>) key;
+            if (!k.isFor(Registries.BLOCK_TRANSFORMER)) {
+                return null;
+            }
+            Optional<?> left = ((com.mojang.datafixers.util.Either<?, ?>) result).left();
+            if (left.isEmpty() || !(left.get() instanceof BlockTransformer game)) {
+                return null;
+            }
+            String tool = tool((ResourceKey<BlockTransformer>) k);
+            List<Object> added = tool == null ? List.of() : extras(tool);
+            List<Object> all = new ArrayList<>(game.transforms());
+            all.addAll(added);
+            Vicar.transformerPasses(k, all, source((net.minecraft.server.packs.resources.Resource) resource),
+                    lookup((net.minecraft.resources.RegistryOps<?>) ops));
+            if (all.equals(game.transforms())) {
+                return null;
+            }
+            for (Object d : all) {
+                if (!isTransform(d)) {
+                    throw new IllegalArgumentException("MiracleToolChain: a library put " + d + " among the transforms of "
+                            + k.identifier() + ": only the game's block transforms go there");
+                }
+            }
+            BlockTransformer made = new BlockTransformer((List) List.copyOf(all));
+            AT_LOAD.put(made, List.copyOf(added));
+            return com.mojang.datafixers.util.Either.left(made);
+        }
+
+        /** Where a resource came from: the game's built-in packs, a mod's, or a datapack. */
+        private static Vicar.Source source(net.minecraft.server.packs.resources.Resource resource) {
+            net.minecraft.server.packs.PackLocationInfo at = resource.source().location();
+            if (at.source() != net.minecraft.server.packs.repository.PackSource.BUILT_IN) {
+                return Vicar.Source.DATA_PACK;
+            }
+            return Scripture.isMods(at.id()) ? Vicar.Source.MOD : Vicar.Source.GAME;
+        }
+
+        /** The registries a loader reads with, as a {@code HolderGetter.Provider}. */
+        private static net.minecraft.core.HolderGetter.Provider lookup(net.minecraft.resources.RegistryOps<?> ops) {
+            return new net.minecraft.core.HolderGetter.Provider() {
+                @Override
+                @SuppressWarnings({"unchecked", "rawtypes"})
+                public <T> Optional<? extends net.minecraft.core.HolderGetter<T>> lookup(
+                        ResourceKey<? extends net.minecraft.core.Registry<? extends T>> registry) {
+                    return ops.getter((ResourceKey) registry);
+                }
+            };
+        }
+
         static boolean isTransform(Object data) {
             return data instanceof BlockTransformer.BlockTransformData;
         }
@@ -402,7 +476,11 @@ final class Rubrics {
             if (last != null && last.game() == game && last.version() == version) {
                 return (BlockTransformer) last.made();
             }
-            List<Object> ours = extras(tool);
+            List<Object> ours = new ArrayList<>(extras(tool));
+            List<Object> had = AT_LOAD.get(game);  // what the game's loading took in already
+            if (had != null) {
+                ours.removeIf(d -> had.stream().anyMatch(h -> h == d));
+            }
             if (ours.isEmpty()) {
                 return null;
             }

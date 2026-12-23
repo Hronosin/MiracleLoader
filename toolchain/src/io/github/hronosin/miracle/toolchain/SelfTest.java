@@ -360,6 +360,15 @@ final class SelfTest {
                         && Sacrament.values().length == 5);
         check("sacraments: the game's own transforms go through the tools' hook (Vicar.transform)",
                 Sacrament.byMethod("transform") == Sacrament.TOOLS && Sacrament.byMethod("transforms") == null);
+        long before = Rubrics.extrasVersion();
+        Rubrics.said("zeal", "hoe", "z1");
+        Rubrics.said("amen", "hoe", "a1");
+        Rubrics.said("zeal", "hoe", "z2");
+        Rubrics.said("amen", "shovel", "a-shovel");
+        Rubrics.said("amen", "hoe", "a2");
+        check("sacraments: libraries' transforms go by tool, then by mod id, each mod's in the order given (not as they came)",
+                Rubrics.extras("hoe").equals(List.of("a1", "a2", "z1", "z2")) && Rubrics.extras("shovel").equals(List.of("a-shovel"))
+                        && Rubrics.extras("axe").isEmpty() && Rubrics.extrasVersion() == before + 5);
         check("sacraments: a transform for anything but an axe, a hoe or a shovel is refused, saying so",
                 refusal(() -> Rubrics.extra("amen", "pickaxe", new Object())).equals("Vicar.transform(\"pickaxe\", ...): axe, hoe or shovel")
                         && refusal(() -> Rubrics.extra("amen", "Axe", new Object())).equals("Vicar.transform(\"Axe\", ...): axe, hoe or shovel"));
