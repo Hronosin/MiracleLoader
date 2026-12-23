@@ -10,6 +10,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ComposterBlock;
+import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.HashMap;
@@ -85,6 +86,9 @@ final class Rubrics {
                         }
                     });
         }
+        if (wanted.contains(Sacrament.WEATHER)) {
+            weather(rgct);
+        }
         if (wanted.contains(Sacrament.TOOLS)) {
             rgct.target("net.minecraft.world.item.AxeItem")
                     .method("getStripped", "(Lnet/minecraft/world/level/block/state/BlockState;)Ljava/util/Optional;")
@@ -115,6 +119,38 @@ final class Rubrics {
                         }
                     });
         }
+    }
+
+    /**
+     * Weathering, as from 26.3: what a block ages into and back from (an axe scrapes by it here),
+     * and where it started (lightning's question), ours once every block is registered.
+     */
+    static void weather(Rgct rgct) {
+        rgct.target("net.minecraft.world.level.block.WeatheringCopper")
+                .method("getNext", "(Lnet/minecraft/world/level/block/Block;)Ljava/util/Optional;")
+                .interceptReturn(ctx -> {
+                    Object r = Hands.aged(ctx.arg(0), true);
+                    if (r != null) {
+                        ctx.setReturnValue(r);
+                    }
+                });
+        rgct.target("net.minecraft.world.level.block.WeatheringCopper")
+                .method("getPrevious", "(Lnet/minecraft/world/level/block/Block;)Ljava/util/Optional;")
+                .interceptReturn(ctx -> {
+                    Object r = Hands.aged(ctx.arg(0), false);
+                    if (r != null) {
+                        ctx.setReturnValue(r);
+                    }
+                });
+        rgct.target("net.minecraft.world.level.block.WeatheringCopper")
+                .method("getFirst", "(Lnet/minecraft/world/level/block/Block;)Lnet/minecraft/world/level/block/Block;")
+                .interceptReturn(ctx -> {
+                    Object r = Hands.first(ctx.arg(0));
+                    if (r != null) {
+                        ctx.setReturnValue(r);
+                    }
+                });
+        Creation.afterFreeze(rgct, Sacraments::registered);
     }
 
     private static final class Hands {
@@ -188,20 +224,36 @@ final class Rubrics {
             return to == null ? null : Optional.of(((Block) to).withPropertiesOf(s));
         }
 
-        private static Map<Object, Object> unwaxedFor;
-        private static Map<Object, Object> unwaxed;
-
         /** The wax-off table's answer (a block), ours for our waxed blocks. */
-        static synchronized Object unwaxed(Object was, Object state) {
-            Map<Object, Object> waxed = Sacraments.waxed();
-            if (waxed != unwaxedFor) {
-                Map<Object, Object> back = new HashMap<>();
-                waxed.forEach((from, to) -> back.put(to, from));
-                unwaxed = back;
-                unwaxedFor = waxed;
-            }
-            Object ours = unwaxed.get(((BlockState) state).getBlock());
+        static Object unwaxed(Object was, Object state) {
+            Object ours = Sacraments.unwaxed().get(((BlockState) state).getBlock());
             return ours != null ? ours : was;
+        }
+
+        /** What a block ages into ({@code forth}) or back from, ours; null: the game's answer stands. */
+        static Object aged(Object block, boolean forth) {
+            if (!Sacraments.registered || Sacraments.WEATHER.isEmpty()) {
+                return null;
+            }
+            Object ours = (forth ? Sacraments.weathered() : Sacraments.unweathered()).get(block);
+            return ours == null ? null : Optional.of(ours);
+        }
+
+        /** Where a block's ageing started, going back through ours and the game's; null: the game's answer stands. */
+        static Object first(Object block) {
+            if (!Sacraments.registered || Sacraments.WEATHER.isEmpty()) {
+                return null;
+            }
+            Block at = (Block) block;
+            Set<Block> seen = new java.util.HashSet<>();
+            while (seen.add(at)) {  // a loop of words ends where it began
+                Optional<Block> back = WeatheringCopper.getPrevious(at);
+                if (back.isEmpty()) {
+                    break;
+                }
+                at = back.get();
+            }
+            return at;
         }
 
         /** The hoe's table's answer: a test and an action, ours as vanilla's farmland's. */

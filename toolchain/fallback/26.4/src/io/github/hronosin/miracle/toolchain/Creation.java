@@ -42,6 +42,16 @@ public final class Creation {
                 });
     }
 
+    static void afterFreeze(Rgct rgct, Runnable then) {
+        rgct.target("net.minecraft.core.registries.BuiltinRegistryBuilder")
+                .method("freeze", "()V")
+                .atReturn(self -> {
+                    if (Builders.isGames(self)) {
+                        then.run();
+                    }
+                });
+    }
+
     @SuppressWarnings("unchecked")
     static void onRenderers(Rgct rgct) {
         rgct.target("net.minecraft.client.renderer.entity.EntityRenderers")

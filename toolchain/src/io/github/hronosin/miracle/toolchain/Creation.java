@@ -438,6 +438,16 @@ public class Creation {
     }
 
     /**
+     * {@code then}, once the game's registries are filled and frozen (every block registered,
+     * yours and other mods'). Where that is changes with the version: 26.4 has a fallback.
+     */
+    static void afterFreeze(Rgct rgct, Runnable then) {
+        rgct.target("net.minecraft.core.registries.BuiltInRegistries")
+                .method("freeze", "()V")
+                .atReturn(self -> then.run());
+    }
+
+    /**
      * Our shrines' renderers join the game's. Block entity renderers are made from a map of
      * providers, so ours join it first; 26.4 has a registry instead, and a fallback.
      */

@@ -45,7 +45,7 @@ public final class Vicar {
     /**
      * In {@code transform()}: patches the game for the sacraments named by their {@link Sacraments}
      * method ({@code "fuel"}, {@code "compost"}, {@code "flammable"}, {@code "strip"}, {@code "till"},
-     * {@code "flatten"}, {@code "wax"}), each part once however many ask, and lets the calling
+     * {@code "flatten"}, {@code "wax"}, {@code "weather"}), each part once however many ask, and lets the calling
      * library speak through {@link #of}.
      */
     public static void prepare(Rgct rgct, String... sacraments) {
@@ -55,7 +55,7 @@ public final class Vicar {
             Sacrament s = Sacrament.byMethod(name);
             if (s == null) {
                 throw new IllegalArgumentException("Vicar.prepare(..., \"" + name + "\"): a Sacraments method:"
-                        + " fuel, compost, flammable, strip, till, flatten or wax");
+                        + " fuel, compost, flammable, strip, till, flatten, wax or weather");
             }
             wanted.add(s);
         }
@@ -161,6 +161,14 @@ public final class Vicar {
     /** {@link Sacraments#wax(java.util.function.Supplier, java.util.function.Supplier)}. */
     public void wax(Block from, Block to) {
         Sacraments.transform(mod, "Vicar.wax", Sacraments.WAX, held(from), held(to));
+    }
+
+    /** {@link Sacraments#weather(java.util.function.Supplier, java.util.function.Supplier)} (since 1.33.0). */
+    public void weather(Block from, Block to) {
+        Sacraments.Held f = held(from);
+        Sacraments.Held t = held(to);
+        Sacraments.transform(mod, "Vicar.weather", Sacraments.WEATHER, f, t);
+        Sacraments.ticks(f, t);
     }
 
     /** {@link #flammable(Block, int, int)} for every block of {@code tag}, as the data says it at the time. */

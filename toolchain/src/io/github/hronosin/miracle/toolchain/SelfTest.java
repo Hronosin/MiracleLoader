@@ -355,6 +355,9 @@ final class SelfTest {
                         && Sacrament.byMethod("till") == Sacrament.TOOLS && Sacrament.byMethod("flatten") == Sacrament.TOOLS
                         && Sacrament.byMethod("wax") == Sacrament.TOOLS && Sacrament.byMethod("Fuel") == null
                         && Sacrament.byMethod("") == null && Sacrament.byMethod("oxidize") == null && Sacrament.byMethod("fuelOf") == null);
+        check("sacraments: weathering is a sacrament of its own (its hooks aren't the tools')",
+                Sacrament.byMethod("weather") == Sacrament.WEATHER && Sacrament.byMethod("weathered") == null
+                        && Sacrament.values().length == 5);
 
         // 1.31: a mod's later word, whichever of its names it used; words taken back
         List<String> said = new ArrayList<>();

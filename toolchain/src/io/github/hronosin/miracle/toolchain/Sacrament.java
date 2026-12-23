@@ -12,7 +12,9 @@ enum Sacrament {
     /** {@code flammable}: fire. */
     FIRE,
     /** {@code strip}, {@code till}, {@code flatten}, {@code wax}: tools used on blocks. */
-    TOOLS;
+    TOOLS,
+    /** {@code weather}: blocks that age (copper's kind), and an axe scraping the age off. */
+    WEATHER;
 
     /** The sacrament a {@link Sacraments} method administers, or null for one that isn't. */
     static Sacrament byMethod(String name) {
@@ -21,6 +23,7 @@ enum Sacrament {
             case "compost" -> COMPOST;
             case "flammable" -> FIRE;
             case "strip", "till", "flatten", "wax" -> TOOLS;
+            case "weather" -> WEATHER;
             default -> null;
         };
     }

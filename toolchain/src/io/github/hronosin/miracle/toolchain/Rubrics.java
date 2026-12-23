@@ -21,6 +21,7 @@ import net.minecraft.world.item.component.CookingFuel;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
@@ -55,6 +56,9 @@ final class Rubrics {
     /** Whether the items' components are hooked: fuel and compost share the hook, asked for once or twice. */
     private static boolean components;
 
+    /** Whether block transformers are hooked: tools and weathering share the hook. */
+    private static boolean transformers;
+
     static void install(Rgct rgct, Set<Sacrament> wanted) {
         if ((wanted.contains(Sacrament.FUEL) || wanted.contains(Sacrament.COMPOST)) && !components) {
             components = true;
@@ -86,7 +90,8 @@ final class Rubrics {
         if (wanted.contains(Sacrament.FIRE)) {
             fire(rgct);
         }
-        if (wanted.contains(Sacrament.TOOLS)) {
+        if ((wanted.contains(Sacrament.TOOLS) || wanted.contains(Sacrament.WEATHER)) && !transformers) {
+            transformers = true;  // an axe scrapes weathering off by a transformer too
             rgct.target("net.minecraft.core.component.BlockTransformer")
                     .method("transformBlock", "(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;")
                     .interceptHead(ctx -> {
@@ -95,6 +100,11 @@ final class Rubrics {
                             ctx.cancel(r);
                         }
                     });
+        }
+        if (wanted.contains(Sacrament.WEATHER)) {
+            weather(rgct);
+        }
+        if (wanted.contains(Sacrament.TOOLS)) {
             rgct.target("net.minecraft.world.item.HoneycombItem")
                     .method("getWaxed", "(Lnet/minecraft/world/level/block/state/BlockState;)Ljava/util/Optional;")
                     .interceptReturn(ctx -> {
@@ -126,9 +136,41 @@ final class Rubrics {
                 });
     }
 
-    /** What a tool does to a block. */
+    /**
+     * Weathering, on every version: what a block ages into and back from, and where it started
+     * (lightning's question), ours for blocks with a word, once every block is registered.
+     */
+    static void weather(Rgct rgct) {
+        rgct.target("net.minecraft.world.level.block.WeatheringCopper")
+                .method("getNext", "(Lnet/minecraft/world/level/block/Block;)Ljava/util/Optional;")
+                .interceptReturn(ctx -> {
+                    Object r = Hands.aged(ctx.arg(0), Sacraments::weathered);
+                    if (r != null) {
+                        ctx.setReturnValue(r);
+                    }
+                });
+        rgct.target("net.minecraft.world.level.block.WeatheringCopper")
+                .method("getPrevious", "(Lnet/minecraft/world/level/block/Block;)Ljava/util/Optional;")
+                .interceptReturn(ctx -> {
+                    Object r = Hands.aged(ctx.arg(0), Sacraments::unweathered);
+                    if (r != null) {
+                        ctx.setReturnValue(r);
+                    }
+                });
+        rgct.target("net.minecraft.world.level.block.WeatheringCopper")
+                .method("getFirst", "(Lnet/minecraft/world/level/block/Block;)Lnet/minecraft/world/level/block/Block;")
+                .interceptReturn(ctx -> {
+                    Object r = Hands.first(ctx.arg(0));
+                    if (r != null) {
+                        ctx.setReturnValue(r);
+                    }
+                });
+        Creation.afterFreeze(rgct, Sacraments::registered);
+    }
+
+    /** What a tool does to a block; an axe's in the order of the game's (strip, scrape, wax off). */
     private enum Way {
-        STRIP, UNWAX, TILL, FLATTEN, WAX
+        STRIP, SCRAPE, UNWAX, TILL, FLATTEN, WAX
     }
 
     private static final class Hands {
@@ -294,7 +336,7 @@ final class Rubrics {
 
         private static Set<Way> ways(ResourceKey<BlockTransformer> key) {
             if (key.equals(BlockTransformers.AXE)) {
-                return EnumSet.of(Way.STRIP, Way.UNWAX);
+                return EnumSet.of(Way.STRIP, Way.SCRAPE, Way.UNWAX);
             } else if (key.equals(BlockTransformers.HOE)) {
                 return EnumSet.of(Way.TILL);
             } else if (key.equals(BlockTransformers.SHOVEL)) {
@@ -311,22 +353,35 @@ final class Rubrics {
                 case TILL -> Sacraments.tilled(block);
                 case FLATTEN -> Sacraments.flattened(block);
                 case WAX -> Sacraments.waxed().get(block);
-                case UNWAX -> unwaxed().get(block);
+                case UNWAX -> Sacraments.unwaxed().get(block);
+                case SCRAPE -> Sacraments.WEATHER.isEmpty() ? null : Sacraments.unweathered().get(block);
             };
         }
 
-        private static Map<Object, Object> unwaxedFor;
-        private static Map<Object, Object> unwaxed;
-
-        private static synchronized Map<Object, Object> unwaxed() {
-            Map<Object, Object> waxed = Sacraments.waxed();
-            if (waxed != unwaxedFor) {
-                Map<Object, Object> back = new HashMap<>();
-                waxed.forEach((from, to) -> back.put(to, from));
-                unwaxed = back;
-                unwaxedFor = waxed;
+        /** The block {@code block} ages into (or back from, by {@code table}), ours; null: the game's answer stands. */
+        static Object aged(Object block, java.util.function.Supplier<Map<Object, Object>> table) {
+            if (!Sacraments.registered || Sacraments.WEATHER.isEmpty()) {
+                return null;
             }
-            return unwaxed;
+            Object ours = table.get().get(block);
+            return ours == null ? null : Optional.of(ours);
+        }
+
+        /** Where a block's ageing started, going back through ours and the game's; null: the game's answer stands. */
+        static Object first(Object block) {
+            if (!Sacraments.registered || Sacraments.WEATHER.isEmpty()) {
+                return null;
+            }
+            Block at = (Block) block;
+            Set<Block> seen = new java.util.HashSet<>();
+            while (seen.add(at)) {  // a loop of words ends where it began
+                Optional<Block> back = WeatheringCopper.getPrevious(at);
+                if (back.isEmpty()) {
+                    break;
+                }
+                at = back.get();
+            }
+            return at;
         }
 
         /**
@@ -337,6 +392,7 @@ final class Rubrics {
         private static Object made(Way way, BlockTransformer game, Block from, Block to) {
             BlockTransformer.TransformParticle particle = switch (way) {
                 case UNWAX -> BlockTransformer.TransformParticle.WAX_OFF;
+                case SCRAPE -> BlockTransformer.TransformParticle.SCRAPE;
                 case WAX -> BlockTransformer.TransformParticle.WAX_ON;
                 default -> BlockTransformer.TransformParticle.NONE;
             };

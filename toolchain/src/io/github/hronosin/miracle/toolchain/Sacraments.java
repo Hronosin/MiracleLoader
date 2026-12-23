@@ -6,7 +6,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.Block;
 
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Objects;
 import java.util.function.Supplier;
 
@@ -24,6 +26,7 @@ import java.util.function.Supplier;
  * Sacraments.till(HOLY_SOIL, HOLY_FARMLAND);         // a hoe
  * Sacraments.flatten(HOLY_SOIL, HOLY_PATH);          // a shovel
  * Sacraments.wax(SILVER_BLOCK, WAXED_SILVER_BLOCK);  // a honeycomb, and an axe takes it off again
+ * Sacraments.weather(SILVER_BLOCK, TARNISHED_SILVER_BLOCK); // ages as copper does; an axe scrapes it
  * }</pre>
  *
  * <p>Fabric API keeps these in seven registries (fuel, composting chances, flammable, strippable,
@@ -58,6 +61,12 @@ import java.util.function.Supplier;
  * and make the result's default state.</li>
  * <li>{@code wax(from, to)}: a honeycomb makes {@code from} into {@code to} (its properties kept),
  * and an axe scrapes the wax back off.</li>
+ * <li>{@code weather(from, to)} (since 1.33): a block of copper's kind (the game's
+ * {@code WeatheringCopper}: a {@code WeatheringCopperFullBlock}, slab, stairs, door and the rest)
+ * ages from {@code from} into {@code to} as copper does, slowly, at random, sooner beside older
+ * neighbours, and lightning takes the age off; an axe scrapes {@code to} back into {@code from}. A
+ * block of another kind doesn't age, but the axe still scrapes. No tags: the axe must know what
+ * to scrape back into.</li>
  * </ul>
  *
  * <p>Since 26.3 the game keeps fuel and compost as item components and tool uses as block
@@ -81,6 +90,7 @@ public class Sacraments {
     static final Ledger<Object> TILL = new Ledger<>("tilled form", Ledger.LOG, TAG);
     static final Ledger<Object> FLATTEN = new Ledger<>("flattened form", Ledger.LOG, TAG);
     static final Ledger<Object> WAX = new Ledger<>("waxed form");
+    static final Ledger<Object> WEATHER = new Ledger<>("next weathered stage");
 
     protected Sacraments() {
     }
@@ -157,6 +167,49 @@ public class Sacraments {
     /** {@link #wax(String, String)}, for blocks of your own. */
     public static void wax(Supplier<? extends Block> from, Supplier<? extends Block> to) {
         transform(mod("Sacraments.wax"), "Sacraments.wax", WAX, from, to);
+    }
+
+    /** A block of copper's kind ages from {@code from} into {@code to}, and an axe scrapes {@code to} back into {@code from}. */
+    public static void weather(String from, String to) {
+        Object f = noTag(id(from, "Sacraments.weather"), "Sacraments.weather", "a tag doesn't age: name each block");
+        Object t = id(to, "Sacraments.weather");
+        transform(mod("Sacraments.weather"), "Sacraments.weather", WEATHER, f, t);
+        ticks(f, t);
+    }
+
+    /** {@link #weather(String, String)}, for blocks of your own. */
+    public static void weather(Supplier<? extends Block> from, Supplier<? extends Block> to) {
+        transform(mod("Sacraments.weather"), "Sacraments.weather", WEATHER, from, to);
+        ticks(from, to);
+    }
+
+    /**
+     * Whether every block is registered: before, weathering answers as the game alone would
+     * (blocks being registered ask, and ours may not be there yet).
+     */
+    static volatile boolean registered;
+
+    /**
+     * A block's states know whether they tick at random, asked once (when they're made, or when
+     * the registries freeze); one that ages must, so a word said later tells them again.
+     */
+    static void ticks(Object... things) {
+        if (!registered) {
+            return;
+        }
+        for (Object thing : things) {
+            if (block(thing) instanceof Block b) {
+                for (net.minecraft.world.level.block.state.BlockState s : b.getStateDefinition().getPossibleStates()) {
+                    s.initCache();  // as the game does once: its caches again, ticking included
+                }
+            }
+        }
+    }
+
+    /** Every registered block said to age, told again whether it ticks: once, as the registries freeze. */
+    static void registered() {
+        registered = true;
+        WEATHER.standing(Sacraments::block, Sacraments::block).forEach((from, to) -> ticks(new Held(from), new Held(to)));
     }
 
     /** A thing handed over as it is (a {@link Vicar}'s): one per object, so a word on it can be taken back. */
@@ -377,6 +430,64 @@ public class Sacraments {
 
     static Map<Object, Object> flattened() {
         return FLATTEN.standing(Sacraments::block, Sacraments::block);
+    }
+
+    static Map<Object, Object> weathered() {
+        return WEATHER.standing(Sacraments::block, Sacraments::block);
+    }
+
+    /** What an axe scrapes each weathered block back into: {@link #weathered()} the other way. */
+    static Map<Object, Object> unweathered() {
+        return UNWEATHERED.of(weathered());
+    }
+
+    /** What an axe scrapes each waxed block back into: {@link #waxed()} the other way. */
+    static Map<Object, Object> unwaxed() {
+        return UNWAXED.of(waxed());
+    }
+
+    private static final Back UNWEATHERED = new Back("weathered stage");
+    private static final Back UNWAXED = new Back("waxed form");
+
+    /**
+     * A map of blocks the other way, made again when the map it turns is another. Two blocks
+     * becoming one: the first by id is scraped back into, and that's said once.
+     */
+    static final class Back {
+        private final String what;
+        private final Set<List<Object>> reported = new java.util.HashSet<>();
+        private Map<Object, Object> forthFor;
+        private Map<Object, Object> back;
+
+        Back(String what) {
+            this.what = what;
+        }
+
+        synchronized Map<Object, Object> of(Map<Object, Object> forth) {
+            if (forth != forthFor) {
+                Map<Object, Object> made = new java.util.HashMap<>();
+                forth.forEach((from, to) -> {
+                    Object other = made.get(to);
+                    if (other == null || name(from).compareTo(name(other)) < 0) {
+                        made.put(to, from);
+                    }
+                });
+                forth.forEach((from, to) -> {
+                    Object chosen = made.get(to);
+                    if (chosen != from && reported.add(List.of(to, from, chosen))) {
+                        Log.warn("MiracleToolChain: Sacraments: " + chosen + " and " + from + " both have " + to + " as their "
+                                + what + "; an axe makes it " + chosen + " (the first by id)");
+                    }
+                });
+                back = made;
+                forthFor = forth;
+            }
+            return back;
+        }
+
+        private static String name(Object block) {
+            return String.valueOf(BuiltInRegistries.BLOCK.getKey((Block) block));
+        }
     }
 
     static Map<Object, Object> waxed() {

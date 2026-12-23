@@ -339,8 +339,7 @@ final class SelfTest {
     /** The parts of Fabric API's content registries Embroidery leaves out, on purpose: OPWGB names them. */
     private static boolean leftOut(String member) {
         return member.contains("BlockPredicate") || member.contains("BlockStateProvider")
-                || member.contains("BlockTransformer;") || member.contains("BlockTransformer$BlockTransformData;")
-                || member.contains("WeatheringCopperCollection") || member.contains(" static registerNextStage(");
+                || member.contains("BlockTransformer;") || member.contains("BlockTransformer$BlockTransformData;");
     }
 
     private static BlockState wetFarmland() {
@@ -383,7 +382,7 @@ final class SelfTest {
         check("content registries: every public member is Fabric API's own, signature and all" + (invented.isEmpty() ? "" : ": " + invented),
                 ours.size() > 30 && invented.isEmpty());
         List<String> missing = fabric.stream().filter(m -> !ours.contains(m) && !leftOut(m)).sorted().toList();
-        check("content registries: all of Fabric's is here but predicates, providers, transformers and weathering"
+        check("content registries: all of Fabric's is here but predicates, providers and transformers"
                 + (missing.isEmpty() ? "" : ": " + missing), missing.isEmpty());
         long left = fabric.stream().filter(m -> !ours.contains(m)).count();
         check("content registries: what's left out is left out, not half there", fabric.stream().filter(m -> !ours.contains(m)).allMatch(SelfTest::leftOut)
@@ -438,6 +437,13 @@ final class SelfTest {
                         && throwsWith(() -> OxidizableBlocksRegistry.registerWaxable(Blocks.IRON_BLOCK, Blocks.GOLD_BLOCK), "hasn't discovered mods yet"));
         check("wax: nulls are refused as Fabric refuses them", throwsWith(() -> OxidizableBlocksRegistry.registerWaxable(null, Blocks.STONE), "Unwaxed block cannot be null!")
                 && throwsWith(() -> OxidizableBlocksRegistry.registerWaxable(Blocks.STONE, null), "Waxed block cannot be null!"));
+        check("weather: nulls are refused as Fabric refuses them",
+                throwsWith(() -> OxidizableBlocksRegistry.registerNextStage(null, Blocks.STONE), "Oxidizable block cannot be null!")
+                        && throwsWith(() -> OxidizableBlocksRegistry.registerNextStage(Blocks.STONE, null), "Oxidizable block cannot be null!")
+                        && throwsWith(() -> OxidizableBlocksRegistry.registerWeatheringCopperBlocks(null), "copperBlocks cannot be null!"));
+        check("weather: a word with no mods discovered is refused, saying so, a family's first word included",
+                throwsWith(() -> OxidizableBlocksRegistry.registerNextStage(Blocks.IRON_BLOCK, Blocks.GOLD_BLOCK), "hasn't discovered mods yet")
+                        && throwsWith(() -> OxidizableBlocksRegistry.registerWeatheringCopperBlocks(Blocks.COPPER_BLOCK), "hasn't discovered mods yet"));
 
         // default item components: the context's shorthands, and Embroidery's pass over the game's builders
         List<Item> offered = List.of(Items.STICK, Items.COAL, Items.APPLE);

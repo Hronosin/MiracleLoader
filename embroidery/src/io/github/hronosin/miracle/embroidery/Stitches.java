@@ -133,6 +133,7 @@ final class Stitches {
         }
         if (p.names("registry/OxidizableBlocksRegistry")) {
             sacraments.add("wax");
+            sacraments.add("weather");
         }
         if (p.names("item/v1/BlockTransformerHelper")) {
             sacraments.add("strip"); // the tools: stripping, tilling and flattening share the patch
