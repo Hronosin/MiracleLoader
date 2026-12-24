@@ -47,7 +47,8 @@ import java.util.Set;
  * quads, emitters and meshes, and its lists of
  * what Fabric API injects and opens. Run by test.sh with the game's classes on the class path:
  * {@code java -cp miracle-loader.jar:miracle-embroidery.jar:<26.3's> io.github.hronosin.miracle.embroidery.SelfTest}.
- * One line per check; exits 1 if any failed.
+ * Run from the repository: Fabric API's members it checks every stand-in against are in
+ * {@value #REFERENCE}. One line per check; exits 1 if any failed.
  */
 final class SelfTest {
 
@@ -243,6 +244,8 @@ final class SelfTest {
         lifecycle();
         behaviors();
         interaction();
+        fabricApi();
+        witness();
 
         System.out.println("Embroidery self-test: " + passed + " passed, " + failed + " failed");
         if (failed > 0) {
@@ -592,6 +595,154 @@ final class SelfTest {
         List<String> missing = fabric.stream().filter(m -> !ours.contains(m)).sorted().toList();
         check(what + ": all of Fabric's is here" + (missing.isEmpty() ? "" : ": " + missing), missing.isEmpty());
         check(what + ": nothing more, nothing less (" + fabric.size() + " members)", ours.equals(fabric) && fabric.size() == n);
+    }
+
+    /** Fabric API's members, per module, of every module Embroidery stands in for (written by the bench's apireference.py). */
+    private static final String REFERENCE = "test-fixtures/fabric-api-members.txt";
+
+    /** The modules Embroidery stands in for whole: each of their members is here. */
+    private static final Set<String> WHOLE = Set.of("fabric-lifecycle-events-v1", "fabric-events-interaction-v0");
+
+    /** Public classes, or members, of ours under Fabric's api packages that Fabric API doesn't have, and why. */
+    private static final Map<String, String> NOT_FABRICS = Map.of(
+            "net/fabricmc/fabric/api/client/renderer/v1/model/MeshQuadCollection getQuads(Lnet/minecraft/core/Direction;)Ljava/util/List;",
+            "the game's QuadCollection's, overridden: Fabric's gives the game empty lists (its quads go only through the mesh),"
+                    + " ours bakes the mesh's quads for whoever asks the game's way",
+            "net/fabricmc/fabric/api/client/renderer/v1/model/MeshQuadCollection getAll()Ljava/util/List;",
+            "the same");
+
+    /**
+     * Every public class of ours under {@code net/fabricmc/fabric/api/}, as the jar has it for the
+     * game Fabric API's reference is for (that version's baked variant, if there is one): each is
+     * Fabric API's, and each public or protected member of it is too, with its descriptor and
+     * static or not. Then how much of each module is here.
+     */
+    private static void fabricApi() throws IOException {
+        java.nio.file.Path ref = java.nio.file.Path.of(System.getProperty("embroidery.reference", REFERENCE));
+        if (!java.nio.file.Files.isRegularFile(ref)) {
+            check("Fabric API's reference is at " + ref.toAbsolutePath() + " (run from the repository, or -Dembroidery.reference=...)", false);
+            return;
+        }
+        Map<String, String> moduleOf = new java.util.HashMap<>();
+        Map<String, List<String>> modules = new java.util.TreeMap<>();
+        Set<String> fabric = new HashSet<>();
+        Set<String> fabricClasses = new HashSet<>();
+        String version = null;
+        String module = null;
+        for (String l : java.nio.file.Files.readAllLines(ref)) {
+            if (l.startsWith("#") || l.isBlank()) {
+                continue;
+            }
+            if (l.startsWith("== ")) {
+                module = l.split(" ")[1];
+                version = l.substring(l.indexOf("(Fabric API ") + 12, l.length() - 1);
+                modules.put(module, new ArrayList<>());
+                continue;
+            }
+            String c = l.substring(0, l.indexOf(' '));
+            moduleOf.put(c, module);
+            if (l.endsWith(" class")) {
+                fabricClasses.add(c);
+            } else {
+                fabric.add(l);
+                modules.get(module).add(l);
+            }
+        }
+        check("Fabric API " + version + "'s reference read: " + modules.size() + " modules, " + fabricClasses.size()
+                + " classes, " + fabric.size() + " members", version != null && !fabric.isEmpty());
+
+        // ours, from the jar this class came from: the variant baked for Fabric API's game, if any
+        java.nio.file.Path jar;
+        try {
+            jar = java.nio.file.Path.of(SelfTest.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        } catch (java.net.URISyntaxException e) {
+            throw new IOException(e);
+        }
+        String game = version.substring(version.indexOf('+') + 1);
+        String api = "net/fabricmc/fabric/api/";
+        Map<String, byte[]> classes = new java.util.TreeMap<>();
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(jar.toFile())) {
+            for (String prefix : List.of("META-INF/miracle/baked/" + game + "/", "")) {
+                for (var e : java.util.Collections.list(z.entries())) {
+                    String n = e.getName();
+                    if (n.startsWith(prefix + api) && n.endsWith(".class") && !n.endsWith("package-info.class")) {
+                        try (InputStream in = z.getInputStream(e)) {
+                            classes.put(n.substring(prefix.length(), n.length() - 6), in.readAllBytes());
+                        }
+                    }
+                }
+                if (!classes.isEmpty()) {
+                    break;
+                }
+            }
+        }
+        Set<String> ours = new HashSet<>();
+        List<String> foreign = new ArrayList<>();
+        List<String> invented = new ArrayList<>();
+        int publicClasses = 0;
+        for (var e : classes.entrySet()) {
+            ClassModel cm = ClassFile.of().parse(e.getValue());
+            if (!cm.flags().has(AccessFlag.PUBLIC)) {
+                continue;
+            }
+            publicClasses++;
+            String c = e.getKey();
+            if (!fabricClasses.contains(c)) {
+                if (!NOT_FABRICS.containsKey(c)) {
+                    foreign.add(c);
+                }
+                continue;
+            }
+            for (String m : visibleMembers(c, cm)) {
+                ours.add(m);
+                if (!fabric.contains(m) && !NOT_FABRICS.containsKey(m)) {
+                    invented.add(m);
+                }
+            }
+        }
+        check("every public class of ours under " + api + " is Fabric API's (" + publicClasses + " classes, "
+                + NOT_FABRICS.size() + " classes or members known otherwise)" + (foreign.isEmpty() ? "" : ": not Fabric's: " + foreign),
+                publicClasses > 100 && foreign.isEmpty());
+        for (String m : invented) {
+            String c = m.substring(0, m.indexOf(' '));
+            String rest = m.substring(c.length() + 1).replaceFirst("^(protected )?(static )?", "");
+            String member = rest.startsWith("field ") ? rest.split(" ")[1] : rest.substring(0, rest.indexOf('('));
+            List<String> theirs = fabric.stream().filter(f -> f.startsWith(c + " ")
+                    && (f.contains(" " + member + "(") || f.contains(" field " + member + " "))).sorted().toList();
+            check("not Fabric API's: " + m + (theirs.isEmpty() ? " (Fabric has no member so named)" : " (Fabric's: " + theirs + ")"), false);
+        }
+        check("every public or protected member of theirs is Fabric API's own, signature and all (" + ours.size() + " members)",
+                ours.size() > 500 && invented.isEmpty());
+        for (var e : modules.entrySet()) {
+            long here = e.getValue().stream().filter(ours::contains).count();
+            int all = e.getValue().size();
+            if (WHOLE.contains(e.getKey())) {
+                check("Fabric API " + version + ", " + e.getKey() + ": whole (" + all + " members)", here == all);
+            } else {
+                check("Fabric API " + version + ", " + e.getKey() + ": " + here + " of " + all + " members", here > 0);
+            }
+        }
+    }
+
+    /** Public and protected members of a class of ours, as Fabric API's reference writes them. */
+    private static List<String> visibleMembers(String internal, ClassModel cm) {
+        List<String> out = new ArrayList<>();
+        for (MethodModel m : cm.methods()) {
+            String access = m.flags().has(AccessFlag.PUBLIC) ? "" : m.flags().has(AccessFlag.PROTECTED) ? "protected " : null;
+            if (access != null && !m.flags().has(AccessFlag.SYNTHETIC) && !m.flags().has(AccessFlag.BRIDGE)
+                    && !m.methodName().equalsString("<clinit>")) {
+                out.add(internal + " " + access + (m.flags().has(AccessFlag.STATIC) ? "static " : "") + m.methodName().stringValue()
+                        + m.methodType().stringValue());
+            }
+        }
+        for (FieldModel f : cm.fields()) {
+            String access = f.flags().has(AccessFlag.PUBLIC) ? "" : f.flags().has(AccessFlag.PROTECTED) ? "protected " : null;
+            if (access != null && !f.flags().has(AccessFlag.SYNTHETIC)) {
+                out.add(internal + " " + access + (f.flags().has(AccessFlag.STATIC) ? "static " : "") + "field "
+                        + f.fieldName().stringValue() + " " + f.fieldType().stringValue());
+            }
+        }
+        return out;
     }
 
     /** An object that, like an entity before it's given an id, can't say its hashCode, and equals anything. */
@@ -1046,6 +1197,261 @@ final class SelfTest {
         boolean before = made.invoker().yes(heard);
         made.register(yes.apply("late", true));
         check("create(type, behavior): an event like any, its invoker made again when a listener comes", !before && made.invoker().yes(heard));
+    }
+
+    /** Events of the witness's own test, named by their fields; made once the witness is on. */
+    static final class Witnessed {
+        static final Event<Yes> ASKED = EventFactory.create(Yes.class, EventFactory.Behavior.STOP_ON_TRUE);
+        static final Event<Ping> TICK = EventFactory.createArrayBacked(Ping.class, all -> out -> {
+            for (Ping p : all) {
+                p.ping(out);
+            }
+        });
+    }
+
+    /** What the lines {@code r} logs said, the logger's stream caught while it runs. */
+    private static List<String> logged(Runnable r) {
+        java.io.PrintStream was = System.out;
+        java.io.ByteArrayOutputStream caught = new java.io.ByteArrayOutputStream();
+        System.setOut(new java.io.PrintStream(caught, true, StandardCharsets.UTF_8));
+        try {
+            r.run();
+        } finally {
+            System.setOut(was);
+        }
+        return caught.toString(StandardCharsets.UTF_8).lines().toList();
+    }
+
+    /** What a firing did: the listeners called, in order, and its answer or its exception (with those added to it). */
+    private static String outcome(List<String> calls, java.util.function.Supplier<Object> fire) {
+        calls.clear();
+        String said;
+        try {
+            Object got = fire.get();
+            said = "answered " + (got instanceof Object[] a ? java.util.Arrays.toString(a) : String.valueOf(got));
+        } catch (RuntimeException | Error e) {
+            StringBuilder b = new StringBuilder("threw " + e.getClass().getName() + ": " + e.getMessage());
+            for (Throwable t : e.getSuppressed()) {
+                b.append(" +").append(t.getMessage());
+            }
+            said = b.toString();
+        }
+        return calls + " " + said;
+    }
+
+    /** Embroidery's witness: off, nothing wrapped; on, the same calls, answers and exceptions, and lines that say them. */
+    private static void witness() {
+        java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong(1_000_000);
+        Witness.clock(now::get);
+        List<String> calls = new ArrayList<>();
+        java.util.function.BiFunction<String, Boolean, Yes> yes = (n, b) -> out -> {
+            calls.add(n);
+            return b;
+        };
+        java.util.function.Function<String, Yes> boom = m -> out -> {
+            calls.add(m);
+            throw new IllegalStateException(m);
+        };
+        java.util.function.Function<String, Says> says = a -> s -> {
+            calls.add(a);
+            return a.equals("null") ? null : a + s;
+        };
+        // every way an event is made, each made, listened to and fired anew: off, then on
+        Map<String, java.util.function.Supplier<String>> ways = new java.util.LinkedHashMap<>();
+        for (EventFactory.Behavior b : List.of(EventFactory.Behavior.STOP_ON_FALSE, EventFactory.Behavior.STOP_ON_TRUE,
+                EventFactory.Behavior.ALL_TRUE, EventFactory.Behavior.ANY_TRUE)) {
+            for (EventFactory.ExceptionHandling x : EventFactory.ExceptionHandling.values()) {
+                ways.put(b + " " + x, () -> {
+                    Event<Yes> e = EventFactory.create(Yes.class, b, x);
+                    String before = outcome(calls, () -> e.invoker().yes(calls));
+                    e.register(yes.apply("a", true));
+                    e.register(boom.apply("b"));
+                    e.register(yes.apply("c", false));
+                    e.register(boom.apply("d"));
+                    e.register(yes.apply("e", true));
+                    return before + " / " + outcome(calls, () -> e.invoker().yes(calls));
+                });
+            }
+        }
+        ways.put("INVOKE_ALL", () -> {
+            Event<Ping> e = EventFactory.create(Ping.class);
+            e.register(out -> out.add("a"));
+            e.register(out -> out.add("b"));
+            return outcome(calls, () -> {
+                e.invoker().ping(calls);
+                return null;
+            });
+        });
+        ways.put("FIRST_NON_NULL", () -> {
+            Event<Says> e = EventFactory.create(Says.class, EventFactory.Behavior.FIRST_NON_NULL);
+            e.register(says.apply("null"));
+            e.register(says.apply("b"));
+            e.register(says.apply("c"));
+            return outcome(calls, () -> e.invoker().say("!")) + " " + e.invoker().twice("ab");
+        });
+        ways.put("CHAIN", () -> {
+            Event<Grow> e = EventFactory.create(Grow.class, EventFactory.Behavior.CHAIN);
+            e.register((n, str) -> {
+                calls.add("a");
+                return str + n;
+            });
+            e.register((n, str) -> {
+                calls.add("b");
+                return str + "-" + n * 2;
+            });
+            return outcome(calls, () -> e.invoker().grow(3, "x"));
+        });
+        ways.put("invokerUntil", () -> {
+            Event<Count> e = EventFactory.createArrayBacked(Count.class, EventFactory.invokerUntil(Count.class, 0));
+            e.register(out -> {
+                calls.add("a");
+                return 0;
+            });
+            e.register(out -> {
+                calls.add("b");
+                return 5;
+            });
+            e.register(out -> {
+                calls.add("c");
+                return 7;
+            });
+            return outcome(calls, () -> e.invoker().count(calls));
+        });
+        ways.put("by hand, an Error", () -> {
+            Event<Says> e = EventFactory.createArrayBacked(Says.class, s -> null, all -> s -> {
+                List<Object> got = new ArrayList<>();
+                for (Says l : all) {
+                    got.add(l.say(s));
+                }
+                return got.toArray();
+            });
+            String nobody = outcome(calls, () -> e.invoker().say("?"));
+            e.register(says.apply("a"));
+            e.register(says.apply("b"));
+            String two = outcome(calls, () -> e.invoker().say("?"));
+            e.register(s -> {
+                calls.add("err");
+                throw new AssertionError("an error");
+            });
+            e.register(says.apply("never"));
+            return nobody + " / " + two + " / " + outcome(calls, () -> e.invoker().say("?"));
+        });
+        Map<String, String> off = new java.util.LinkedHashMap<>();
+        Witness.configure(null);
+        ways.forEach((n, w) -> off.put(n, w.get()));
+        Map<String, String> on = new java.util.LinkedHashMap<>();
+        List<String> onLines = new ArrayList<>(logged(() -> {
+            Witness.configure("1");
+            ways.forEach((n, w) -> on.put(n, w.get()));
+        }));
+        List<String> differ = new ArrayList<>();
+        off.forEach((n, o) -> {
+            if (!o.equals(on.get(n))) {
+                differ.add(n + ": " + o + " | " + on.get(n));
+            }
+        });
+        check("witness: every behavior, every exception handling, an Error and a hand-made invoker: the same listeners in the same order,"
+                + " the same answers, the same exceptions (and those added to them) as without it" + (differ.isEmpty() ? "" : " " + differ),
+                differ.isEmpty() && off.size() == 21 && off.get("ANY_TRUE ADD_SUPPRESSED").equals(
+                        "[] answered false / [a, b, c, d, e] threw java.lang.IllegalStateException: b +d"));
+        check("witness: on, each firing is a line, a stopped one saying who stopped it, an exception who threw it",
+                onLines.stream().anyMatch(l -> l.endsWith("[Witness] SelfTest.Yes([]) 0 listeners => false"))
+                        && onLines.stream().anyMatch(l -> l.contains("[Witness] SelfTest.Yes([]) 5 listeners: #0 io.github.hronosin.miracle.embroidery.SelfTest (lambda) -> true; stopped by #0, 4 not asked => true"))
+                        && onLines.stream().anyMatch(l -> l.contains("#1 io.github.hronosin.miracle.embroidery.SelfTest (lambda) threw java.lang.IllegalStateException: b")
+                                && l.endsWith("=> threw java.lang.IllegalStateException: b (from #1, rethrown)"))
+                        && onLines.stream().anyMatch(l -> l.contains("[Witness] SelfTest.Ping([]) 2 listeners: #0 ") && l.endsWith("=> done"))
+                        && onLines.stream().anyMatch(l -> l.contains("[Witness] SelfTest.Says(\"?\") 0 listeners => null")));
+
+        // off, and on for other events: the invoker is the factory's own
+        Ping made = out -> {
+        };
+        Ping empty = out -> {
+        };
+        Witness.configure(null);
+        Event<Ping> plain = EventFactory.createArrayBacked(Ping.class, empty, all -> made);
+        boolean emptyOff = plain.invoker() == empty;
+        plain.register(out -> {
+        });
+        boolean madeOff = plain.invoker() == made;
+        Witness.configure("UseBlockCallback, ServerTickEvents.END_SERVER_TICK");
+        Event<Ping> other = EventFactory.createArrayBacked(Ping.class, all -> made);
+        other.register(out -> {
+        });
+        Witness.configure("all");
+        Event<Ping> watched = EventFactory.createArrayBacked(Ping.class, empty, all -> made);
+        boolean emptyOn = watched.invoker() != empty && java.lang.reflect.Proxy.isProxyClass(watched.invoker().getClass());
+        watched.register(out -> {
+        });
+        check("witness: off, an event's invoker is its factory's own (the empty one too); on, a watcher; on for other events, the factory's own",
+                emptyOff && madeOff && other.invoker() == made && emptyOn && watched.invoker() != made
+                        && java.lang.reflect.Proxy.isProxyClass(watched.invoker().getClass()) && watched.invoker().toString().equals(made.toString()));
+        IllegalStateException thrown = new IllegalStateException("the very one");
+        Event<Yes> same = EventFactory.create(Yes.class, EventFactory.Behavior.ANY_TRUE);
+        same.register(out -> {
+            throw thrown;
+        });
+        Throwable[] caught = new Throwable[1];
+        List<String> threw = logged(() -> {
+            try {
+                same.invoker().yes(calls);
+            } catch (IllegalStateException e) {
+                caught[0] = e;
+            }
+        });
+        check("witness: a listener's exception comes through as the very same object, said with its listener",
+                caught[0] == thrown && threw.size() == 1 && threw.getFirst().endsWith("1 listener: #0 io.github.hronosin.miracle.embroidery.SelfTest (lambda)"
+                        + " threw java.lang.IllegalStateException: the very one => threw java.lang.IllegalStateException: the very one (from #0, rethrown)"));
+
+        // named by their fields; frequent events folded unless named
+        Witness.configure("all");
+        List<String> folded = logged(() -> {
+            Witnessed.ASKED.register(yes.apply("x", false));
+            Witnessed.ASKED.register(yes.apply("y", true));
+            Witnessed.ASKED.invoker().yes(new ArrayList<>());
+            Witnessed.TICK.register(out -> {
+            });
+            for (int i = 0; i < 10; i++) {
+                now.addAndGet(10);
+                Witnessed.TICK.invoker().ping(new ArrayList<>());
+            }
+            now.addAndGet(1000);
+            Witness.flush();
+            for (int i = 0; i < 10; i++) {
+                now.addAndGet(10);
+                Witnessed.TICK.invoker().ping(new ArrayList<>());
+            }
+            now.addAndGet(1000);
+            Witness.flush();
+            now.addAndGet(9000);
+            Witness.flush();
+        });
+        check("witness: an event is named by the field holding it, and its listeners by the class they were written in",
+                folded.stream().anyMatch(l -> l.contains("[Witness] SelfTest.Witnessed.ASKED([]) 2 listeners: #0 io.github.hronosin.miracle.embroidery.SelfTest (lambda) -> false,"
+                        + " #1 io.github.hronosin.miracle.embroidery.SelfTest (lambda) -> true => true")));
+        List<String> ticks = folded.stream().filter(l -> l.contains("SelfTest.Witnessed.TICK")).map(l -> l.substring(l.indexOf("[Witness]"))).toList();
+        String tick = "[Witness] SelfTest.Witnessed.TICK([]) 1 listener: #0 io.github.hronosin.miracle.embroidery.SelfTest (lambda) => done";
+        boolean foldedRight = ticks.equals(List.of(tick, tick, tick, "[Witness] SelfTest.Witnessed.TICK fired 10 times in the last second (3 shown, 7 folded), 1 listener(s)",
+                tick, tick, tick, "[Witness] SelfTest.Witnessed.TICK fired 10 times in the last 10 seconds (3 shown, 7 folded), 1 listener(s)"));
+        check("witness: an event heard more than 3 times a second, not named, is 3 lines and then one saying how often it fired; from then on, so each ten seconds"
+                + (foldedRight ? "" : " " + ticks), foldedRight);
+        Witness.configure("SelfTest.Witnessed.TICK");
+        List<String> named = logged(() -> {
+            for (int i = 0; i < 10; i++) {
+                now.addAndGet(10);
+                Witnessed.TICK.invoker().ping(new ArrayList<>());
+            }
+            Witnessed.ASKED.invoker().yes(new ArrayList<>());
+            now.addAndGet(1000);
+            Witness.flush();
+        });
+        Witness.configure("Witnessed");
+        List<String> byHolder = logged(() -> Witnessed.ASKED.invoker().yes(new ArrayList<>()));
+        Witness.configure(null);
+        List<String> none = logged(() -> Witnessed.TICK.invoker().ping(new ArrayList<>()));
+        check("witness: named by its field, an event has every firing said, and the others nothing; named by its holder too; off again, nothing",
+                named.stream().filter(l -> l.contains("[Witness] SelfTest.Witnessed.TICK([]) 1 listener")).count() == 10
+                        && named.stream().noneMatch(l -> l.contains("ASKED") || l.contains("folded"))
+                        && byHolder.stream().anyMatch(l -> l.contains("[Witness] SelfTest.Witnessed.ASKED(")) && none.isEmpty());
     }
 
     /** The interaction events: their shapes, Fabric's whole module, and what's asked of them without a game. */

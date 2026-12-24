@@ -16,14 +16,18 @@ public final class ServerChunkEvents {
     /** A chunk was just made, right after its {@link #CHUNK_LOAD}. */
     public static final Event<Generate> CHUNK_GENERATE = EventFactory.create(Generate.class);
 
-    /** A chunk is let go of, before it's saved; its block entities have just been told they unload. */
+    /**
+     * A chunk is let go of, before it's saved. Fabric's own listener tells its block entities they
+     * unload; here it's registered before any mod's, one of the orders Fabric allows.
+     */
     public static final Event<Unload> CHUNK_UNLOAD = EventFactory.create(Unload.class);
 
     /** A loaded chunk's status changes, one step at a time, up or down. */
     public static final Event<FullChunkStatusChange> FULL_CHUNK_STATUS_CHANGE = EventFactory.create(FullChunkStatusChange.class);
 
     static {
-        // Fabric's own listeners, first: which chunks are loaded, and their block entities going with them
+        // Fabric's own listeners (its module's initializer registers them among the mods', in no promised order): here
+        // first, which chunks are loaded, and their block entities going with them
         CHUNK_LOAD.register((level, chunk, generated) -> Selvage.markLoaded(level, chunk));
         CHUNK_UNLOAD.register(Selvage::markUnloaded);
         CHUNK_UNLOAD.register(Selvage::blockEntitiesGo);

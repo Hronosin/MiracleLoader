@@ -1,5 +1,6 @@
 package net.fabricmc.fabric.api.client.renderer.v1.model;
 
+import io.github.hronosin.miracle.embroidery.applique.Quads;
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
@@ -34,7 +35,7 @@ public interface FabricBlockStateModel {
             if ((Object) part instanceof FabricBlockStateModelPart fabric) {
                 fabric.emitQuads(emitter, cullTest);
             } else {
-                FabricBlockStateModelPart.emit(part, emitter, cullTest);
+                Quads.emitPart(part, emitter, cullTest);
             }
         }
     }

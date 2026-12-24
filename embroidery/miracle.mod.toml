@@ -1,6 +1,6 @@
 id = "miracle-embroidery"
 name = "Miracle Embroidery"
-version = "0.13.0"
+version = "0.14.0"
 authors = ["Hronosin"]
 icon = "icon.png"
 # Fabric API, stitched back in MiracleLoader's thread: what translated Fabric mods call, written

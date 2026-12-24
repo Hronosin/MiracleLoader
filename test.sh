@@ -7,6 +7,7 @@ export LC_ALL=C.UTF-8  # keep the JVM from turning non-ASCII output into ????
 
 JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 JAVAC_BIN="${JAVA_HOME:+$JAVA_HOME/bin/}javac"
+JARTOOL="${JAVA_HOME:+$JAVA_HOME/bin/}jar"
 ROOT="$(pwd)"
 pass=0
 fail=0
@@ -935,7 +936,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.38.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.39.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1249,6 +1250,74 @@ expect exhume "verdict: not yet: the translator, RGCT or OPWGB's stand-ins need 
 out="$("$JAVA" -jar "$ROOT/build/miracle.jar" opwgb "$ROOT/build/fake-minecraft.jar" 2>&1)"; code=$?
 expect exhume-not-fabric "has no fabric.mod.json: not a Fabric mod"
 
+# --- lacuna: the Fabric API that mods use and Miracle Embroidery hasn't got ---------------------------------
+# A made-up Fabric API module (api/: what the mods compile against) and an Embroidery with less of it;
+# lacunamod uses what's there and what isn't, and carries lacunanest, which uses a missing field.
+LAC="$ROOT/build/lacuna" && LSRC="$ROOT/test-fixtures/lacuna"
+rm -rf "$LAC" && mkdir -p "$LAC"
+for part in api embroidery; do
+    "$JAVAC_BIN" -d "$LAC/$part" $(find "$LSRC/$part" -name '*.java') > /dev/null
+done
+for part in nest mod clean; do
+    "$JAVAC_BIN" -d "$LAC/$part" -cp "$LAC/api" $(find "$LSRC/$part" -name '*.java') > /dev/null
+    cp "$LSRC/$part/fabric.mod.json" "$LAC/$part/"
+done
+mkdir -p "$LAC/mod/META-INF/jars"
+"$JARTOOL" cfM "$LAC/mod/META-INF/jars/lacunanest-1.0.0.jar" -C "$LAC/nest" .
+"$JARTOOL" cfM "$LAC/lacunamod.jar" -C "$LAC/mod" .
+"$JARTOOL" cfM "$LAC/lacunaclean.jar" -C "$LAC/clean" .
+"$JARTOOL" cfM "$LAC/embroidery.jar" -C "$LAC/embroidery" .
+printf '{"schemaVersion": 1, "id": "fabric-lacuna-v1", "version": "1.0.0"}' > "$LAC/api/fabric.mod.json"
+"$JARTOOL" cfM "$LAC/fabric-lacuna-v1.jar" -C "$LAC/api" .
+gap() { out="$("$JAVA" -jar "$ROOT/build/miracle.jar" "$@" 2>&1)"; code=$?; }
+gap lacuna --embroidery "$LAC/embroidery.jar" "$LAC/lacunamod.jar" "$LAC/lacunaclean.jar" "$LAC/fabric-lacuna-v1.jar"
+expect_code lacuna 1
+expect lacuna "Skipped: fabric-lacuna-v1.jar (Fabric API's own)"
+expect lacuna "lacuna/v1: 2 class(es) and 2 member(s) missing"
+expect lacuna "  class  net.fabricmc.fabric.api.lacuna.v1.Seam  (lacunamod)"                 # named only by a lambda
+expect lacuna "  class  net.fabricmc.fabric.api.lacuna.v1.Unstitched  (lacunamod)"
+expect lacuna "  field  net.fabricmc.fabric.api.lacuna.v1.Needle.fray:I  (lacunanest (in lacunamod))"
+expect lacuna "  method net.fabricmc.fabric.api.lacuna.v1.Needle.tear()V  (lacunamod)"
+expect lacuna "2 mod(s): 2 class(es) of Fabric API missing, and 2 member(s) missing of 1 class(es) Embroidery has; 1 mod(s) need nothing more"
+expect_not lacuna "knot"                                                                   # an interface's default is there
+expect_not lacuna "toString"                                                               # and Object's methods
+expect_not lacuna "sew"
+expect_not lacuna "eye"
+code="$(grep -c '^  ' <<< "$out")"
+expect_code lacuna-lines 4                                                                 # those four, nothing else
+gap gap --detail --embroidery "$LAC/embroidery.jar" "$LAC"
+expect_code lacuna-detail 1
+expect lacuna-detail "         lacunamod: test.lacuna.Tailor"
+expect lacuna-detail "         lacunanest (in lacunamod): test.lacuna.nest.Apprentice"
+expect lacuna-detail "Skipped: embroidery.jar (Fabric API's own), fabric-lacuna-v1.jar (Fabric API's own)"   # a folder: its jars
+expect lacuna-detail "2 mod(s): 2 class(es) of Fabric API missing"
+out="$(cd "$LAC" && MIRACLE_EMBROIDERY_JAR="$LAC/embroidery.jar" "$JAVA" -jar "$ROOT/build/miracle.jar" lacuna lacunaclean.jar 2>&1)"; code=$?
+expect_code lacuna-clean 0
+expect lacuna-clean "1 mod(s): Miracle Embroidery has all of Fabric API they use"
+if [ -f "$ROOT/build/miracle-embroidery.jar" ]; then      # built only when a real Minecraft jar is around
+    gap lacuna "$LAC/lacunaclean.jar"                    # the Embroidery next to miracle.jar: no lacuna/v1 there
+    expect_code lacuna-default 1
+    expect lacuna-default "  class  net.fabricmc.fabric.api.lacuna.v1.Needle  (lacunaclean)"
+fi
+gap help
+expect lacuna-help "miracle lacuna <fabric mod jar|folder>...  (gap)"
+gap lacuna --embroidery "$LAC/embroidery.jar"
+expect_code lacuna-usage 2
+expect lacuna-usage "HERESY: lacuna in what? Name Fabric mods' jars, or a folder of them"
+expect lacuna-usage "usage: miracle lacuna [--detail] [--embroidery miracle-embroidery.jar] <fabric mod jar or folder>..."
+gap lacuna --bogus "$LAC/lacunamod.jar"
+expect_code lacuna-option 2
+expect lacuna-option "HERESY: lacuna doesn't know --bogus"
+gap lacuna "$LAC/lacunamod.jar" --embroidery
+expect_code lacuna-no-jar 2
+expect lacuna-no-jar "HERESY: --embroidery needs a jar"
+gap lacuna --embroidery "$LAC/embroidery.jar" "$LAC/nothing-here.jar"
+expect_code lacuna-missing 2
+expect lacuna-missing "HERESY: $LAC/nothing-here.jar isn't there"
+gap lacuna --embroidery "$LAC/no-embroidery.jar" "$LAC/lacunamod.jar"
+expect_code lacuna-no-embroidery 2
+expect lacuna-no-embroidery "HERESY: Miracle Embroidery isn't at $LAC/no-embroidery.jar"
+
 # --- OPWGB: Fabric mods, translated once and run through RGCT -----------------------------------------------
 run_with opwgb-shelf "$ROOT/build/opwgb.jar" "$T/fabric-shelf.jar"
 expect_code opwgb-shelf 0
@@ -1306,7 +1375,6 @@ expect opwgb-shelf-again "sound=squeak x102 biggest=30 shout=ALEX4!"
 NEST="$ROOT/build/nest-src"
 rm -rf "$NEST" && mkdir -p "$NEST/outer/META-INF/jars" "$NEST/lib"
 cp "$T/fabric-shelf.jar" "$NEST/outer/META-INF/jars/fabric-shelf-2.0.0.jar"
-JARTOOL="${JAVA_HOME:+$JAVA_HOME/bin/}jar"
 (cd "$NEST/lib" && "$JARTOOL" xf "$ROOT/$T/dep-lib.jar" && rm -f miracle.mod.toml && "$JARTOOL" cfM "$NEST/outer/META-INF/jars/plain-lib-1.2.jar" .)
 printf '{"schemaVersion": 1, "id": "nestmod", "version": "1.0.0", "name": "Nest Mod", "jars": [{"file": "META-INF/jars/fabric-shelf-2.0.0.jar"}, {"file": "META-INF/jars/plain-lib-1.2.jar"}]}' \
     > "$NEST/outer/fabric.mod.json"
@@ -1616,6 +1684,27 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    lifecycle events: nothing more, nothing less (90 members)"
     expect embroidery-selftest "ok    Event and EventFactory: nothing more, nothing less (42 members)"
     expect embroidery-selftest "ok    interaction events: nothing more, nothing less (58 members)"
+    # every stand-in against Fabric API's jar (test-fixtures/fabric-api-members.txt), and how much of each module is here
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1's reference read: 17 modules, 440 classes, 1431 members"
+    expect embroidery-selftest "ok    every public class of ours under net/fabricmc/fabric/api/ is Fabric API's (195 classes, 2 classes or members known otherwise)"
+    expect embroidery-selftest "ok    every public or protected member of theirs is Fabric API's own, signature and all (697 members)"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-api-base: 60 of 82 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-block-api-v1: 6 of 33 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-block-getter-api-v2: 4 of 4 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-command-api-v2: 18 of 22 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-content-registries-v0: 19 of 37 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-entity-events-v1: 10 of 68 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-events-interaction-v0: whole (54 members)"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-item-api-v1: 60 of 114 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-key-mapping-api-v1: 2 of 13 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-lifecycle-events-v1: whole (80 members)"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-model-loading-api-v1: 48 of 104 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-networking-api-v1: 68 of 210 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-permission-api-v1: 2 of 57 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-renderer-api-v1: 172 of 252 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-rendering-v1: 35 of 189 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-resource-loader-v1: 36 of 49 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-screen-api-v1: 21 of 63 members"
     expect embroidery-selftest "ok    ADD_SUPPRESSED: an answer that decides early still throws what was kept, the rest not asked"
     expect embroidery-selftest "ok    CHAIN: each listener given what the one before returned, in the parameter of the return type; the value itself if nobody listens"
     expect embroidery-selftest "ok    exceptions: SUPPRESS skips the listener, SUPPRESS_AND_LOG too, ADD_SUPPRESSED throws the first when all are done with the rest added, PROPAGATE at once, and an Error always goes on"
@@ -1643,6 +1732,23 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    components: mods change them in the order they registered, the later on top"
     expect embroidery-selftest "ok    components: a mod's predicate sees only the items built, in the registry's order"
     expect_not embroidery-selftest "FAIL"
+    expect_not embroidery-selftest "[Witness] on:"                         # off unless asked: nothing said
+    expect embroidery-selftest "ok    witness: every behavior, every exception handling, an Error and a hand-made invoker: the same listeners in the same order, the same answers, the same exceptions (and those added to them) as without it"
+    expect embroidery-selftest "ok    witness: on, each firing is a line, a stopped one saying who stopped it, an exception who threw it"
+    expect embroidery-selftest "ok    witness: off, an event's invoker is its factory's own (the empty one too); on, a watcher; on for other events, the factory's own"
+    expect embroidery-selftest "ok    witness: a listener's exception comes through as the very same object, said with its listener"
+    expect embroidery-selftest "ok    witness: an event is named by the field holding it, and its listeners by the class they were written in"
+    expect embroidery-selftest "ok    witness: an event heard more than 3 times a second, not named, is 3 lines and then one saying how often it fired; from then on, so each ten seconds"
+    expect embroidery-selftest "ok    witness: named by its field, an event has every firing said, and the others nothing; named by its holder too; off again, nothing"
+    # The whole self-test again with the witness on for every event: it changes nothing, and says what fired.
+    out="$(MIRACLE_WITNESS=1 "$JAVA" -cp "build/miracle-loader.jar:build/miracle-toolchain.jar:build/opwgb.jar:build/miracle-embroidery.jar:$mccp" io.github.hronosin.miracle.embroidery.SelfTest 2>&1)"
+    code=$?
+    expect_code embroidery-witness 0
+    expect embroidery-witness " 0 failed"
+    expect_not embroidery-witness "FAIL"
+    expect embroidery-witness "[Witness] on: every event"
+    expect embroidery-witness "[Witness] UseBlockCallback.EVENT(null, null, null, null) 0 listeners => Pass"
+    expect embroidery-witness "[Witness] ServerEntityEvents.ALLOW_LOAD(null, null, null, true) 2 listeners: #0 io.github.hronosin.miracle.embroidery.SelfTest (lambda) -> false; stopped by #0, 1 not asked => false"
 fi
 
 # --- consecrate: installing into a (fake) Prism Launcher ------------------------------------

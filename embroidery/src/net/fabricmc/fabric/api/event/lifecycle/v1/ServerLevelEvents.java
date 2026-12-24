@@ -13,8 +13,9 @@ public final class ServerLevelEvents {
     public static final Event<Load> LOAD = EventFactory.create(Load.class);
 
     /**
-     * A level is about to close, as the server stops: its block entities and entities have just
-     * been told they unload, as Fabric's own first listener does.
+     * A level is about to close, as the server stops. Fabric's own listener tells its block entities
+     * and entities they unload; here it's registered before any mod's, one of the orders Fabric allows
+     * (it registers its own in its module's initializer, among the mods', which it doesn't order).
      */
     public static final Event<Unload> UNLOAD = EventFactory.create(Unload.class);
 

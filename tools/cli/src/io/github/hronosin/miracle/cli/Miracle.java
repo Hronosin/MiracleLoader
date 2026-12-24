@@ -14,7 +14,7 @@ import java.util.List;
  */
 public final class Miracle {
 
-    static final String VERSION = "1.38.0";
+    static final String VERSION = "1.39.0";
 
     /** A user error: printed without a stack trace. */
     static final class Heresy extends RuntimeException {
@@ -141,6 +141,9 @@ public final class Miracle {
                 String gameJar = option(rest, "--game");
                 return Exhume.run(rest, minecraft, gameJar, detail);
             }
+            case "lacuna", "gap" -> {
+                return Lacuna.run(rest);
+            }
             case "zandatsu", "inspect" -> {
                 return Zandatsu.run(Path.of(""), rest.isEmpty() ? null : rest.getFirst());
             }
@@ -239,6 +242,12 @@ public final class Miracle {
                       --detail            every mixin, injection and member, and what it becomes
                       --minecraft 26.3    check the targets against the game (and judge TAIL exactly)
                       --game client.jar   the same, against any jar of game classes
+                  miracle lacuna <fabric mod jar|folder>...  (gap)  the Fabric API they use that Miracle Embroidery
+                                         hasn't got: classes and members, by package, and which mods want them
+                                         (jars inside them too). Exit code 1 when something is missing, 2 when
+                                         it couldn't look
+                      --detail            which of each mod's classes use it
+                      --embroidery JAR    against that jar (default: miracle-embroidery.jar next to miracle.jar)
                   miracle scriptorium             (ide)     project files for IntelliJ IDEA, VS Code and Eclipse:
                                                             the class path, sources, fallback modules, run configurations
                       --idea | --vscode | --eclipse   only those
@@ -292,6 +301,13 @@ public final class Miracle {
                 "The MiracleToolChain library isn't at %s. It comes in the release zip; in a checkout,"
                         + " ./build.sh builds it once it can find a Minecraft 26.x (run 'miracle pray client'"
                         + " in any project once, or set MC_JAR). Or point -Dmiracle.toolchainJar=... at it.");
+    }
+
+    /** Miracle Embroidery's jar: next to the toolchain's own jar, or wherever -Dmiracle.embroideryJar says. */
+    static Path embroideryJar() {
+        return sibling("miracle-embroidery.jar", "miracle.embroideryJar", "MIRACLE_EMBROIDERY_JAR",
+                "Miracle Embroidery isn't at %s. It comes in the release zip; in a checkout, ./build.sh builds it once"
+                        + " it can find a Minecraft 26.x. Or name one: --embroidery miracle-embroidery.jar");
     }
 
     /** The toolchain's own jar (miracle.jar). */

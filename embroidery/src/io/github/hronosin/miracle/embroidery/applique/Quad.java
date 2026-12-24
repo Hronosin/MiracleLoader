@@ -243,14 +243,6 @@ public final class Quad implements QuadEmitter {
     }
 
     @Override
-    public void buffer(int overlay, VertexConsumer consumer) {
-        for (int i = 0; i < 4; i++) {
-            Vector3fc n = hasNormal(i) ? new Vector3f(normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2]) : faceNormal();
-            consumer.addVertex(x(i), y(i), z(i), color[i], u(i), v(i), overlay, light[i], n.x(), n.y(), n.z());
-        }
-    }
-
-    @Override
     public void buffer(int overlay, PoseStack.Pose pose, VertexConsumer consumer) {
         for (int i = 0; i < 4; i++) {
             Vector3fc n = hasNormal(i) ? new Vector3f(normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2]) : faceNormal();

@@ -92,9 +92,6 @@ public interface QuadView {
         return Quads.toBaked(this, sprite);
     }
 
-    /** Each vertex into {@code consumer}, as it is. */
-    void buffer(int overlay, VertexConsumer consumer);
-
     /** Each vertex into {@code consumer}, through {@code pose}. */
     void buffer(int overlay, PoseStack.Pose pose, VertexConsumer consumer);
 }

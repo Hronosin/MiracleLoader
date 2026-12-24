@@ -25,11 +25,14 @@ public final class Woven<T> extends Event<T> {
     private final Function<T[], T> factory;
     private final Map<Identifier, List<T>> phases = new LinkedHashMap<>();
     private final List<Identifier[]> orderings = new ArrayList<>();
+    /** The witness's view of this event; null unless it was on when the event was made (then nothing is wrapped). */
+    private final Witness.Seen seen;
 
     public Woven(Class<? super T> type, T empty, Function<T[], T> factory, Identifier[] defaultPhases) {
         this.type = Objects.requireNonNull(type, "type");
         this.empty = empty;
         this.factory = Objects.requireNonNull(factory, "invoker factory");
+        this.seen = Witness.seen(this, type);
         for (Identifier p : defaultPhases) {
             phases.computeIfAbsent(p, k -> new ArrayList<>());
         }
@@ -71,12 +74,20 @@ public final class Woven<T> extends Event<T> {
         for (Identifier p : order()) {
             all.addAll(phases.get(p));
         }
+        boolean watched = seen != null && seen.watching();
         if (all.isEmpty() && empty != null) {
-            invoker = empty;
+            invoker = watched ? seen.watch(empty, 0) : empty;
             return;
         }
         T[] array = (T[]) Array.newInstance(type, all.size());
-        invoker = factory.apply(all.toArray(array));
+        if (watched) {
+            for (int i = 0; i < all.size(); i++) {
+                array[i] = seen.seat(all.get(i), i);
+            }
+            invoker = seen.watch(factory.apply(array), array.length);
+        } else {
+            invoker = factory.apply(all.toArray(array));
+        }
     }
 
     /** The phases sorted: each after those ordered before it, else in the order they were named. */

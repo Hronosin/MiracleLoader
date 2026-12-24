@@ -2,15 +2,22 @@ package io.github.hronosin.miracle.embroidery.applique;
 
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadAtlas;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.model.MeshQuadCollection;
 import net.fabricmc.fabric.api.client.renderer.v1.model.ModelHelper;
+import net.fabricmc.fabric.api.util.TriState;
 import net.minecraft.client.model.geom.builders.UVPair;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.SimpleModelWrapper;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.Direction;
 import net.minecraft.util.ARGB;
 import org.joml.Vector3f;
+
+import java.util.function.Predicate;
 
 /** What Fabric's quads do that isn't one field: geometry, baking a sprite in, becoming the game's own. */
 public final class Quads {
@@ -193,5 +200,29 @@ public final class Quads {
             return own.sprite;         // the one it came with, as long as its coordinates are still in it
         }
         return Sprites.finder(q.atlas() == null ? QuadAtlas.BLOCK : q.atlas()).find(q);
+    }
+
+    /** What a part of the game's emits: its quads as they are, by the face they're culled with. */
+    public static void emitPart(BlockStateModelPart part, QuadEmitter emitter, Predicate<Direction> cullTest) {
+        if (part instanceof SimpleModelWrapper wrapper && wrapper.quads() instanceof MeshQuadCollection meshed) {
+            // a mesh's part: its own quads, not the game's copies of them
+            emitter.pushTransform(q -> q.cullFace() == null || !cullTest.test(q.cullFace()));
+            meshed.getMesh().outputTo(emitter);
+            emitter.popTransform();
+            return;
+        }
+        TriState ao = part.useAmbientOcclusion() ? TriState.DEFAULT : TriState.FALSE;
+        for (int i = 0; i <= 6; i++) {
+            Direction face = ModelHelper.faceFromIndex(i);
+            if (face != null && cullTest.test(face)) {
+                continue;
+            }
+            for (BakedQuad quad : part.getQuads(face)) {
+                emitter.fromBakedQuad(quad);
+                emitter.cullFace(face);
+                emitter.ambientOcclusion(ao);
+                emitter.emit();
+            }
+        }
     }
 }
