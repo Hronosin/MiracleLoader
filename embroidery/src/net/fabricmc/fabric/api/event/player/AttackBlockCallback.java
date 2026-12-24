@@ -12,12 +12,13 @@ import net.minecraft.world.level.Level;
 /**
  * Miracle Embroidery's stand-in for Fabric API's: a player starts hitting a block, on the server
  * and on the client. The first listener not answering {@link InteractionResult#PASS} decides:
- * anything else stops the hit there.
+ * anything else stops the hit there. As Fabric's, the first listener asks the block, if it's
+ * {@link net.fabricmc.fabric.api.block.BlockAttackInteractionAware} (its state first, then the block).
  */
 @FunctionalInterface
 public interface AttackBlockCallback {
 
-    Event<AttackBlockCallback> EVENT = EventFactory.createArrayBacked(AttackBlockCallback.class,
+    Event<AttackBlockCallback> EVENT = io.github.hronosin.miracle.embroidery.Grips.aware(EventFactory.createArrayBacked(AttackBlockCallback.class,
             listeners -> (player, level, hand, pos, direction) -> {
                 for (AttackBlockCallback l : listeners) {
                     InteractionResult r = l.interact(player, level, hand, pos, direction);
@@ -26,7 +27,7 @@ public interface AttackBlockCallback {
                     }
                 }
                 return InteractionResult.PASS;
-            });
+            }));
 
     InteractionResult interact(Player player, Level level, InteractionHand hand, BlockPos pos, Direction direction);
 }

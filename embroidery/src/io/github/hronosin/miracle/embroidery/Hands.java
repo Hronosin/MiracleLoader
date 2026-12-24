@@ -2,7 +2,6 @@ package io.github.hronosin.miracle.embroidery;
 
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
@@ -57,17 +56,6 @@ final class Hands {
             }
         }
         return true;
-    }
-
-    /** MultiPlayerGameMode.startDestroyBlock, at its head: null to go on, else what it returns. */
-    static Boolean attackOnClient(Object pos, Object direction) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null) {
-            return null;
-        }
-        InteractionResult r = AttackBlockCallback.EVENT.invoker().interact(mc.player, mc.level, InteractionHand.MAIN_HAND,
-                (BlockPos) pos, (Direction) direction);
-        return r == InteractionResult.PASS ? null : r == InteractionResult.SUCCESS;
     }
 
     /**

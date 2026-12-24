@@ -241,6 +241,8 @@ final class SelfTest {
 
         contents();
         lifecycle();
+        behaviors();
+        interaction();
 
         System.out.println("Embroidery self-test: " + passed + " passed, " + failed + " failed");
         if (failed > 0) {
@@ -344,6 +346,114 @@ final class SelfTest {
                 net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyContext modify(Ljava/util/function/Predicate;Ljava/util/function/BiConsumer;)V
                 net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyContext modify(Lnet/minecraft/world/item/Item;Ljava/util/function/Consumer;)V
                 net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents$ModifyContext modify(Ljava/util/Collection;Ljava/util/function/BiConsumer;)V
+            """;
+
+    /** Fabric API 0.170.0's public members of the interaction events module, whole (javap'd). */
+    private static final String FABRIC_INTERACTION = """
+                net/fabricmc/fabric/api/block/BlockAttackInteractionAware onAttackInteraction(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/core/Direction;)Z
+                net/fabricmc/fabric/api/entity/FakePlayer awardStat(Lnet/minecraft/stats/Stat;I)V
+                net/fabricmc/fabric/api/entity/FakePlayer field DEFAULT_UUID Ljava/util/UUID;
+                net/fabricmc/fabric/api/entity/FakePlayer getTeam()Lnet/minecraft/world/scores/PlayerTeam;
+                net/fabricmc/fabric/api/entity/FakePlayer isInvulnerableTo(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/damagesource/DamageSource;)Z
+                net/fabricmc/fabric/api/entity/FakePlayer openHorseInventory(Lnet/minecraft/world/entity/animal/equine/AbstractHorse;Lnet/minecraft/world/Container;)V
+                net/fabricmc/fabric/api/entity/FakePlayer openMenu(Lnet/minecraft/world/MenuProvider;)Ljava/util/OptionalInt;
+                net/fabricmc/fabric/api/entity/FakePlayer openTextEdit(Lnet/minecraft/world/level/block/entity/SignBlockEntity;Lnet/minecraft/world/level/block/entity/SignTextSlot;)V
+                net/fabricmc/fabric/api/entity/FakePlayer resetStat(Lnet/minecraft/stats/Stat;)V
+                net/fabricmc/fabric/api/entity/FakePlayer startRiding(Lnet/minecraft/world/entity/Entity;ZZ)Z
+                net/fabricmc/fabric/api/entity/FakePlayer startSleeping(Lnet/minecraft/core/BlockPos;)Z
+                net/fabricmc/fabric/api/entity/FakePlayer static get(Lnet/minecraft/server/level/ServerLevel;)Lnet/fabricmc/fabric/api/entity/FakePlayer;
+                net/fabricmc/fabric/api/entity/FakePlayer static get(Lnet/minecraft/server/level/ServerLevel;Lcom/mojang/authlib/GameProfile;)Lnet/fabricmc/fabric/api/entity/FakePlayer;
+                net/fabricmc/fabric/api/entity/FakePlayer tick()V
+                net/fabricmc/fabric/api/entity/FakePlayer updateOptions(Lnet/minecraft/server/level/ClientInformation;)V
+                net/fabricmc/fabric/api/entity/FakePlayer$FakePlayerKey equals(Ljava/lang/Object;)Z
+                net/fabricmc/fabric/api/entity/FakePlayer$FakePlayerKey hashCode()I
+                net/fabricmc/fabric/api/entity/FakePlayer$FakePlayerKey level()Lnet/minecraft/server/level/ServerLevel;
+                net/fabricmc/fabric/api/entity/FakePlayer$FakePlayerKey profile()Lcom/mojang/authlib/GameProfile;
+                net/fabricmc/fabric/api/entity/FakePlayer$FakePlayerKey toString()Ljava/lang/String;
+                net/fabricmc/fabric/api/event/client/player/ClientHotbarScrollEvents field AFTER Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/client/player/ClientHotbarScrollEvents field ALLOW Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/client/player/ClientHotbarScrollEvents field BEFORE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/client/player/ClientHotbarScrollEvents$After afterScroll(Lnet/minecraft/world/entity/player/Inventory;IIDD)V
+                net/fabricmc/fabric/api/event/client/player/ClientHotbarScrollEvents$Allow allowScroll(Lnet/minecraft/world/entity/player/Inventory;IIDD)Z
+                net/fabricmc/fabric/api/event/client/player/ClientHotbarScrollEvents$Before beforeScroll(Lnet/minecraft/world/entity/player/Inventory;IIDD)V
+                net/fabricmc/fabric/api/event/client/player/ClientPlayerBlockBreakEvents field AFTER Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/client/player/ClientPlayerBlockBreakEvents$After afterBlockBreak(Lnet/minecraft/client/multiplayer/ClientLevel;Lnet/minecraft/client/player/LocalPlayer;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V
+                net/fabricmc/fabric/api/event/client/player/ClientPreAttackCallback field EVENT Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/client/player/ClientPreAttackCallback onClientPlayerPreAttack(Lnet/minecraft/client/Minecraft;Lnet/minecraft/client/player/LocalPlayer;I)Z
+                net/fabricmc/fabric/api/event/player/AttackBlockCallback field EVENT Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/player/AttackBlockCallback interact(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Lnet/minecraft/world/InteractionResult;
+                net/fabricmc/fabric/api/event/player/AttackEntityCallback field EVENT Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/player/AttackEntityCallback interact(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/EntityHitResult;)Lnet/minecraft/world/InteractionResult;
+                net/fabricmc/fabric/api/event/player/BlockEvents field USE_ITEM_ON Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/player/BlockEvents field USE_WITHOUT_ITEM Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/player/BlockEvents$UseItemOnCallback useItemOn(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;
+                net/fabricmc/fabric/api/event/player/BlockEvents$UseWithoutItemCallback useWithoutItem(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;
+                net/fabricmc/fabric/api/event/player/ItemEvents field USE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/player/ItemEvents field USE_ON Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/player/ItemEvents$UseCallback use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;
+                net/fabricmc/fabric/api/event/player/ItemEvents$UseOnCallback useOn(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;
+                net/fabricmc/fabric/api/event/player/PlayerBlockBreakEvents field AFTER Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/player/PlayerBlockBreakEvents field BEFORE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/player/PlayerBlockBreakEvents field CANCELED Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/player/PlayerBlockBreakEvents$After afterBlockBreak(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/entity/BlockEntity;)V
+                net/fabricmc/fabric/api/event/player/PlayerBlockBreakEvents$Before beforeBlockBreak(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/entity/BlockEntity;)Z
+                net/fabricmc/fabric/api/event/player/PlayerBlockBreakEvents$Canceled onBlockBreakCanceled(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/entity/BlockEntity;)V
+                net/fabricmc/fabric/api/event/player/PlayerPickItemEvents field BLOCK Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/player/PlayerPickItemEvents field ENTITY Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/player/PlayerPickItemEvents$PickItemFromBlock onPickItemFromBlock(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z)Lnet/minecraft/world/item/ItemStack;
+                net/fabricmc/fabric/api/event/player/PlayerPickItemEvents$PickItemFromEntity onPickItemFromEntity(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/entity/Entity;Z)Lnet/minecraft/world/item/ItemStack;
+                net/fabricmc/fabric/api/event/player/UseBlockCallback field EVENT Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/player/UseBlockCallback interact(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;
+                net/fabricmc/fabric/api/event/player/UseEntityCallback field EVENT Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/player/UseEntityCallback interact(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/EntityHitResult;)Lnet/minecraft/world/InteractionResult;
+                net/fabricmc/fabric/api/event/player/UseItemCallback field EVENT Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/player/UseItemCallback interact(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;
+            """;
+
+    /** Fabric API 0.170.0's public members of Event and EventFactory, its behaviors and exception handlings (javap'd). */
+    private static final String FABRIC_EVENT_BASE = """
+                net/fabricmc/fabric/api/event/Event <init>()V
+                net/fabricmc/fabric/api/event/Event addPhaseOrdering(Lnet/minecraft/resources/Identifier;Lnet/minecraft/resources/Identifier;)V
+                net/fabricmc/fabric/api/event/Event field DEFAULT_PHASE Lnet/minecraft/resources/Identifier;
+                net/fabricmc/fabric/api/event/Event invoker()Ljava/lang/Object;
+                net/fabricmc/fabric/api/event/Event register(Ljava/lang/Object;)V
+                net/fabricmc/fabric/api/event/Event register(Lnet/minecraft/resources/Identifier;Ljava/lang/Object;)V
+                net/fabricmc/fabric/api/event/EventFactory static create(Ljava/lang/Class;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/EventFactory static create(Ljava/lang/Class;Lnet/fabricmc/fabric/api/event/EventFactory$Behavior;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/EventFactory static create(Ljava/lang/Class;Lnet/fabricmc/fabric/api/event/EventFactory$Behavior;Lnet/fabricmc/fabric/api/event/EventFactory$ExceptionHandling;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/EventFactory static createArrayBacked(Ljava/lang/Class;Ljava/lang/Object;Ljava/util/function/Function;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/EventFactory static createArrayBacked(Ljava/lang/Class;Ljava/util/function/Function;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/EventFactory static createWithPhases(Ljava/lang/Class;Ljava/util/function/Function;[Lnet/minecraft/resources/Identifier;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/event/EventFactory static getHandlerName(Ljava/lang/Object;)Ljava/lang/String;
+                net/fabricmc/fabric/api/event/EventFactory static invalidate()V
+                net/fabricmc/fabric/api/event/EventFactory static invoker(Ljava/lang/Class;Lnet/fabricmc/fabric/api/event/EventFactory$Behavior;)Ljava/util/function/Function;
+                net/fabricmc/fabric/api/event/EventFactory static invoker(Ljava/lang/Class;Lnet/fabricmc/fabric/api/event/EventFactory$Behavior;Lnet/fabricmc/fabric/api/event/EventFactory$ExceptionHandling;)Ljava/util/function/Function;
+                net/fabricmc/fabric/api/event/EventFactory static invokerUntil(Ljava/lang/Class;D)Ljava/util/function/Function;
+                net/fabricmc/fabric/api/event/EventFactory static invokerUntil(Ljava/lang/Class;DLnet/fabricmc/fabric/api/event/EventFactory$ExceptionHandling;)Ljava/util/function/Function;
+                net/fabricmc/fabric/api/event/EventFactory static invokerUntil(Ljava/lang/Class;F)Ljava/util/function/Function;
+                net/fabricmc/fabric/api/event/EventFactory static invokerUntil(Ljava/lang/Class;FLnet/fabricmc/fabric/api/event/EventFactory$ExceptionHandling;)Ljava/util/function/Function;
+                net/fabricmc/fabric/api/event/EventFactory static invokerUntil(Ljava/lang/Class;I)Ljava/util/function/Function;
+                net/fabricmc/fabric/api/event/EventFactory static invokerUntil(Ljava/lang/Class;ILnet/fabricmc/fabric/api/event/EventFactory$ExceptionHandling;)Ljava/util/function/Function;
+                net/fabricmc/fabric/api/event/EventFactory static invokerUntil(Ljava/lang/Class;J)Ljava/util/function/Function;
+                net/fabricmc/fabric/api/event/EventFactory static invokerUntil(Ljava/lang/Class;JLnet/fabricmc/fabric/api/event/EventFactory$ExceptionHandling;)Ljava/util/function/Function;
+                net/fabricmc/fabric/api/event/EventFactory static invokerUntil(Ljava/lang/Class;Ljava/lang/Object;)Ljava/util/function/Function;
+                net/fabricmc/fabric/api/event/EventFactory static invokerUntil(Ljava/lang/Class;Ljava/lang/Object;Lnet/fabricmc/fabric/api/event/EventFactory$ExceptionHandling;)Ljava/util/function/Function;
+                net/fabricmc/fabric/api/event/EventFactory static isProfilingEnabled()Z
+                net/fabricmc/fabric/api/event/EventFactory$Behavior field ALL_TRUE Lnet/fabricmc/fabric/api/event/EventFactory$Behavior;
+                net/fabricmc/fabric/api/event/EventFactory$Behavior field ANY_TRUE Lnet/fabricmc/fabric/api/event/EventFactory$Behavior;
+                net/fabricmc/fabric/api/event/EventFactory$Behavior field CHAIN Lnet/fabricmc/fabric/api/event/EventFactory$Behavior;
+                net/fabricmc/fabric/api/event/EventFactory$Behavior field FIRST_NON_NULL Lnet/fabricmc/fabric/api/event/EventFactory$Behavior;
+                net/fabricmc/fabric/api/event/EventFactory$Behavior field INVOKE_ALL Lnet/fabricmc/fabric/api/event/EventFactory$Behavior;
+                net/fabricmc/fabric/api/event/EventFactory$Behavior field STOP_ON_FALSE Lnet/fabricmc/fabric/api/event/EventFactory$Behavior;
+                net/fabricmc/fabric/api/event/EventFactory$Behavior field STOP_ON_TRUE Lnet/fabricmc/fabric/api/event/EventFactory$Behavior;
+                net/fabricmc/fabric/api/event/EventFactory$Behavior static valueOf(Ljava/lang/String;)Lnet/fabricmc/fabric/api/event/EventFactory$Behavior;
+                net/fabricmc/fabric/api/event/EventFactory$Behavior static values()[Lnet/fabricmc/fabric/api/event/EventFactory$Behavior;
+                net/fabricmc/fabric/api/event/EventFactory$ExceptionHandling field ADD_SUPPRESSED Lnet/fabricmc/fabric/api/event/EventFactory$ExceptionHandling;
+                net/fabricmc/fabric/api/event/EventFactory$ExceptionHandling field PROPAGATE Lnet/fabricmc/fabric/api/event/EventFactory$ExceptionHandling;
+                net/fabricmc/fabric/api/event/EventFactory$ExceptionHandling field SUPPRESS Lnet/fabricmc/fabric/api/event/EventFactory$ExceptionHandling;
+                net/fabricmc/fabric/api/event/EventFactory$ExceptionHandling field SUPPRESS_AND_LOG Lnet/fabricmc/fabric/api/event/EventFactory$ExceptionHandling;
+                net/fabricmc/fabric/api/event/EventFactory$ExceptionHandling static valueOf(Ljava/lang/String;)Lnet/fabricmc/fabric/api/event/EventFactory$ExceptionHandling;
+                net/fabricmc/fabric/api/event/EventFactory$ExceptionHandling static values()[Lnet/fabricmc/fabric/api/event/EventFactory$ExceptionHandling;
             """;
 
     /** Fabric API 0.170.0's public members of the lifecycle events Embroidery stands in for whole (javap'd). */
@@ -677,7 +787,7 @@ final class SelfTest {
         boom.register(() -> ran.add("c"));
         check("events: create's invoker calls each listener in order, and a listener's exception is passed on as it was (Fabric's INVOKE_ALL, PROPAGATE)",
                 throwsWith(() -> boom.invoker().run(), "b fell") && ran.equals(List.of("a"))
-                        && throwsWith(() -> net.fabricmc.fabric.api.event.EventFactory.create(Object.class), "an interface"));
+                        && throwsWith(() -> net.fabricmc.fabric.api.event.EventFactory.create(Object.class), "java.lang.Object is not an interface"));
         check("wax: nulls are refused as Fabric refuses them", throwsWith(() -> OxidizableBlocksRegistry.registerWaxable(null, Blocks.STONE), "Unwaxed block cannot be null!")
                 && throwsWith(() -> OxidizableBlocksRegistry.registerWaxable(Blocks.STONE, null), "Waxed block cannot be null!"));
         check("weather: nulls are refused as Fabric refuses them",
@@ -756,6 +866,231 @@ final class SelfTest {
             throw new IllegalStateException(e);
         }
         throw new IllegalStateException("no RegistryOps.create for " + lookup.getClass());
+    }
+
+    interface Says {
+        Object say(String s);
+
+        default String twice(String s) {
+            return s + s;
+        }
+    }
+
+    interface Yes {
+        boolean yes(List<String> out);
+    }
+
+    interface Count {
+        int count(List<String> out);
+    }
+
+    interface Wide {
+        float wide(List<String> out);
+    }
+
+    interface Grow {
+        String grow(int n, String s);
+    }
+
+    interface Both {
+        String both(String a, String b);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T invokerOf(java.util.function.Function<T[], T> f, Class<T> type, List<T> listeners) {
+        T[] a = (T[]) java.lang.reflect.Array.newInstance(type, listeners.size());
+        return f.apply(listeners.toArray(a));
+    }
+
+    /** EventFactory's invokers by behavior, as Fabric's combine answers, and their refusals in Fabric's words. */
+    private static void behaviors() throws IOException {
+        conformance("Event and EventFactory", FABRIC_EVENT_BASE, 42);
+        java.util.function.Function<String, Says> answer = a -> s -> a;
+        Says firstNonNull = invokerOf(net.fabricmc.fabric.api.event.EventFactory.invoker(Says.class,
+                net.fabricmc.fabric.api.event.EventFactory.Behavior.FIRST_NON_NULL), Says.class, List.of(s -> null, answer.apply("b"), s -> {
+                    throw new IllegalStateException("not asked");
+                }));
+        Says nobody = invokerOf(net.fabricmc.fabric.api.event.EventFactory.invoker(Says.class,
+                net.fabricmc.fabric.api.event.EventFactory.Behavior.FIRST_NON_NULL), Says.class, List.of());
+        check("FIRST_NON_NULL: the first answer that isn't null, the rest not asked; null if none; default methods as they are",
+                "b".equals(firstNonNull.say("x")) && nobody.say("x") == null && firstNonNull.twice("ab").equals("abab")
+                        && firstNonNull.toString().contains("Says") && firstNonNull.equals(firstNonNull) && !firstNonNull.equals(nobody));
+
+        List<String> ran = new ArrayList<>();
+        java.util.function.BiFunction<String, Boolean, Yes> yes = (n, b) -> out -> {
+            out.add(n);
+            return b;
+        };
+        java.util.function.BiFunction<net.fabricmc.fabric.api.event.EventFactory.Behavior, List<Yes>, Yes> yesBy =
+                (b, ls) -> invokerOf(net.fabricmc.fabric.api.event.EventFactory.invoker(Yes.class, b), Yes.class, ls);
+        boolean stopTrue = yesBy.apply(net.fabricmc.fabric.api.event.EventFactory.Behavior.STOP_ON_TRUE,
+                List.of(yes.apply("a", false), yes.apply("b", true), yes.apply("c", false))).yes(ran);
+        String afterStopTrue = String.join("", ran);
+        ran.clear();
+        boolean stopFalse = yesBy.apply(net.fabricmc.fabric.api.event.EventFactory.Behavior.STOP_ON_FALSE,
+                List.of(yes.apply("a", true), yes.apply("b", false), yes.apply("c", true))).yes(ran);
+        String afterStopFalse = String.join("", ran);
+        ran.clear();
+        boolean allTrue = yesBy.apply(net.fabricmc.fabric.api.event.EventFactory.Behavior.ALL_TRUE,
+                List.of(yes.apply("a", true), yes.apply("b", false), yes.apply("c", true))).yes(ran);
+        String afterAll = String.join("", ran);
+        ran.clear();
+        boolean anyTrue = yesBy.apply(net.fabricmc.fabric.api.event.EventFactory.Behavior.ANY_TRUE,
+                List.of(yes.apply("a", false), yes.apply("b", true), yes.apply("c", false))).yes(ran);
+        String afterAny = String.join("", ran);
+        check("STOP_ON_TRUE and STOP_ON_FALSE stop at the deciding answer; ALL_TRUE and ANY_TRUE ask everyone",
+                stopTrue && afterStopTrue.equals("ab") && !stopFalse && afterStopFalse.equals("ab")
+                        && !allTrue && afterAll.equals("abc") && anyTrue && afterAny.equals("abc"));
+        check("with nobody listening: STOP_ON_TRUE false, STOP_ON_FALSE true, ALL_TRUE true, ANY_TRUE false",
+                !yesBy.apply(net.fabricmc.fabric.api.event.EventFactory.Behavior.STOP_ON_TRUE, List.of()).yes(ran)
+                        && yesBy.apply(net.fabricmc.fabric.api.event.EventFactory.Behavior.STOP_ON_FALSE, List.of()).yes(ran)
+                        && yesBy.apply(net.fabricmc.fabric.api.event.EventFactory.Behavior.ALL_TRUE, List.of()).yes(ran)
+                        && !yesBy.apply(net.fabricmc.fabric.api.event.EventFactory.Behavior.ANY_TRUE, List.of()).yes(ran));
+
+        Grow chain = invokerOf(net.fabricmc.fabric.api.event.EventFactory.invoker(Grow.class, net.fabricmc.fabric.api.event.EventFactory.Behavior.CHAIN),
+                Grow.class, List.of((n, s) -> s + n, (n, s) -> s + "-" + n * 2));
+        Grow chainNobody = invokerOf(net.fabricmc.fabric.api.event.EventFactory.invoker(Grow.class, net.fabricmc.fabric.api.event.EventFactory.Behavior.CHAIN),
+                Grow.class, List.of());
+        check("CHAIN: each listener given what the one before returned, in the parameter of the return type; the value itself if nobody listens",
+                chain.grow(3, "x").equals("x3-6") && chainNobody.grow(3, "x").equals("x"));
+
+        Count until = invokerOf(net.fabricmc.fabric.api.event.EventFactory.invokerUntil(Count.class, 0), Count.class,
+                List.of(out -> 0, out -> 5, out -> {
+                    throw new IllegalStateException("not asked");
+                }));
+        String same = new String("pass");
+        Says identity = invokerOf(net.fabricmc.fabric.api.event.EventFactory.invokerUntil(Says.class, (Object) same), Says.class,
+                List.of(s -> same, s -> new String("pass")));
+        Wide nan = invokerOf(net.fabricmc.fabric.api.event.EventFactory.invokerUntil(Wide.class, Float.NaN), Wide.class, List.of(out -> Float.NaN));
+        Wide zero = invokerOf(net.fabricmc.fabric.api.event.EventFactory.invokerUntil(Wide.class, 0.0f), Wide.class, List.of(out -> -0.0f, out -> 2f));
+        check("invokerUntil: the first answer other than the pass value; primitives by value as == compares (NaN never passes, -0 is 0), the rest by identity",
+                until.count(ran) == 5 && invokerOf(net.fabricmc.fabric.api.event.EventFactory.invokerUntil(Count.class, 7), Count.class, List.of()).count(ran) == 7
+                        && identity.say("x") != same && "pass".equals(identity.say("x"))
+                        && Float.isNaN(nan.wide(ran)) && zero.wide(ran) == 2f);
+
+        List<String> heard = new ArrayList<>();
+        java.util.function.Function<String, Yes> boom = m -> out -> {
+            out.add(m);
+            throw new IllegalStateException(m);
+        };
+        Yes suppress = invokerOf(net.fabricmc.fabric.api.event.EventFactory.invoker(Yes.class, net.fabricmc.fabric.api.event.EventFactory.Behavior.STOP_ON_TRUE,
+                net.fabricmc.fabric.api.event.EventFactory.ExceptionHandling.SUPPRESS), Yes.class, List.of(boom.apply("one"), yes.apply("two", true)));
+        Yes logged = invokerOf(net.fabricmc.fabric.api.event.EventFactory.invoker(Yes.class, net.fabricmc.fabric.api.event.EventFactory.Behavior.ALL_TRUE,
+                net.fabricmc.fabric.api.event.EventFactory.ExceptionHandling.SUPPRESS_AND_LOG), Yes.class, List.of(yes.apply("a", true), boom.apply("b")));
+        Yes collected = invokerOf(net.fabricmc.fabric.api.event.EventFactory.invoker(Yes.class, net.fabricmc.fabric.api.event.EventFactory.Behavior.ANY_TRUE,
+                net.fabricmc.fabric.api.event.EventFactory.ExceptionHandling.ADD_SUPPRESSED), Yes.class,
+                List.of(boom.apply("first"), yes.apply("mid", true), boom.apply("second")));
+        Yes propagated = invokerOf(net.fabricmc.fabric.api.event.EventFactory.invoker(Yes.class, net.fabricmc.fabric.api.event.EventFactory.Behavior.ANY_TRUE),
+                Yes.class, List.of(boom.apply("at once"), yes.apply("never", true)));
+        Yes errors = invokerOf(net.fabricmc.fabric.api.event.EventFactory.invoker(Yes.class, net.fabricmc.fabric.api.event.EventFactory.Behavior.ANY_TRUE,
+                net.fabricmc.fabric.api.event.EventFactory.ExceptionHandling.SUPPRESS), Yes.class, List.of(out -> {
+                    throw new AssertionError("an error");
+                }, yes.apply("never", true)));
+        boolean suppressed = suppress.yes(heard);
+        boolean loggedOk = logged.yes(heard);
+        String thrown = null;
+        int extra = -1;
+        try {
+            collected.yes(heard);
+        } catch (IllegalStateException e) {
+            thrown = e.getMessage();
+            extra = e.getSuppressed().length == 1 && "second".equals(e.getSuppressed()[0].getMessage()) ? 1 : 0;
+        }
+        String errorSays = null;
+        try {
+            errors.yes(heard);
+        } catch (AssertionError e) {
+            errorSays = e.getMessage();
+        }
+        check("exceptions: SUPPRESS skips the listener, SUPPRESS_AND_LOG too, ADD_SUPPRESSED throws the first when all are done with the rest"
+                        + " added, PROPAGATE at once, and an Error always goes on",
+                suppressed && loggedOk && "first".equals(thrown) && extra == 1
+                        && heard.equals(List.of("one", "two", "a", "b", "first", "mid", "second"))
+                        && throwsWith(() -> propagated.yes(new ArrayList<>()), "at once") && "an error".equals(errorSays));
+        // a short circuit still throws what was kept: Fabric's early return goes through the same rethrow
+        Yes decided = invokerOf(net.fabricmc.fabric.api.event.EventFactory.invoker(Yes.class, net.fabricmc.fabric.api.event.EventFactory.Behavior.STOP_ON_TRUE,
+                net.fabricmc.fabric.api.event.EventFactory.ExceptionHandling.ADD_SUPPRESSED), Yes.class,
+                List.of(boom.apply("kept"), yes.apply("decides", true), boom.apply("never asked")));
+        List<String> asked = new ArrayList<>();
+        String keptSays = null;
+        int keptWith = -1;
+        try {
+            decided.yes(asked);
+        } catch (IllegalStateException e) {
+            keptSays = e.getMessage();
+            keptWith = e.getSuppressed().length;
+        }
+        check("ADD_SUPPRESSED: an answer that decides early still throws what was kept, the rest not asked",
+                "kept".equals(keptSays) && keptWith == 0 && asked.equals(List.of("kept", "decides")));
+
+        check("refusals, in Fabric's words: a class, a non-void INVOKE_ALL, a non-boolean ALL_TRUE, CHAIN without (or with two) parameters of its type",
+                throwsWith(() -> net.fabricmc.fabric.api.event.EventFactory.create(Object.class), "java.lang.Object is not an interface")
+                        && throwsWith(() -> net.fabricmc.fabric.api.event.EventFactory.create(Says.class),
+                        Says.class.getName() + ".say returns java.lang.Object, but INVOKE_ALL needs void")
+                        && throwsWith(() -> net.fabricmc.fabric.api.event.EventFactory.invoker(Says.class, net.fabricmc.fabric.api.event.EventFactory.Behavior.ALL_TRUE),
+                        "but ALL_TRUE needs boolean")
+                        && throwsWith(() -> net.fabricmc.fabric.api.event.EventFactory.invoker(Yes.class, net.fabricmc.fabric.api.event.EventFactory.Behavior.CHAIN),
+                        "needs a parameter of its return type boolean for CHAIN")
+                        && throwsWith(() -> net.fabricmc.fabric.api.event.EventFactory.invoker(Both.class, net.fabricmc.fabric.api.event.EventFactory.Behavior.CHAIN),
+                        "so CHAIN cannot tell which one receives the result of the previous listener"));
+        check("refusals: a pass value of another type, two abstract methods, and nulls",
+                throwsWith(() -> net.fabricmc.fabric.api.event.EventFactory.invokerUntil(Count.class, 1L),
+                        "returns int, but the pass value is a java.lang.Long: only int, long, float and double pass values of the same type are supported")
+                        && Integer.valueOf(3).equals(net.fabricmc.fabric.api.event.EventFactory.invokerUntil(Says.class, (Object) 3).apply(new Says[0]).say("x"))
+                        && throwsWith(() -> net.fabricmc.fabric.api.event.EventFactory.invoker(java.util.Iterator.class, net.fabricmc.fabric.api.event.EventFactory.Behavior.INVOKE_ALL),
+                        "java.util.Iterator has more than one abstract method, write the invoker factory by hand")
+                        && throwsWith(() -> net.fabricmc.fabric.api.event.EventFactory.invoker(Yes.class, null), "Tried to create an invoker factory with a null behavior!")
+                        && throwsWith(() -> net.fabricmc.fabric.api.event.EventFactory.invoker(Yes.class, net.fabricmc.fabric.api.event.EventFactory.Behavior.ANY_TRUE, null),
+                        "Tried to create an invoker factory with a null exception handling!"));
+        var made = net.fabricmc.fabric.api.event.EventFactory.create(Yes.class, net.fabricmc.fabric.api.event.EventFactory.Behavior.STOP_ON_TRUE);
+        boolean before = made.invoker().yes(heard);
+        made.register(yes.apply("late", true));
+        check("create(type, behavior): an event like any, its invoker made again when a listener comes", !before && made.invoker().yes(heard));
+    }
+
+    /** The interaction events: their shapes, Fabric's whole module, and what's asked of them without a game. */
+    private static void interaction() throws IOException {
+        conformance("interaction events", FABRIC_INTERACTION, 58);
+        check("interaction events with nobody listening pass: PASS, null, false, true as Fabric's",
+                net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.invoker().interact(null, null, null, null) == net.minecraft.world.InteractionResult.PASS
+                        && net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.invoker().interact(null, null, null) == net.minecraft.world.InteractionResult.PASS
+                        && net.fabricmc.fabric.api.event.player.UseEntityCallback.EVENT.invoker().interact(null, null, null, null, null) == net.minecraft.world.InteractionResult.PASS
+                        && net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.invoker().interact(null, null, null, null, null) == net.minecraft.world.InteractionResult.PASS
+                        && net.fabricmc.fabric.api.event.player.BlockEvents.USE_ITEM_ON.invoker().useItemOn(null, null, null, null, null, null, null) == null
+                        && net.fabricmc.fabric.api.event.player.BlockEvents.USE_WITHOUT_ITEM.invoker().useWithoutItem(null, null, null, null, null) == null
+                        && net.fabricmc.fabric.api.event.player.ItemEvents.USE.invoker().use(null, null, null) == null
+                        && net.fabricmc.fabric.api.event.player.ItemEvents.USE_ON.invoker().useOn(null) == null
+                        && net.fabricmc.fabric.api.event.player.PlayerPickItemEvents.BLOCK.invoker().onPickItemFromBlock(null, null, null, false) == null
+                        && net.fabricmc.fabric.api.event.player.PlayerPickItemEvents.ENTITY.invoker().onPickItemFromEntity(null, null, false) == null
+                        && !net.fabricmc.fabric.api.event.client.player.ClientPreAttackCallback.EVENT.invoker().onClientPlayerPreAttack(null, null, 0)
+                        && net.fabricmc.fabric.api.event.client.player.ClientHotbarScrollEvents.ALLOW.invoker().allowScroll(null, 0, 1, 0, 0));
+        List<String> asked = new ArrayList<>();
+        net.fabricmc.fabric.api.event.player.ItemEvents.USE.register((l, pl, h) -> {
+            asked.add("first");
+            return null;
+        });
+        net.fabricmc.fabric.api.event.player.ItemEvents.USE.register((l, pl, h) -> net.minecraft.world.InteractionResult.FAIL);
+        net.fabricmc.fabric.api.event.player.ItemEvents.USE.register((l, pl, h) -> {
+            asked.add("never");
+            return net.minecraft.world.InteractionResult.SUCCESS;
+        });
+        net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((pl, l, h) -> net.minecraft.world.InteractionResult.PASS);
+        net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((pl, l, h) -> net.minecraft.world.InteractionResult.CONSUME);
+        net.fabricmc.fabric.api.event.client.player.ClientHotbarScrollEvents.ALLOW.register((i, o, n, x, y) -> n != 4);
+        net.fabricmc.fabric.api.event.client.player.ClientHotbarScrollEvents.ALLOW.register((i, o, n, x, y) -> {
+            asked.add("allow " + n);
+            return true;
+        });
+        check("ItemEvents: the first answer not null, the rest not asked; UseItemCallback: the first not PASS; ALLOW stops at a false",
+                net.fabricmc.fabric.api.event.player.ItemEvents.USE.invoker().use(null, null, null) == net.minecraft.world.InteractionResult.FAIL
+                        && net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.invoker().interact(null, null, null) == net.minecraft.world.InteractionResult.CONSUME
+                        && !net.fabricmc.fabric.api.event.client.player.ClientHotbarScrollEvents.ALLOW.invoker().allowScroll(null, 0, 4, 0, 0)
+                        && net.fabricmc.fabric.api.event.client.player.ClientHotbarScrollEvents.ALLOW.invoker().allowScroll(null, 0, 5, 0, 0)
+                        && asked.equals(List.of("first", "allow 5")));
+        check("fake players: Fabric's UUID, and a null level or profile refused in Fabric's words",
+                net.fabricmc.fabric.api.entity.FakePlayer.DEFAULT_UUID.toString().equals("41c82c87-7afb-4024-ba57-13d2c99cae77")
+                        && throwsWith(() -> net.fabricmc.fabric.api.entity.FakePlayer.get((net.minecraft.server.level.ServerLevel) null), "Level may not be null.")
+                        && throwsWith(() -> net.fabricmc.fabric.api.entity.FakePlayer.get(null, null), "Level may not be null."));
     }
 
     private static boolean throwsWith(Runnable r, String part) {

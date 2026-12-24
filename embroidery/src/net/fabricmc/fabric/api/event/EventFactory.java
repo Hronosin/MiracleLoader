@@ -1,5 +1,6 @@
 package net.fabricmc.fabric.api.event;
 
+import io.github.hronosin.miracle.embroidery.Invokers;
 import io.github.hronosin.miracle.embroidery.Woven;
 import net.minecraft.resources.Identifier;
 
@@ -15,32 +16,67 @@ public final class EventFactory {
      * An event whose invoker calls every listener, in order, and returns nothing (Fabric's
      * {@code INVOKE_ALL}, a listener's exception passed on): for listeners returning {@code void}.
      */
-    @SuppressWarnings("unchecked")
     public static <T> Event<T> create(Class<T> type) {
-        if (!type.isInterface()) {
-            throw new IllegalArgumentException("EventFactory.create(" + type.getName() + "): an interface");
-        }
-        return createArrayBacked(type, listeners -> (T) java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
-                (proxy, method, args) -> {
-                    if (method.getDeclaringClass() == Object.class) {
-                        return switch (method.getName()) {
-                            case "equals" -> proxy == args[0];
-                            case "hashCode" -> System.identityHashCode(proxy);
-                            default -> "invoker of " + type.getName();
-                        };
-                    }
-                    if (method.isDefault()) {
-                        return java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args);
-                    }
-                    for (T listener : listeners) {
-                        try {
-                            method.invoke(listener, args);
-                        } catch (java.lang.reflect.InvocationTargetException e) {
-                            throw e.getCause();
-                        }
-                    }
-                    return null;
-                }));
+        return create(type, Behavior.INVOKE_ALL);
+    }
+
+    /** An event whose invoker combines the listeners' answers as {@code behavior} says, exceptions passed on. */
+    public static <T> Event<T> create(Class<T> type, Behavior behavior) {
+        return create(type, behavior, ExceptionHandling.PROPAGATE);
+    }
+
+    public static <T> Event<T> create(Class<T> type, Behavior behavior, ExceptionHandling exceptions) {
+        return createArrayBacked(type, invoker(type, behavior, exceptions));
+    }
+
+    /** An invoker factory for {@link #createArrayBacked(Class, Function)}, by behavior. */
+    public static <T> Function<T[], T> invoker(Class<T> type, Behavior behavior) {
+        return invoker(type, behavior, ExceptionHandling.PROPAGATE);
+    }
+
+    public static <T> Function<T[], T> invoker(Class<T> type, Behavior behavior, ExceptionHandling exceptions) {
+        return Invokers.of(type, behavior, exceptions);
+    }
+
+    /** An invoker factory asking the listeners until one answers other than {@code pass} (by identity); else {@code pass}. */
+    public static <T> Function<T[], T> invokerUntil(Class<T> type, Object pass) {
+        return invokerUntil(type, pass, ExceptionHandling.PROPAGATE);
+    }
+
+    public static <T> Function<T[], T> invokerUntil(Class<T> type, Object pass, ExceptionHandling exceptions) {
+        return Invokers.until(type, pass, exceptions);
+    }
+
+    public static <T> Function<T[], T> invokerUntil(Class<T> type, int pass) {
+        return invokerUntil(type, pass, ExceptionHandling.PROPAGATE);
+    }
+
+    public static <T> Function<T[], T> invokerUntil(Class<T> type, int pass, ExceptionHandling exceptions) {
+        return Invokers.until(type, Integer.valueOf(pass), exceptions);
+    }
+
+    public static <T> Function<T[], T> invokerUntil(Class<T> type, long pass) {
+        return invokerUntil(type, pass, ExceptionHandling.PROPAGATE);
+    }
+
+    public static <T> Function<T[], T> invokerUntil(Class<T> type, long pass, ExceptionHandling exceptions) {
+        return Invokers.until(type, Long.valueOf(pass), exceptions);
+    }
+
+    public static <T> Function<T[], T> invokerUntil(Class<T> type, float pass) {
+        return invokerUntil(type, pass, ExceptionHandling.PROPAGATE);
+    }
+
+    public static <T> Function<T[], T> invokerUntil(Class<T> type, float pass, ExceptionHandling exceptions) {
+        return Invokers.until(type, Float.valueOf(pass), exceptions);
+    }
+
+    public static <T> Function<T[], T> invokerUntil(Class<T> type, double pass) {
+        return invokerUntil(type, pass, ExceptionHandling.PROPAGATE);
+    }
+
+    public static <T> Function<T[], T> invokerUntil(Class<T> type, double pass, ExceptionHandling exceptions) {
+        return Invokers.until(type, Double.valueOf(pass), exceptions);
     }
 
     /** An event whose invoker {@code invokerFactory} makes from the array of listeners. */
@@ -75,5 +111,35 @@ public final class EventFactory {
 
     /** Fabric rebuilds every invoker here; Embroidery's are rebuilt whenever a listener comes. */
     public static void invalidate() {
+    }
+
+    /** How an invoker made by behavior combines the listeners' answers. */
+    public enum Behavior {
+        /** Every listener, returning nothing. */
+        INVOKE_ALL,
+        /** The first answer that isn't null; else null. */
+        FIRST_NON_NULL,
+        /** The listeners until one answers false: then false; else true. */
+        STOP_ON_FALSE,
+        /** The listeners until one answers true: then true; else false. */
+        STOP_ON_TRUE,
+        /** Every listener: true if all answered true. */
+        ALL_TRUE,
+        /** Every listener: true if any answered true. */
+        ANY_TRUE,
+        /** Every listener, each given what the one before returned, in the parameter of the return type. */
+        CHAIN
+    }
+
+    /** What an invoker made by behavior does with a listener's exception (an Error is always passed on). */
+    public enum ExceptionHandling {
+        /** Passed on at once. */
+        PROPAGATE,
+        /** Skipped, as if the listener had passed. */
+        SUPPRESS,
+        /** Skipped, and logged. */
+        SUPPRESS_AND_LOG,
+        /** Skipped until the others are done, then thrown, later ones added as suppressed. */
+        ADD_SUPPRESSED
     }
 }

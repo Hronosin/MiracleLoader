@@ -1,5 +1,6 @@
 package io.github.hronosin.miracle.embroidery;
 
+import io.github.hronosin.miracle.rgct.Here;
 import io.github.hronosin.miracle.rgct.Redirect;
 import io.github.hronosin.miracle.rgct.Rgct;
 import io.github.hronosin.miracle.toolchain.Vicar;
@@ -37,6 +38,7 @@ final class Stitches {
     private static final String SERVER = "net.minecraft.server.MinecraftServer";
     private static final String SERVER_LEVEL = "net.minecraft.server.level.ServerLevel";
     private static final String GAME_MODE = "net.minecraft.server.level.ServerPlayerGameMode";
+    private static final String MP_GAME_MODE = "net.minecraft.client.multiplayer.MultiPlayerGameMode";
     private static final String GGE = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;";
     private static final String GGE_DT = "(" + GGE + "Lnet/minecraft/client/DeltaTracker;)V";
     private static final String HUD = "net.minecraft.client.gui.Hud";
@@ -101,6 +103,7 @@ final class Stitches {
         lifecycle(rgct, p, done);
         ticks(rgct, p, client, done);
         players(rgct, p, client, done);
+        interactions(rgct, p, client, done);
         selvage(rgct, p, client, done);
         networking(rgct, p, client, done);
         commands(rgct, p, client, done);
@@ -546,7 +549,7 @@ final class Stitches {
                             (ServerPlayer) ctx.arg(0), (ServerPlayer) ctx.self(), (Boolean) ctx.arg(1)));
             done.add("players copied");
         }
-        if (p.names("event/player/AttackBlockCallback", "EVENT")) {
+        if (p.names("event/player/AttackBlockCallback") || p.names("block/BlockAttackInteractionAware")) {
             rgct.target(GAME_MODE)
                     .method("handleBlockBreakAction", "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/network/protocol/game/"
                             + "ServerboundPlayerActionPacket$Action;Lnet/minecraft/core/Direction;II)V")
@@ -556,14 +559,18 @@ final class Stitches {
                         }
                     });
             if (client) {
-                rgct.target("net.minecraft.client.multiplayer.MultiPlayerGameMode")
-                        .method("startDestroyBlock", "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z")
-                        .interceptHead(ctx -> {
-                            Boolean r = Hands.attackOnClient(ctx.arg(0), ctx.arg(1));
-                            if (r != null) {
-                                ctx.cancel(r);
-                            }
-                        });
+                // as Fabric: where the game first asks for the abilities, its own refusals said (and in creative, each tick held)
+                Rgct.Call abilities = Rgct.call("net.minecraft.client.player.LocalPlayer", "getAbilities", "()Lnet/minecraft/world/entity/player/Abilities;");
+                for (String m : new String[]{"startDestroyBlock", "continueDestroyBlock"}) {
+                    boolean continuing = m.startsWith("continue");
+                    rgct.target(MP_GAME_MODE).method(m, "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z")
+                            .interceptCall(abilities, 0, ctx -> {
+                                Boolean r = Grips.Client.attackBlock(ctx.self(), ctx.arg(0), ctx.arg(1), continuing);
+                                if (r != null) {
+                                    ctx.cancel(r);
+                                }
+                            });
+                }
             }
             done.add("block attacks");
         }
@@ -583,6 +590,224 @@ final class Stitches {
                             ctx -> Hands.afterBreak(ctx.self(), ctx.arg(0), true))
                     .interceptReturn(ctx -> Hands.afterBreak(ctx.self(), ctx.arg(0), false));
             done.add("block breaking");
+        }
+    }
+
+    private static final String PLAYER_D = "Lnet/minecraft/world/entity/player/Player;";
+    private static final String LEVEL_D = "Lnet/minecraft/world/level/Level;";
+    private static final String HAND_D = "Lnet/minecraft/world/InteractionHand;";
+    private static final String RESULT_D = "Lnet/minecraft/world/InteractionResult;";
+    private static final String STACK_D = "Lnet/minecraft/world/item/ItemStack;";
+    private static final String BHR_D = "Lnet/minecraft/world/phys/BlockHitResult;";
+    private static final String GAME_LISTENER = "net.minecraft.server.network.ServerGamePacketListenerImpl";
+
+    /**
+     * Fabric's interaction events (the module whole but for block attacks and breaks, in
+     * {@link #players}): where Fabric's mixins fire them, each only when a mod names it.
+     */
+    private static void interactions(Rgct rgct, Pattern p, boolean client, List<String> done) {
+        String ev = "event/player/";
+        if (p.names(ev + "UseBlockCallback")) {
+            rgct.target(GAME_MODE).method("useItemOn", "(" + SERVER_PLAYER_D + LEVEL_D + STACK_D + HAND_D + BHR_D + ")" + RESULT_D)
+                    .interceptHead(ctx -> {
+                        Object r = Grips.useBlock(ctx.arg(0), ctx.arg(1), ctx.arg(3), ctx.arg(4));
+                        if (r != null) {
+                            ctx.cancel(r);
+                        }
+                    });
+            if (client) {
+                rgct.target(MP_GAME_MODE).method("useItemOn", "(Lnet/minecraft/client/player/LocalPlayer;" + HAND_D + BHR_D + ")" + RESULT_D)
+                        .interceptCall(Rgct.call(MP_GAME_MODE, "startPrediction", "(Lnet/minecraft/client/multiplayer/ClientLevel;"
+                                + "Lnet/minecraft/client/multiplayer/prediction/PredictiveAction;)V"), ctx -> {
+                            Object r = Grips.Client.useBlock(ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2));
+                            if (r != null) {
+                                ctx.cancel(r);
+                            }
+                        });
+            }
+            done.add("blocks used");
+        }
+        if (p.names(ev + "UseItemCallback")) {
+            rgct.target(GAME_MODE).method("useItem", "(" + SERVER_PLAYER_D + LEVEL_D + STACK_D + HAND_D + ")" + RESULT_D)
+                    .interceptHead(ctx -> {
+                        Object r = Grips.useItem(ctx.arg(0), ctx.arg(1), ctx.arg(3));
+                        if (r != null) {
+                            ctx.cancel(r);
+                        }
+                    });
+            if (client) {
+                rgct.target(MP_GAME_MODE).method("useItem", "(" + PLAYER_D + HAND_D + ")" + RESULT_D)
+                        .interceptCall(Rgct.call(MP_GAME_MODE, "ensureHasSentCarriedItem", "()V"), 0, ctx -> {
+                            Object r = Grips.Client.useItem(ctx.self(), ctx.arg(0), ctx.arg(1));
+                            if (r != null) {
+                                ctx.cancel(r);
+                            }
+                        });
+            }
+            done.add("items used");
+        }
+        if (p.names(ev + "UseEntityCallback")) {
+            rgct.target(GAME_LISTENER).method("handleInteract", "(Lnet/minecraft/network/protocol/game/ServerboundInteractPacket;)V")
+                    .interceptCall(Rgct.call("net.minecraft.server.level.ServerPlayer", "getItemInHand", "(" + HAND_D + ")" + STACK_D), 0, ctx -> {
+                        if (Grips.useEntityOnServer(ctx.self(), ctx.arg(0), ctx.local("target"))) {
+                            ctx.cancel();
+                        }
+                    });
+            if (client) {
+                rgct.target("net.minecraft.client.Minecraft").method("startUseItem", "()V")
+                        .interceptCall(Rgct.call(MP_GAME_MODE, "interact", "(" + PLAYER_D + "Lnet/minecraft/world/entity/Entity;"
+                                + "Lnet/minecraft/world/phys/EntityHitResult;" + HAND_D + ")" + RESULT_D), ctx -> {
+                            if (Grips.Client.useEntity(ctx.local("hand"), ctx.local("swingAnimation"), ctx.local("entityHit"), ctx.local("entity"))) {
+                                ctx.cancel();
+                            }
+                        });
+            }
+            done.add("entities used");
+        }
+        if (p.names(ev + "AttackEntityCallback")) {
+            rgct.target("net.minecraft.world.entity.player.Player").method("attack", "(Lnet/minecraft/world/entity/Entity;)V")
+                    .interceptHead(ctx -> {
+                        if (Grips.attackOnServer(ctx.self(), ctx.arg(0))) {
+                            ctx.cancel();
+                        }
+                    });
+            if (client) {
+                rgct.target(MP_GAME_MODE).method("attack", "(" + PLAYER_D + "Lnet/minecraft/world/entity/Entity;)V")
+                        .interceptCall(Rgct.call("net.minecraft.client.multiplayer.ClientPacketListener", "send",
+                                "(Lnet/minecraft/network/protocol/Packet;)V"), 0, ctx -> {
+                            if (Grips.Client.attackEntity(ctx.arg(0), ctx.arg(1))) {
+                                ctx.cancel();
+                            }
+                        });
+            }
+            done.add("entities attacked");
+        }
+        String blockEvents = ev + "BlockEvents";
+        String state = "net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase";
+        if (p.names(blockEvents, "USE_ITEM_ON")) {
+            rgct.target(state).method("useItemOn", "(" + STACK_D + LEVEL_D + PLAYER_D + HAND_D + BHR_D + ")" + RESULT_D)
+                    .interceptHead(ctx -> {
+                        Object r = Grips.blockUsedWith(ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3), ctx.arg(4));
+                        if (r != null) {
+                            ctx.cancel(r);
+                        }
+                    });
+            done.add("blocks used with items");
+        }
+        if (p.names(blockEvents, "USE_WITHOUT_ITEM")) {
+            rgct.target(state).method("useWithoutItem", "(" + LEVEL_D + PLAYER_D + BHR_D + ")" + RESULT_D)
+                    .interceptHead(ctx -> {
+                        Object r = Grips.blockUsed(ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2));
+                        if (r != null) {
+                            ctx.cancel(r);
+                        }
+                    });
+            done.add("blocks used without");
+        }
+        String itemEvents = ev + "ItemEvents";
+        String stack = "net.minecraft.world.item.ItemStack";
+        String item = "net.minecraft.world.item.Item";
+        if (p.names(itemEvents, "USE")) {
+            rgct.target(stack).method("use", "(" + LEVEL_D + PLAYER_D + HAND_D + ")" + RESULT_D)
+                    .wrap(Rgct.call(item, "use", "(" + LEVEL_D + PLAYER_D + HAND_D + ")" + RESULT_D),
+                            (Object i, Object level, Object player, Object hand, Redirect.Call4<Object, Object, Object, Object, Object> original) -> {
+                                Object r = Grips.itemUsed(level, player, hand);
+                                return r != null ? r : original.call(i, level, player, hand);
+                            });
+            done.add("items used (theirs)");
+        }
+        if (p.names(itemEvents, "USE_ON")) {
+            rgct.target(stack).method("useOn", "(Lnet/minecraft/world/item/context/UseOnContext;)" + RESULT_D)
+                    .wrap(Rgct.call(item, "useOn", "(Lnet/minecraft/world/item/context/UseOnContext;)" + RESULT_D),
+                            (Object i, Object context, Redirect.Call2<Object, Object, Object> original) -> {
+                                Object r = Grips.itemUsedOn(context);
+                                return r != null ? r : original.call(i, context);
+                            });
+            done.add("items used on (theirs)");
+        }
+        String pick = ev + "PlayerPickItemEvents";
+        if (p.names(pick, "BLOCK")) {
+            rgct.target(GAME_LISTENER).method("handlePickItemFromBlock", "(Lnet/minecraft/network/protocol/game/ServerboundPickItemFromBlockPacket;)V")
+                    .wrap(Rgct.call("net.minecraft.world.level.block.state.BlockState", "getCloneItemStack",
+                                    "(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Z)" + STACK_D),
+                            (Object st, Object level, Object pos, Object data, Redirect.Call4<Object, Object, Object, Object, Object> original) -> {
+                                Here here = original.here();
+                                return Grips.pickBlock(here.self(), here.arg(0), st, () -> original.call(st, level, pos, data));
+                            });
+            done.add("blocks picked");
+        }
+        if (p.names(pick, "ENTITY")) {
+            rgct.target(GAME_LISTENER).method("handlePickItemFromEntity", "(Lnet/minecraft/network/protocol/game/ServerboundPickItemFromEntityPacket;)V")
+                    .wrap(Rgct.call("net.minecraft.world.entity.Entity", "getPickResult", "()" + STACK_D),
+                            (Object entity, Redirect.Call1<Object, Object> original) -> {
+                                Here here = original.here();
+                                return Grips.pickEntity(here.self(), here.arg(0), entity, () -> original.call(entity));
+                            });
+            done.add("entities picked");
+        }
+        if (p.names("entity/FakePlayer")) {
+            String adv = "net.minecraft.server.PlayerAdvancements";
+            rgct.target(adv).method("setPlayer", "(" + SERVER_PLAYER_D + ")V")
+                    .interceptHead(ctx -> {
+                        if (Grips.keepsOwner(ctx.arg(0))) {
+                            ctx.cancel();
+                        }
+                    });
+            rgct.target(adv).method("award", "(Lnet/minecraft/advancements/AdvancementHolder;Ljava/lang/String;)Z")
+                    .interceptHead(ctx -> {
+                        if (Grips.fakeAward(ctx.self())) {
+                            ctx.cancel(false);
+                        }
+                    });
+            rgct.target("net.minecraft.server.level.ServerPlayer")
+                    .method("calculateGameModeForNewPlayer", "(Lnet/minecraft/world/level/GameType;)Lnet/minecraft/world/level/GameType;")
+                    .interceptHead(ctx -> {
+                        Object survival = Grips.fakeGameMode(ctx.self());
+                        if (survival != null) {
+                            ctx.cancel(survival);
+                        }
+                    });
+            done.add("fake players");
+        }
+        if (!client) {
+            return;
+        }
+        String cp = "event/client/player/";
+        if (p.names(cp + "ClientPreAttackCallback")) {
+            String mc = "net.minecraft.client.Minecraft";
+            rgct.target(mc).method("handleKeybinds", "()V")
+                    .interceptCall(Rgct.call("net.minecraft.client.player.LocalPlayer", "isUsingItem", "()Z"), 0,
+                            ctx -> Grips.Client.preAttack(ctx.self()));
+            rgct.target(mc).method("startAttack", "()Z")
+                    .interceptHead(ctx -> {
+                        if (Grips.Client.attackStopped()) {
+                            ctx.cancel(false);
+                        }
+                    });
+            rgct.target(mc).method("continueAttack", "(Z)V")
+                    .interceptHead(ctx -> {
+                        if (Grips.Client.breakingStopped(ctx.self())) {
+                            ctx.cancel();
+                        }
+                    });
+            done.add("attacks asked first");
+        }
+        if (p.names(cp + "ClientPlayerBlockBreakEvents")) {
+            rgct.target(MP_GAME_MODE).method("destroyBlock", "(Lnet/minecraft/core/BlockPos;)Z")
+                    .interceptCall(Rgct.call("net.minecraft.world.level.block.Block", "destroy", "(Lnet/minecraft/world/level/LevelAccessor;"
+                                    + "Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V"),
+                            ctx -> Grips.Client.blockBroken(ctx.arg(0), ctx.local("oldState")));
+            done.add("blocks broken (client)");
+        }
+        if (p.names(cp + "ClientHotbarScrollEvents")) {
+            rgct.target("net.minecraft.client.MouseHandler").method("onScroll", "(JDD)V")
+                    .wrapVoid(Rgct.call("net.minecraft.world.entity.player.Inventory", "setSelectedSlot", "(I)V"),
+                            (Object inventory, Integer slot, Redirect.Do2<Object, Integer> original) -> {
+                                Here here = original.here();
+                                Grips.Client.scroll(inventory, slot, here.local("scaledXOffset"), here.local("scaledYOffset"),
+                                        s -> original.call(inventory, s));
+                            });
+            done.add("hotbar scrolls");
         }
     }
 

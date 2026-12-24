@@ -38,6 +38,11 @@ public final class PlayerBlockBreakEvents {
                 }
             });
 
+    static {
+        // as Fabric's own: the client may have broken more than the one block (a whole bed, a door): all of it is sent back
+        CANCELED.register(io.github.hronosin.miracle.embroidery.Grips::sendBackAround);
+    }
+
     private PlayerBlockBreakEvents() {
     }
 

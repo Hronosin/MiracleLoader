@@ -935,7 +935,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.37.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.38.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1614,6 +1614,11 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    lifecycle events: every public member is Fabric API's own, signature and all"
     expect embroidery-selftest "ok    lifecycle events: all of Fabric's is here"
     expect embroidery-selftest "ok    lifecycle events: nothing more, nothing less (90 members)"
+    expect embroidery-selftest "ok    Event and EventFactory: nothing more, nothing less (42 members)"
+    expect embroidery-selftest "ok    interaction events: nothing more, nothing less (58 members)"
+    expect embroidery-selftest "ok    ADD_SUPPRESSED: an answer that decides early still throws what was kept, the rest not asked"
+    expect embroidery-selftest "ok    CHAIN: each listener given what the one before returned, in the parameter of the return type; the value itself if nobody listens"
+    expect embroidery-selftest "ok    exceptions: SUPPRESS skips the listener, SUPPRESS_AND_LOG too, ADD_SUPPRESSED throws the first when all are done with the rest added, PROPAGATE at once, and an Error always goes on"
     expect embroidery-selftest "ok    BLOCK_ENTITY_UNLOAD: a pending tag taken out of a chunk is no block entity, and says nothing"
     expect embroidery-selftest "ok    a chunk holder's status forgotten goes by the object itself, the other kept"
     expect embroidery-selftest "ok    ALLOW_LOAD: the first no keeps the entity out, and nobody after is asked"
