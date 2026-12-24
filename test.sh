@@ -605,6 +605,11 @@ expect unknown "HERESY: 'smite' is not in the scripture."
 expect yukari "  Yukari, from a gap: \""
 out="$(cd "$CLI_HOME" && MIRACLE_YUKARI=0 "$JAVA" -jar "$ROOT/build/miracle.jar" smite 2>&1)"
 expect_not yukari-asleep "Yukari"
+for plain in "MIRACLE_REMARKS=0" "JDK_JAVA_OPTIONS=-Dmiracle.remarks=false"; do
+    out="$(cd "$CLI_HOME" && env "$plain" "$JAVA" -jar "$ROOT/build/miracle.jar" smite 2>&1)"
+    expect_not "yukari-asleep, plainly ($plain)" "Yukari"
+    expect "yukari-asleep, plainly ($plain)" "HERESY: 'smite' is not in the scripture."
+done
 
 (cd "$CLI_HOME/holy-hops" && MIRACLE_HOME="$CLI_HOME/cache" "$JAVA" -jar "$ROOT/build/miracle.jar" pray > "$CLI_HOME/pray.log" 2>&1); code=$?; out="$(cat "$CLI_HOME/pray.log")"
 expect_code pray-what 1
@@ -627,6 +632,12 @@ expect forge "'forge' is not a miracle command. Did you mean:"
 cli fast --seconds 1
 expect_code fast 0
 expect fast "The fast is over. You have built nothing, and you are better for it."
+# the plain name of the impatience: no pause either, with MIRACLE_IMPATIENT out of the way
+started=$(date +%s)
+out="$(cd "$CLI_HOME" && env -u MIRACLE_IMPATIENT MIRACLE_NO_PAUSES=1 "$JAVA" -jar "$ROOT/build/miracle.jar" fast --seconds 5 2>&1)"; code=$?
+expect_code fast-no-pauses 0
+expect fast-no-pauses "The fast is over. You have built nothing, and you are better for it."
+if [ $(( $(date +%s) - started )) -lt 4 ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL [fast-no-pauses]: MIRACLE_NO_PAUSES still paused"; fi
 
 cli tithe
 expect tithe "has been offered."
@@ -936,7 +947,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.39.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.39.1 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1749,6 +1760,21 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-witness "[Witness] on: every event"
     expect embroidery-witness "[Witness] UseBlockCallback.EVENT(null, null, null, null) 0 listeners => Pass"
     expect embroidery-witness "[Witness] ServerEntityEvents.ALLOW_LOAD(null, null, null, true) 2 listeners: #0 io.github.hronosin.miracle.embroidery.SelfTest (lambda) -> false; stopped by #0, 1 not asked => false"
+    # its plain name, MIRACLE_EVENT_LOG, narrowed to one event: that one said, the rest not
+    out="$(MIRACLE_EVENT_LOG=UseBlockCallback "$JAVA" -cp "build/miracle-loader.jar:build/miracle-toolchain.jar:build/opwgb.jar:build/miracle-embroidery.jar:$mccp" io.github.hronosin.miracle.embroidery.SelfTest 2>&1)"
+    code=$?
+    expect_code embroidery-event-log 0
+    expect embroidery-event-log " 0 failed"
+    expect embroidery-event-log "[Witness] on: events of UseBlockCallback"
+    expect embroidery-event-log "[Witness] UseBlockCallback.EVENT(null, null, null, null) 0 listeners => Pass"
+    expect_not embroidery-event-log "[Witness] ServerEntityEvents.ALLOW_LOAD"
+    # the properties come before the environment, the plain one too: -Dmiracle.eventLog over MIRACLE_WITNESS=0
+    out="$(MIRACLE_WITNESS=0 "$JAVA" -Dmiracle.eventLog=ServerEntityEvents -cp "build/miracle-loader.jar:build/miracle-toolchain.jar:build/opwgb.jar:build/miracle-embroidery.jar:$mccp" io.github.hronosin.miracle.embroidery.SelfTest 2>&1)"
+    code=$?
+    expect_code embroidery-event-log-property 0
+    expect embroidery-event-log-property "[Witness] on: events of ServerEntityEvents"
+    expect embroidery-event-log-property "[Witness] ServerEntityEvents.ALLOW_LOAD(null, null, null, true) 2 listeners"
+    expect_not embroidery-event-log-property "[Witness] UseBlockCallback.EVENT"
 fi
 
 # --- consecrate: installing into a (fake) Prism Launcher ------------------------------------

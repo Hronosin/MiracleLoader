@@ -153,11 +153,13 @@ Rules:
 | `MIRACLE_DICTIONARIES` | env | toolchain | dictionaries location; default `$MIRACLE_HOME/dictionaries` |
 | `MIRACLE_LOADER_JAR`, `-Dmiracle.loaderJar` | env, property | toolchain | the loader jar, instead of the one next to the toolchain |
 | `MIRACLE_TOOLCHAIN_JAR`, `-Dmiracle.toolchainJar` | env, property | toolchain | the library jar, likewise |
-| `MIRACLE_IMPATIENT=1` | env | toolchain | the rituals (5.4) skip every pause |
+| `MIRACLE_IMPATIENT=1`, plainly `MIRACLE_NO_PAUSES=1` | env | toolchain | the rituals (5.4) skip every pause |
 | `MODRINTH_TOKEN`; `GITHUB_TOKEN`, `GH_TOKEN` | env | toolchain | `ascend`'s credentials (5.1); never printed |
 | `MIRACLE_MODRINTH_API`, `MIRACLE_GITHUB_API` | env | toolchain | where `ascend` sends its requests (default `https://api.modrinth.com/v2`, `https://api.github.com`) |
 | `-Dmiracle.showCommand=true` | property | toolchain | `pray` prints the full game command line |
-| `MIRACLE_YUKARI=0`, `-Dmiracle.yukari=false` | env, property | toolchain | no remarks from Yukari after errors (7.4) |
+| `MIRACLE_YUKARI=0`, `-Dmiracle.yukari=false`; plainly `MIRACLE_REMARKS=0`, `-Dmiracle.remarks=false` | env, property | toolchain | no remarks from Yukari after errors (7.4) |
+| `MIRACLE_EMBROIDERY_JAR`, `-Dmiracle.embroideryJar` | env, property | toolchain | the Embroidery jar `lacuna` compares with, instead of the one next to the toolchain |
+| `MIRACLE_WITNESS`, `-Dmiracle.witness`; plainly `MIRACLE_EVENT_LOG`, `-Dmiracle.eventLog` | env, property | Embroidery | the witness: a log line per event fired (`1` for all, or names); the properties first, then the environment |
 | `PRISM_DATA` | env | `consecrate`, the build | Prism Launcher's data folder, when it isn't where Prism keeps it by default (5.2) |
 
 Toolchain properties (`-D...`) go to the JVM running `miracle.jar`; through the `miracle` wrapper, pass them in `JDK_JAVA_OPTIONS`, or use the environment variables.
@@ -395,7 +397,7 @@ Fetches the dictionaries for the given versions and patterns (4.1): the client j
 
 ### 5.4 Rituals
 
-Commands nobody needs, kept on purpose. They MUST NOT change anything outside the terminal. `MIRACLE_IMPATIENT=1` removes their pauses.
+Commands nobody needs, kept on purpose. They MUST NOT change anything outside the terminal. `MIRACLE_IMPATIENT=1` (plainly `MIRACLE_NO_PAUSES=1`) removes their pauses.
 
 | command | does | exit |
 |---|---|---|
@@ -549,7 +551,7 @@ The game's output passes through byte for byte, stdin included (a server's conso
 | port taken | `FAILED TO BIND TO PORT`, `Address already in use` | no |
 | out of memory | `java.lang.OutOfMemoryError` | no |
 
-**Yukari.** After a heresy, a file system error or a death, Yukari Yakumo remarks on it from a gap, on a line of its own starting with `  Yukari, from a gap:`. The remark comes after the plain explanation, never instead of it, and depends only on the error (the same error, the same remark). `MIRACLE_YUKARI=0` or `-Dmiracle.yukari=false` silences her.
+**Yukari.** After a heresy, a file system error or a death, Yukari Yakumo remarks on it from a gap, on a line of its own starting with `  Yukari, from a gap:`. The remark comes after the plain explanation, never instead of it, and depends only on the error (the same error, the same remark). `MIRACLE_YUKARI=0` or `-Dmiracle.yukari=false` (plainly `MIRACLE_REMARKS=0`, `-Dmiracle.remarks=false`) silences her.
 
 ## 8. The mod jar and the loader
 
@@ -854,7 +856,7 @@ It's a label read from the code, not a verdict: a mod that changes a rule only t
   - `ClientPreAttackCallback` in `Minecraft.handleKeybinds` before it first asks whether the player uses an item, when the attack key is down or was clicked (the clicks since the last tick); true stops that tick's `startAttack` (false) and `continueAttack` (breaking stopped). `ClientPlayerBlockBreakEvents.AFTER` where `MultiPlayerGameMode.destroyBlock` calls `Block.destroy`, with the state before. `ClientHotbarScrollEvents` around `MouseHandler.onScroll`'s `Inventory.setSelectedSlot`: `ALLOW` (any false keeps the slot), `BEFORE`, the move, `AFTER`, with the scaled scroll.
 - **Since 0.14** (with 1.39):
   - Conformance: `test-fixtures/fabric-api-members.txt` lists the public and protected api members of Fabric API 0.170.0 (26.4.1), one section per module Embroidery stands in for (generated with javap from Fabric's jar). The self-test lists Embroidery's public classes under `net/fabricmc/fabric/api/` from its jar (the variant baked for 26.4.1) and requires each to be Fabric's, with each public or protected member Fabric's, same name, descriptor and staticness. Deliberate exceptions are listed with a reason: `MeshQuadCollection.getQuads`/`getAll` give the game the mesh's baked quads (Fabric's give it empty lists and draw through its renderer; Applique draws through the game's).
-  - The witness. Switch: the `miracle.witness` system property, else `MIRACLE_WITNESS`. `1|true|on|all|*` for every event; `0|false|off`, empty or unset for none; otherwise names separated by commas or spaces: a holder class, a listener interface, or `Holder.FIELD`, simple, nested or qualified. Off, `Woven` wraps nothing and `Event.invoker()` is the factory's object. On, an event made while it's on has its invoker and listeners wrapped in proxies over the listener interface; per firing it logs `[Witness] <Holder.FIELD>(<args>) <n> listener(s): #i <class> -> <answer> | threw <exception>, ...[; stopped by #i, k not asked] => <result> | threw <exception> (from #i, rethrown)`, the arguments taken before the call and cut to 80 characters. In all-events mode an event not named shows 3 lines per span, then `fired N times in the last <span> (3 shown, M folded)`, the span 1 s, then 10 s after the first fold; exceptions are never folded. Calls, their order, answers and exception objects are unchanged (a listener throwing a checked exception it doesn't declare comes out wrapped in `UndeclaredThrowableException`, as through any proxy).
+  - The witness. Switch: the `miracle.witness` system property (plainly `miracle.eventLog`), else `MIRACLE_WITNESS` (plainly `MIRACLE_EVENT_LOG`). `1|true|on|all|*` for every event; `0|false|off`, empty or unset for none; otherwise names separated by commas or spaces: a holder class, a listener interface, or `Holder.FIELD`, simple, nested or qualified. Off, `Woven` wraps nothing and `Event.invoker()` is the factory's object. On, an event made while it's on has its invoker and listeners wrapped in proxies over the listener interface; per firing it logs `[Witness] <Holder.FIELD>(<args>) <n> listener(s): #i <class> -> <answer> | threw <exception>, ...[; stopped by #i, k not asked] => <result> | threw <exception> (from #i, rethrown)`, the arguments taken before the call and cut to 80 characters. In all-events mode an event not named shows 3 lines per span, then `fired N times in the last <span> (3 shown, M folded)`, the span 1 s, then 10 s after the first fold; exceptions are never folded. Calls, their order, answers and exception objects are unchanged (a listener throwing a checked exception it doesn't declare comes out wrapped in `UndeclaredThrowableException`, as through any proxy).
 - Networking: `PayloadTypeRegistry` keeps codecs per direction and phase; `CustomPacketPayload$1.findCodec` answers from them for the registered ids. `ServerPlayNetworking`/`ClientPlayNetworking` `registerGlobalReceiver` handlers are called for a payload of their type on the game thread (`handleCustomPayload` intercepted for those types only); `send`, `createClientboundPacket`/`createServerboundPacket` make the game's custom payload packets. On join each side sends `minecraft:register` with its receivers' ids.
 - `KeyMappingHelper.registerKeyMapping` adds the key to `Options.keyMappings` at the head of `Options.load`; `getBoundKeyOf` reads it. `HudElementRegistry` adds elements first, last, or before/after one of the 24 `VanillaHudElements`, drawn around the vanilla element's call in `Hud`. `PictureInPictureRendererRegistry` factories' renderers are added to `GameRenderer`'s list (`modifyResult` of its `List.of`). `ResourceLoader.registerReloadListener`: client listeners added to `ReloadableResourceManager.createReload`'s list, server ones to `ReloadableServerResources.listeners()`.
 - `META-INF/embroidery/opens.txt`: Fabric API 26.3's transitive access widener lines (data generation's left out), as `<accessible|extendable|mutable> <class|field|method> <class> [<name> <descriptor>]`; each line whose class (or member) a translated mod names is a `sesame`.

@@ -5,7 +5,8 @@ import java.util.List;
 /**
  * The youkai of boundaries has opinions about your errors. She peeks out of a gap after the
  * plain explanation (never instead of it) with a remark of her own; the same error always gets the
- * same remark, so output stays repeatable. MIRACLE_YUKARI=0 (or -Dmiracle.yukari=false) closes the
+ * same remark, so output stays repeatable. MIRACLE_YUKARI=0 (or -Dmiracle.yukari=false; plainly,
+ * MIRACLE_REMARKS=0 or -Dmiracle.remarks=false) closes the
  * gap, for scripts and for people who'd rather not be teased by a thousand-year-old youkai.
  */
 final class Yukari {
@@ -33,8 +34,13 @@ final class Yukari {
     }
 
     static boolean awake() {
-        String env = System.getenv("MIRACLE_YUKARI");
-        return !"0".equals(env) && !"false".equalsIgnoreCase(env) && !"false".equalsIgnoreCase(System.getProperty("miracle.yukari"));
+        for (String v : new String[] {System.getenv("MIRACLE_YUKARI"), System.getenv("MIRACLE_REMARKS"),
+                System.getProperty("miracle.yukari"), System.getProperty("miracle.remarks")}) {
+            if ("0".equals(v) || "false".equalsIgnoreCase(v)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Her remark on a heresy (a mistake in how the toolchain was used). */

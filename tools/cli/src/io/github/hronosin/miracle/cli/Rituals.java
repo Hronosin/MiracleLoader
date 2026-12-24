@@ -16,7 +16,8 @@ import java.util.stream.Stream;
  * the "plenty you don't" part, done on purpose. None of them touch anything outside your project
  * and cache, and only {@code exorcise --yes} deletes anything at all.
  *
- * <p>{@code MIRACLE_IMPATIENT=1} skips every pause (for scripts, tests, and the impatient).
+ * <p>{@code MIRACLE_IMPATIENT=1} (plainly, {@code MIRACLE_NO_PAUSES=1}) skips every pause (for scripts, tests,
+ * and the impatient).
  */
 final class Rituals {
 
@@ -200,7 +201,7 @@ final class Rituals {
     // --- shared ---------------------------------------------------------------------------------
 
     static void pause(long millis) throws InterruptedException {
-        if (!"1".equals(System.getenv("MIRACLE_IMPATIENT"))) {
+        if (!"1".equals(System.getenv("MIRACLE_IMPATIENT")) && !"1".equals(System.getenv("MIRACLE_NO_PAUSES"))) {
             Thread.sleep(millis);
         }
     }

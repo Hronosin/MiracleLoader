@@ -23,7 +23,7 @@ import java.util.function.LongSupplier;
  * Embroidery's witness: one line per event fired, for whoever ports a Fabric mod and finds that
  * something doesn't happen. Which event, with what, how many listened, what each answered (or
  * threw), who stopped it and what came back. Asked for with {@code -Dmiracle.witness=...} or
- * {@code MIRACLE_WITNESS=...}: {@code 1} (or {@code all}) for every event, or names, comma
+ * {@code MIRACLE_WITNESS=...} (plainly, {@code -Dmiracle.eventLog} or {@code MIRACLE_EVENT_LOG}): {@code 1} (or {@code all}) for every event, or names, comma
  * separated: a holder ({@code ServerTickEvents}), a listener interface ({@code UseBlockCallback}),
  * an event ({@code ServerTickEvents.END_SERVER_TICK}). Off, nothing is wrapped: an event's invoker
  * is the one its factory made. On, the invoker and its listeners are wrapped in proxies that only
@@ -40,8 +40,19 @@ public final class Witness {
     private static final int CUT = 80;
 
     /** What was asked for; null when the witness is off. */
-    private static volatile Spec spec = Spec.parse(System.getProperty("miracle.witness", System.getenv("MIRACLE_WITNESS")));
+    private static volatile Spec spec = Spec.parse(asked());
     private static volatile LongSupplier clock = System::currentTimeMillis;
+
+    /** The switch: the properties first, then the environment; each under its name and its plain one. */
+    static String asked() {
+        for (String v : new String[] {System.getProperty("miracle.witness"), System.getProperty("miracle.eventLog"),
+                System.getenv("MIRACLE_WITNESS"), System.getenv("MIRACLE_EVENT_LOG")}) {
+            if (v != null) {
+                return v;
+            }
+        }
+        return null;
+    }
     private static volatile boolean ownClock;
     private static final ConcurrentLinkedQueue<Seen> FOLDING = new ConcurrentLinkedQueue<>();
     private static final ThreadLocal<ArrayDeque<Firing>> FIRING = ThreadLocal.withInitial(ArrayDeque::new);
