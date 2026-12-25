@@ -1,0 +1,12 @@
+{
+  "values": [
+    {
+      "id": "minecraft:item_frame",
+      "required": false
+    },
+    {
+      "id": "minecraft:glow_item_frame",
+      "required": false
+    }
+  ]
+}

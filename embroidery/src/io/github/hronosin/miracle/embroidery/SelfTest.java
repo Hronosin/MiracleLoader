@@ -10,6 +10,7 @@ import net.fabricmc.fabric.api.client.renderer.v1.model.ModelHelper;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.EventFactory;
 import net.fabricmc.fabric.api.resource.v1.reloader.ResourceReloaderKeys;
+import net.fabricmc.fabric.api.util.EventResult;
 import net.fabricmc.fabric.api.util.TriState;
 import net.fabricmc.fabric.api.item.v1.BlockTransformerHelper;
 import net.fabricmc.fabric.api.item.v1.DefaultItemComponentEvents;
@@ -21,7 +22,9 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.TooltipProvider;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -250,6 +253,13 @@ final class SelfTest {
         variants();
         vessels();
         lookups();
+        screenInput();
+        messages();
+        recipeSync();
+        dyes();
+        items();
+        tags();
+        packetContexts();
         wholeModules();
         fabricApi();
         witness();
@@ -560,6 +570,414 @@ final class SelfTest {
                 net/fabricmc/fabric/api/entity/event/v1/ServerPlayerEvents$Leave onLeave(Lnet/minecraft/server/level/ServerPlayer;)V
             """;
 
+    /** Fabric API 0.170.0's ScreenKeyboardEvents and ScreenMouseEvents (fabric-screen-api-v1 6.0.9), as its jar lists them. */
+    private static final String FABRIC_SCREEN_INPUT = """
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents static afterCharType(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents static afterKeyPress(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents static afterKeyRelease(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents static allowCharType(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents static allowKeyPress(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents static allowKeyRelease(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents static beforeCharType(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents static beforeKeyPress(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents static beforeKeyRelease(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents$AfterCharType afterCharType(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/CharacterEvent;)V
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents$AfterKeyPress afterKeyPress(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/KeyEvent;)V
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents$AfterKeyRelease afterKeyRelease(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/KeyEvent;)V
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents$AllowCharType allowCharType(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/CharacterEvent;)Z
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents$AllowKeyPress allowKeyPress(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/KeyEvent;)Z
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents$AllowKeyRelease allowKeyRelease(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/KeyEvent;)Z
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents$BeforeCharType beforeCharType(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/CharacterEvent;)V
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents$BeforeKeyPress beforeKeyPress(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/KeyEvent;)V
+                net/fabricmc/fabric/api/client/screen/v1/ScreenKeyboardEvents$BeforeKeyRelease beforeKeyRelease(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/KeyEvent;)V
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents static afterMouseClick(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents static afterMouseDrag(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents static afterMouseRelease(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents static afterMouseScroll(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents static allowMouseClick(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents static allowMouseDrag(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents static allowMouseRelease(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents static allowMouseScroll(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents static beforeMouseClick(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents static beforeMouseDrag(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents static beforeMouseRelease(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents static beforeMouseScroll(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents$AfterMouseClick afterMouseClick(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/MouseButtonEvent;Z)Z
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents$AfterMouseDrag afterMouseDrag(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/MouseButtonEvent;DDZ)Z
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents$AfterMouseRelease afterMouseRelease(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/MouseButtonEvent;Z)Z
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents$AfterMouseScroll afterMouseScroll(Lnet/minecraft/client/gui/screens/Screen;DDDDZ)Z
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents$AllowMouseClick allowMouseClick(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/MouseButtonEvent;)Z
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents$AllowMouseDrag allowMouseDrag(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/MouseButtonEvent;DD)Z
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents$AllowMouseRelease allowMouseRelease(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/MouseButtonEvent;)Z
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents$AllowMouseScroll allowMouseScroll(Lnet/minecraft/client/gui/screens/Screen;DDDD)Z
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents$BeforeMouseClick beforeMouseClick(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/MouseButtonEvent;)V
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents$BeforeMouseDrag beforeMouseDrag(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/MouseButtonEvent;DD)V
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents$BeforeMouseRelease beforeMouseRelease(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/input/MouseButtonEvent;)V
+                net/fabricmc/fabric/api/client/screen/v1/ScreenMouseEvents$BeforeMouseScroll beforeMouseScroll(Lnet/minecraft/client/gui/screens/Screen;DDDD)V
+            """;
+
+    /** Fabric API 0.170.0's message module (fabric-message-api-v1 7.1.5), every class of it, as its jar lists them. */
+    private static final String FABRIC_MESSAGE = """
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents field ALLOW_CHAT Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents field ALLOW_GAME Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents field ALLOW_SUBTITLE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents field ALLOW_TITLE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents field CHAT Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents field CHAT_CANCELED Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents field CLEAR_TITLES Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents field GAME Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents field GAME_CANCELED Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents field MODIFY_GAME Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents field MODIFY_SUBTITLE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents field MODIFY_TITLE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents field SUBTITLE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents field SUBTITLE_CANCELED Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents field TITLE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents field TITLE_CANCELED Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$AllowChat allowReceiveChatMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/PlayerChatMessage;Lcom/mojang/authlib/GameProfile;Lnet/minecraft/network/chat/ChatType$Bound;Ljava/time/Instant;)Z
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$AllowGame allowReceiveGameMessage(Lnet/minecraft/network/chat/Component;Z)Z
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$AllowSubtitle allowReceiveSubtitle(Lnet/minecraft/network/chat/Component;)Z
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$AllowTitle allowReceiveTitle(Lnet/minecraft/network/chat/Component;)Z
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$Chat onReceiveChatMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/PlayerChatMessage;Lcom/mojang/authlib/GameProfile;Lnet/minecraft/network/chat/ChatType$Bound;Ljava/time/Instant;)V
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$ChatCanceled onReceiveChatMessageCanceled(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/PlayerChatMessage;Lcom/mojang/authlib/GameProfile;Lnet/minecraft/network/chat/ChatType$Bound;Ljava/time/Instant;)V
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$ClearTitles onClearTitles(Z)V
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$Game onReceiveGameMessage(Lnet/minecraft/network/chat/Component;Z)V
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$GameCanceled onReceiveGameMessageCanceled(Lnet/minecraft/network/chat/Component;Z)V
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$ModifyGame modifyReceivedGameMessage(Lnet/minecraft/network/chat/Component;Z)Lnet/minecraft/network/chat/Component;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$ModifySubtitle modifyReceivedSubtitle(Lnet/minecraft/network/chat/Component;)Lnet/minecraft/network/chat/Component;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$ModifyTitle modifyReceivedTitle(Lnet/minecraft/network/chat/Component;)Lnet/minecraft/network/chat/Component;
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$Subtitle onReceiveSubtitle(Lnet/minecraft/network/chat/Component;)V
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$SubtitleCanceled onReceiveSubtitleCanceled(Lnet/minecraft/network/chat/Component;)V
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$Title onReceiveTitle(Lnet/minecraft/network/chat/Component;)V
+                net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$TitleCanceled onReceiveTitleCanceled(Lnet/minecraft/network/chat/Component;)V
+                net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents field ALLOW_CHAT Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents field ALLOW_COMMAND Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents field CHAT Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents field CHAT_CANCELED Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents field COMMAND Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents field COMMAND_CANCELED Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents field MODIFY_CHAT Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents field MODIFY_COMMAND Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$AllowChat allowSendChatMessage(Ljava/lang/String;)Z
+                net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$AllowCommand allowSendCommandMessage(Ljava/lang/String;)Z
+                net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$Chat onSendChatMessage(Ljava/lang/String;)V
+                net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$ChatCanceled onSendChatMessageCanceled(Ljava/lang/String;)V
+                net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$Command onSendCommandMessage(Ljava/lang/String;)V
+                net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$CommandCanceled onSendCommandMessageCanceled(Ljava/lang/String;)V
+                net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$ModifyChat modifySendChatMessage(Ljava/lang/String;)Ljava/lang/String;
+                net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$ModifyCommand modifySendCommandMessage(Ljava/lang/String;)Ljava/lang/String;
+                net/fabricmc/fabric/api/message/v1/ServerMessageDecoratorEvent field CONTENT_PHASE Lnet/minecraft/resources/Identifier;
+                net/fabricmc/fabric/api/message/v1/ServerMessageDecoratorEvent field EVENT Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/message/v1/ServerMessageDecoratorEvent field STYLING_PHASE Lnet/minecraft/resources/Identifier;
+                net/fabricmc/fabric/api/message/v1/ServerMessageEvents field ALLOW_CHAT_MESSAGE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/message/v1/ServerMessageEvents field ALLOW_COMMAND_MESSAGE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/message/v1/ServerMessageEvents field ALLOW_GAME_MESSAGE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/message/v1/ServerMessageEvents field CHAT_MESSAGE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/message/v1/ServerMessageEvents field COMMAND_MESSAGE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/message/v1/ServerMessageEvents field GAME_MESSAGE Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/message/v1/ServerMessageEvents$AllowChatMessage allowChatMessage(Lnet/minecraft/network/chat/PlayerChatMessage;Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/network/chat/ChatType$Bound;)Z
+                net/fabricmc/fabric/api/message/v1/ServerMessageEvents$AllowCommandMessage allowCommandMessage(Lnet/minecraft/network/chat/PlayerChatMessage;Lnet/minecraft/commands/CommandSourceStack;Lnet/minecraft/network/chat/ChatType$Bound;)Z
+                net/fabricmc/fabric/api/message/v1/ServerMessageEvents$AllowGameMessage allowGameMessage(Lnet/minecraft/server/MinecraftServer;Lnet/minecraft/network/chat/Component;Z)Z
+                net/fabricmc/fabric/api/message/v1/ServerMessageEvents$ChatMessage onChatMessage(Lnet/minecraft/network/chat/PlayerChatMessage;Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/network/chat/ChatType$Bound;)V
+                net/fabricmc/fabric/api/message/v1/ServerMessageEvents$CommandMessage onCommandMessage(Lnet/minecraft/network/chat/PlayerChatMessage;Lnet/minecraft/commands/CommandSourceStack;Lnet/minecraft/network/chat/ChatType$Bound;)V
+                net/fabricmc/fabric/api/message/v1/ServerMessageEvents$GameMessage onGameMessage(Lnet/minecraft/server/MinecraftServer;Lnet/minecraft/network/chat/Component;Z)V
+            """;
+
+    /** Fabric API 0.170.0's recipe sync and recipe access (fabric-recipe-api-v1 10.0.26; its custom ingredients aren't here), as its jar lists them. */
+    private static final String FABRIC_RECIPE_SYNC = """
+                net/fabricmc/fabric/api/client/recipe/v1/sync/ClientRecipeSynchronizedEvent field EVENT Lnet/fabricmc/fabric/api/event/Event;
+                net/fabricmc/fabric/api/client/recipe/v1/sync/ClientRecipeSynchronizedEvent onRecipesSynchronized(Lnet/minecraft/client/Minecraft;Lnet/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes;)V
+                net/fabricmc/fabric/api/recipe/v1/FabricRecipeAccess getSynchronizedRecipes()Lnet/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes;
+                net/fabricmc/fabric/api/recipe/v1/FabricRecipeManager getAllMatches(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/item/crafting/RecipeInput;Lnet/minecraft/world/level/Level;)Ljava/util/stream/Stream;
+                net/fabricmc/fabric/api/recipe/v1/FabricRecipeManager getAllOfType(Lnet/minecraft/world/item/crafting/RecipeType;)Ljava/util/Collection;
+                net/fabricmc/fabric/api/recipe/v1/sync/RecipeSynchronization field RECIPE_SYNC_EVENT_PHASE Lnet/minecraft/resources/Identifier;
+                net/fabricmc/fabric/api/recipe/v1/sync/RecipeSynchronization static synchronizeRecipeSerializer(Lnet/minecraft/world/item/crafting/RecipeSerializer;)V
+                net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes getAllMatches(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/item/crafting/RecipeInput;Lnet/minecraft/world/level/Level;)Ljava/util/stream/Stream;
+                net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes getAllOfType(Lnet/minecraft/world/item/crafting/RecipeType;)Ljava/util/Collection;
+                net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes getFirstMatch(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/item/crafting/RecipeInput;Lnet/minecraft/world/level/Level;)Ljava/util/Optional;
+                net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes getFirstMatch(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/item/crafting/RecipeInput;Lnet/minecraft/world/level/Level;Lnet/minecraft/resources/ResourceKey;)Ljava/util/Optional;
+                net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes getFirstMatch(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/item/crafting/RecipeInput;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/crafting/RecipeHolder;)Ljava/util/Optional;
+                net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes get(Lnet/minecraft/resources/ResourceKey;)Lnet/minecraft/world/item/crafting/RecipeHolder;
+                net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes get(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/resources/ResourceKey;)Lnet/minecraft/world/item/crafting/RecipeHolder;
+                net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes recipes()Ljava/util/Collection;
+            """;
+
+    // --- screens' keyboard and mouse, messages, recipe sync ------------------------------------------
+
+    /** A screen made without a running game (no Minecraft, no font): enough to key its events. */
+    private static net.minecraft.client.gui.screens.Screen screen(String title) {
+        return new net.minecraft.client.gui.screens.Screen(null, null, net.minecraft.network.chat.Component.literal(title)) {
+        };
+    }
+
+    /**
+     * ScreenKeyboardEvents and ScreenMouseEvents: their shapes, and Scenes' hooks around the
+     * screen's own answer, as Fabric's: a no consumes the input, the Afters are told and may consume.
+     */
+    private static void screenInput() throws IOException {
+        conformance("screens' keyboard and mouse events", FABRIC_SCREEN_INPUT, 42);
+        check("a null screen has no events (Fabric's message)",
+                throwsWith(() -> net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents.allowKeyPress(null), "Screen cannot be null")
+                        && throwsWith(() -> net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.afterMouseScroll(null), "Screen cannot be null"));
+        var s = screen("one");
+        var other = screen("two");
+        List<String> calls = new ArrayList<>();
+        Object answer = Scenes.keyPressed(s, null, (sc, e) -> {
+            calls.add("screen");
+            return false;
+        });
+        check("a screen never initialized is just asked (no events of its own yet)", calls.equals(List.of("screen")) && Boolean.FALSE.equals(answer));
+        var kb = net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents.class;
+        Scenes events = Scenes.of(s);
+        events.allowKeyPress.register((sc, e) -> calls.add("allow1"));
+        events.beforeKeyPress.register((sc, e) -> calls.add("before"));
+        events.afterKeyPress.register((sc, e) -> calls.add("after"));
+        Scenes.of(other).beforeKeyPress.register((sc, e) -> calls.add("other's"));
+        calls.clear();
+        answer = Scenes.keyPressed(s, null, (sc, e) -> {
+            calls.add("screen");
+            return false;
+        });
+        check("a key: allowed, then before, the screen, after; the screen's answer stands",
+                calls.equals(List.of("allow1", "before", "screen", "after")) && Boolean.FALSE.equals(answer));
+        check("the getters give the screen's own events", net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents.allowKeyPress(s) == events.allowKeyPress
+                && net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.afterMouseDrag(s) == events.afterMouseDrag && kb != null);
+        events.allowKeyPress.register((sc, e) -> {
+            calls.add("no");
+            return false;
+        });
+        events.allowKeyPress.register((sc, e) -> calls.add("unasked"));
+        calls.clear();
+        answer = Scenes.keyPressed(s, null, (sc, e) -> {
+            calls.add("screen");
+            return false;
+        });
+        check("a no consumes the key: the next isn't asked, nor the screen, nor before or after; true",
+                calls.equals(List.of("allow1", "no")) && Boolean.TRUE.equals(answer));
+        calls.clear();
+        events.allowCharType.register((sc, e) -> calls.add("char allowed"));
+        events.afterCharType.register((sc, e) -> calls.add("char after"));
+        events.allowKeyRelease.register((sc, e) -> calls.add("release allowed"));
+        Scenes.charTyped(s, null, (sc, e) -> calls.add("typed"));
+        Scenes.keyReleased(s, null, (sc, e) -> calls.add("released"));
+        check("typing and releasing have events of their own", calls.equals(List.of("char allowed", "typed", "char after", "release allowed", "released")));
+
+        List<Object> told = new ArrayList<>();
+        events.afterMouseClick.register((sc, e, consumed) -> {
+            told.add(consumed);
+            return true;
+        });
+        events.afterMouseClick.register((sc, e, consumed) -> {
+            told.add(consumed);
+            return false;
+        });
+        answer = Scenes.mouseClicked(s, null, false, (sc, e, d) -> false);
+        check("after a click: each told whether it's consumed so far; one saying it consumed it makes it so",
+                told.equals(List.of(false, true)) && Boolean.TRUE.equals(answer));
+        told.clear();
+        events.allowMouseScroll.register((sc, x, y, h, v) -> {
+            told.add(x + "," + y + "," + h + "," + v);
+            return true;
+        });
+        events.afterMouseScroll.register((sc, x, y, h, v, consumed) -> {
+            told.add(consumed);
+            return false;
+        });
+        answer = Scenes.mouseScrolled(s, 1.0, 2.0, 3.0, 4.0, (sc, x, y, h, v) -> true);
+        check("a scroll: its amounts asked about, the screen's consuming told after", told.equals(List.of("1.0,2.0,3.0,4.0", true))
+                && Boolean.TRUE.equals(answer));
+        told.clear();
+        events.allowMouseDrag.register((sc, e, dx, dy) -> dx < 10);
+        events.beforeMouseDrag.register((sc, e, dx, dy) -> told.add("drag " + dx));
+        Object far = Scenes.mouseDragged(s, null, 20.0, 0.0, (sc, e, dx, dy) -> {
+            told.add("dragged");
+            return false;
+        });
+        Object near = Scenes.mouseDragged(s, null, 5.0, 0.0, (sc, e, dx, dy) -> {
+            told.add("dragged");
+            return false;
+        });
+        check("a drag refused is consumed unseen; one allowed reaches the screen", Boolean.TRUE.equals(far) && Boolean.FALSE.equals(near)
+                && told.equals(List.of("drag 5.0", "dragged")));
+        told.clear();
+        events.allowMouseRelease.register((sc, e) -> false);
+        events.afterMouseRelease.register((sc, e, consumed) -> told.add("released after"));
+        answer = Scenes.mouseReleased(s, null, (sc, e) -> told.add("released"));
+        check("a release refused: true, nobody else told", Boolean.TRUE.equals(answer) && told.isEmpty());
+        calls.clear();
+        Scenes.keyPressed(other, null, (sc, e) -> false);
+        check("another screen's events are its own", calls.equals(List.of("other's")));
+    }
+
+    /** What the message events' listeners did, for messages(). */
+    private static final List<String> TOLD = new ArrayList<>();
+    private static String deny = "";
+
+    /** The message module: its shapes, and Tidings asking, changing, telling, or telling it's cancelled, as Fabric's. */
+    private static void messages() throws IOException {
+        conformance("message events", FABRIC_MESSAGE, 63);
+        var receive = net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.class;
+        var lit = (java.util.function.Function<String, net.minecraft.network.chat.Component>) net.minecraft.network.chat.Component::literal;
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register((m, o) -> {
+            TOLD.add("allow1 " + m.getString() + " " + o);
+            return !deny.equals("game");
+        });
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register((m, o) -> {
+            TOLD.add("allow2");
+            return true;
+        });
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.MODIFY_GAME.register((m, o) -> lit.apply(m.getString() + "!"));
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.MODIFY_GAME.register((m, o) -> lit.apply(m.getString() + "?"));
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((m, o) -> TOLD.add("game " + m.getString()));
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME_CANCELED.register((m, o) -> TOLD.add("cancelled " + m.getString()));
+        Object shown = Tidings.game(lit.apply("hi"), true);
+        check("a game message: allowed by all, changed in turn, told as changed, shown as changed",
+                TOLD.equals(List.of("allow1 hi true", "allow2", "game hi!?")) && "hi!?".equals(((net.minecraft.network.chat.Component) shown).getString()));
+        TOLD.clear();
+        deny = "game";
+        shown = Tidings.game(lit.apply("no"), false);
+        check("a game message refused: every Allow still asked (Fabric's ALL_TRUE), told it's cancelled, unchanged; not shown",
+                TOLD.equals(List.of("allow1 no false", "allow2", "cancelled no")) && shown == null && receive != null);
+        TOLD.clear();
+        deny = "";
+
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_TITLE.register(t -> !deny.equals("title"));
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.MODIFY_TITLE.register(t -> lit.apply("[" + t.getString() + "]"));
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.TITLE.register(t -> TOLD.add("title " + t.getString()));
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.TITLE_CANCELED.register(t -> TOLD.add("no title " + t.getString()));
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.SUBTITLE.register(t -> TOLD.add("subtitle " + t.getString()));
+        Tidings.title("hud", lit.apply("T"), (hud, t) -> TOLD.add("set " + ((net.minecraft.network.chat.Component) t).getString()));
+        Tidings.subtitle("hud", lit.apply("S"), (hud, t) -> TOLD.add("set " + ((net.minecraft.network.chat.Component) t).getString()));
+        deny = "title";
+        Tidings.title("hud", lit.apply("U"), (hud, t) -> TOLD.add("set " + ((net.minecraft.network.chat.Component) t).getString()));
+        deny = "";
+        check("titles: allowed, changed, told, set as changed; refused, told so, not set; subtitles their own",
+                TOLD.equals(List.of("title [T]", "set [T]", "subtitle S", "set S", "no title U")));
+        TOLD.clear();
+
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_CHAT.register((m, signed, sender, bound, at) -> !deny.equals("chat"));
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.CHAT.register((m, signed, sender, bound, at) -> TOLD.add("chat " + m.getString()));
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.CHAT_CANCELED.register((m, signed, sender, bound, at) -> TOLD.add("chat cancelled " + m.getString()));
+        boolean yes = Tidings.chat(lit.apply("a"), null, null, null, java.time.Instant.EPOCH);
+        deny = "chat";
+        boolean no = Tidings.chat(lit.apply("b"), null, null, null, java.time.Instant.EPOCH);
+        deny = "";
+        check("a chat message: shown and told, or refused and told it's cancelled", yes && !no
+                && TOLD.equals(List.of("chat a", "chat cancelled b")));
+        TOLD.clear();
+
+        net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.ALLOW_COMMAND.register(c -> {
+            TOLD.add("allow " + c);
+            return !c.startsWith("ban");
+        });
+        net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.ALLOW_COMMAND.register(c -> {
+            TOLD.add("allow2 " + c);
+            return true;
+        });
+        net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.MODIFY_COMMAND.register(c -> c + " now");
+        net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.COMMAND.register(c -> TOLD.add("sent " + c));
+        net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.COMMAND_CANCELED.register(c -> TOLD.add("kept " + c));
+        net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.MODIFY_CHAT.register(c -> c.toUpperCase());
+        String sent = Tidings.sendCommand("say hi");
+        String kept = Tidings.sendCommand("ban me");
+        String chat = Tidings.sendChat("hello");
+        check("sending: a command allowed, changed, told, sent as changed; the first no stops the asking (Fabric's STOP_ON_FALSE)",
+                "say hi now".equals(sent) && kept == null && "HELLO".equals(chat)
+                        && TOLD.equals(List.of("allow say hi", "allow2 say hi", "sent say hi now", "allow ban me", "kept ban me")));
+        TOLD.clear();
+
+        net.fabricmc.fabric.api.message.v1.ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((m, p, b) -> !deny.equals("server"));
+        net.fabricmc.fabric.api.message.v1.ServerMessageEvents.CHAT_MESSAGE.register((m, p, b) -> TOLD.add("broadcast"));
+        boolean broadcast = Tidings.chatBroadcast(null, null, null);
+        deny = "server";
+        boolean stopped = Tidings.chatBroadcast(null, null, null);
+        deny = "";
+        check("the server's chat: allowed, told and sent; refused, nobody told, nothing sent", broadcast && !stopped
+                && TOLD.equals(List.of("broadcast")));
+        TOLD.clear();
+
+        var decorators = net.fabricmc.fabric.api.message.v1.ServerMessageDecoratorEvent.EVENT;
+        decorators.register(net.fabricmc.fabric.api.message.v1.ServerMessageDecoratorEvent.STYLING_PHASE, (p, m) -> lit.apply("<" + m.getString() + ">"));
+        decorators.register((p, m) -> lit.apply(m.getString() + " (said)"));
+        decorators.register(net.fabricmc.fabric.api.message.v1.ServerMessageDecoratorEvent.CONTENT_PHASE, (p, m) -> lit.apply(m.getString().replace("darn", "d*rn")));
+        var decorator = (net.minecraft.network.chat.ChatDecorator) Tidings.decorator();
+        check("the server's chat decorator: the content's phase, the default, then the styling's, each on the one before's",
+                "<d*rn (said)>".equals(decorator.decorate(null, lit.apply("darn")).getString())
+                        && net.fabricmc.fabric.api.message.v1.ServerMessageDecoratorEvent.CONTENT_PHASE.toString().equals("fabric:content")
+                        && net.fabricmc.fabric.api.message.v1.ServerMessageDecoratorEvent.STYLING_PHASE.toString().equals("fabric:styling"));
+        decorators.register((p, m) -> m.getString().startsWith("null") ? null : m);
+        check("a decorator answering null is refused, named (Fabric's message)",
+                throwsWith(() -> decorator.decorate(null, lit.apply("null")), "returned null"));
+    }
+
+    /** Recipe sync: its shapes, the synced recipes as Fabric's keeps them, and its payload as Fabric's writes it. */
+    private static void recipeSync() throws IOException {
+        conformance("recipe sync", FABRIC_RECIPE_SYNC, 15);
+        check("a null serializer isn't synced (Fabric's message)", throwsWith(
+                () -> net.fabricmc.fabric.api.recipe.v1.sync.RecipeSynchronization.synchronizeRecipeSerializer(null), "serializer can't be null!"));
+        check("the recipes go in their own phase, fabric:recipe_sync",
+                net.fabricmc.fabric.api.recipe.v1.sync.RecipeSynchronization.RECIPE_SYNC_EVENT_PHASE.toString().equals("fabric:recipe_sync"));
+        var info = new net.minecraft.world.item.crafting.Recipe.CommonInfo(true);
+        var slab = new net.minecraft.world.item.crafting.StonecutterRecipe(info,
+                net.minecraft.world.item.crafting.Ingredient.of((net.minecraft.world.level.ItemLike) Items.STONE),
+                new net.minecraft.world.item.ItemStackTemplate(Items.STONE_SLAB, 2));
+        var stairs = new net.minecraft.world.item.crafting.StonecutterRecipe(info,
+                net.minecraft.world.item.crafting.Ingredient.of((net.minecraft.world.level.ItemLike) Items.COBBLESTONE),
+                new net.minecraft.world.item.ItemStackTemplate(Items.COBBLESTONE_STAIRS));
+        var slabKey = ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, Identifier.fromNamespaceAndPath("test", "slab"));
+        var stairsKey = ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, Identifier.fromNamespaceAndPath("test", "stairs"));
+        List<net.minecraft.world.item.crafting.RecipeHolder<?>> holders = List.of(
+                new net.minecraft.world.item.crafting.RecipeHolder<>(stairsKey, stairs), new net.minecraft.world.item.crafting.RecipeHolder<>(slabKey, slab));
+        var synced = Swatches.Synced.of(holders);
+        var cutting = net.minecraft.world.item.crafting.RecipeType.STONECUTTING;
+        var stone = new net.minecraft.world.item.crafting.SingleRecipeInput(new net.minecraft.world.item.ItemStack(Items.STONE));
+        var empty = new net.minecraft.world.item.crafting.SingleRecipeInput(net.minecraft.world.item.ItemStack.EMPTY);
+        check("synced recipes: by type in the order given, by key, all", synced.getAllOfType(cutting).size() == 2
+                && synced.get(slabKey).value() == slab && synced.recipes().stream().map(h -> h.id()).toList().equals(List.of(stairsKey, slabKey))
+                && synced.getAllOfType(net.minecraft.world.item.crafting.RecipeType.SMELTING).isEmpty());
+        check("by type and key: only a recipe of that type", synced.get(cutting, slabKey) != null
+                && synced.get(net.minecraft.world.item.crafting.RecipeType.SMELTING, slabKey) == null);
+        check("matches: those whose ingredients do; nothing for an empty input", synced.getAllMatches(cutting, stone, null).toList().size() == 1
+                && synced.getFirstMatch(cutting, stone, null).orElseThrow().id().equals(slabKey)
+                && synced.getAllMatches(cutting, empty, null).findAny().isEmpty());
+        check("first match, given a recipe that doesn't match: the first that does",
+                synced.getFirstMatch(cutting, stone, null, stairsKey).orElseThrow().id().equals(slabKey)
+                        && synced.getFirstMatch(cutting, stone, null, slabKey).orElseThrow().id().equals(slabKey));
+        check("no recipes synced: none of anything", Swatches.Synced.EMPTY.recipes().isEmpty()
+                && Swatches.of(new Object()).recipes().isEmpty());
+
+        // the wire: Fabric's shape, the serializer's id, how many, each key and the serializer's own encoding
+        var registries = net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
+        var buf = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), registries);
+        var entry = new Swatches.Entry(net.minecraft.world.item.crafting.StonecutterRecipe.SERIALIZER, holders);
+        check("an unsynced serializer's recipes aren't read (Fabric's skip)", throwsWith(() -> {
+            Swatches.Shared.CODEC.encode(buf, new Swatches.Shared(List.of(entry)));
+            Swatches.Shared.CODEC.decode(buf);
+        }, "Tried syncing unsupported packet serializer 'minecraft:stonecutting'!"));
+        buf.clear();
+        net.fabricmc.fabric.api.recipe.v1.sync.RecipeSynchronization.synchronizeRecipeSerializer(net.minecraft.world.item.crafting.StonecutterRecipe.SERIALIZER);
+        Swatches.Shared.CODEC.encode(buf, new Swatches.Shared(List.of(entry)));
+        var head = buf.copy();
+        int entries = net.minecraft.network.VarInt.read(head);
+        Identifier serializer = new net.minecraft.network.FriendlyByteBuf(head).readIdentifier();
+        int count = net.minecraft.network.VarInt.read(head);
+        var key = new net.minecraft.network.FriendlyByteBuf(head).readResourceKey(net.minecraft.core.registries.Registries.RECIPE);
+        check("the payload as Fabric's writes it: entries, the serializer, how many, each key first",
+                entries == 1 && serializer.toString().equals("minecraft:stonecutting") && count == 2 && key.equals(stairsKey));
+        var back = Swatches.Shared.CODEC.decode(buf);
+        var read = back.entries().getFirst();
+        check("a synced serializer's recipes read back whole", buf.readableBytes() == 0 && read.serializer() == entry.serializer()
+                && read.recipes().stream().map(h -> h.id()).toList().equals(List.of(stairsKey, slabKey))
+                && ((net.minecraft.world.item.crafting.StonecutterRecipe) read.recipes().get(1).value()).matches(stone, null)
+                && !((net.minecraft.world.item.crafting.StonecutterRecipe) read.recipes().get(0).value()).matches(stone, null));
+        var readable = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+        Swatches.Readable.CODEC.encode(readable, new Swatches.Readable(Set.of(Identifier.withDefaultNamespace("stonecutting"))));
+        check("the client's answer: the serializers it reads, by id", Swatches.Readable.CODEC.decode(readable).synchronizedSerializers()
+                .equals(Set.of(Identifier.withDefaultNamespace("stonecutting")))
+                && Swatches.Readable.TYPE.id().toString().equals("fabric:recipe_sync/supported_serializers")
+                && Swatches.Shared.TYPE.id().toString().equals("fabric:recipe_sync"));
+    }
+
     private static BlockState wetFarmland() {
         return Blocks.FARMLAND.defaultBlockState().setValue(net.minecraft.world.level.block.FarmlandBlock.MOISTURE, 7);
     }
@@ -598,10 +1016,447 @@ final class SelfTest {
             }
         }
         check(what + ": every public member is Fabric API's own, signature and all" + (invented.isEmpty() ? "" : ": " + invented),
-                ours.size() > 30 && invented.isEmpty());
+                ours.size() >= Math.min(n, 30) && invented.isEmpty());
         List<String> missing = fabric.stream().filter(m -> !ours.contains(m)).sorted().toList();
         check(what + ": all of Fabric's is here" + (missing.isEmpty() ? "" : ": " + missing), missing.isEmpty());
         check(what + ": nothing more, nothing less (" + fabric.size() + " members)", ours.equals(fabric) && fabric.size() == n);
+    }
+
+    /** Fabric API's packet contexts (networking/v1/context), every member, as its jar lists them. */
+    private static final String FABRIC_PACKET_CONTEXT = """
+                net/fabricmc/fabric/api/networking/v1/context/PacketContext get(Lnet/fabricmc/fabric/api/networking/v1/context/PacketContext$ReadKey;)Ljava/lang/Object;
+                net/fabricmc/fabric/api/networking/v1/context/PacketContext orElse(Lnet/fabricmc/fabric/api/networking/v1/context/PacketContext$ReadKey;Ljava/lang/Object;)Ljava/lang/Object;
+                net/fabricmc/fabric/api/networking/v1/context/PacketContext orElseThrow(Lnet/fabricmc/fabric/api/networking/v1/context/PacketContext$ReadKey;)Ljava/lang/Object;
+                net/fabricmc/fabric/api/networking/v1/context/PacketContext set(Lnet/fabricmc/fabric/api/networking/v1/context/PacketContext$Key;Ljava/lang/Object;)V
+                net/fabricmc/fabric/api/networking/v1/context/PacketContext field CONNECTION Lnet/fabricmc/fabric/api/networking/v1/context/PacketContext$ReadKey;
+                net/fabricmc/fabric/api/networking/v1/context/PacketContext field GAME_PROFILE Lnet/fabricmc/fabric/api/networking/v1/context/PacketContext$ReadKey;
+                net/fabricmc/fabric/api/networking/v1/context/PacketContext field REGISTRY_ACCESS Lnet/fabricmc/fabric/api/networking/v1/context/PacketContext$ReadKey;
+                net/fabricmc/fabric/api/networking/v1/context/PacketContext field SERVER_INSTANCE Lnet/fabricmc/fabric/api/networking/v1/context/PacketContext$ReadKey;
+                net/fabricmc/fabric/api/networking/v1/context/PacketContext static get()Lnet/fabricmc/fabric/api/networking/v1/context/PacketContext;
+                net/fabricmc/fabric/api/networking/v1/context/PacketContext static key(Lnet/minecraft/resources/Identifier;)Lnet/fabricmc/fabric/api/networking/v1/context/PacketContext$Key;
+                net/fabricmc/fabric/api/networking/v1/context/PacketContext static orElseThrow()Lnet/fabricmc/fabric/api/networking/v1/context/PacketContext;
+                net/fabricmc/fabric/api/networking/v1/context/PacketContext static runWithContext(Lnet/fabricmc/fabric/api/networking/v1/context/PacketContextProvider;Ljava/lang/Runnable;)V
+                net/fabricmc/fabric/api/networking/v1/context/PacketContext static runWithoutContext(Ljava/lang/Runnable;)V
+                net/fabricmc/fabric/api/networking/v1/context/PacketContext static supplyWithContext(Lnet/fabricmc/fabric/api/networking/v1/context/PacketContextProvider;Ljava/util/function/Supplier;)Ljava/lang/Object;
+                net/fabricmc/fabric/api/networking/v1/context/PacketContext static supplyWithoutContext(Ljava/util/function/Supplier;)Ljava/lang/Object;
+                net/fabricmc/fabric/api/networking/v1/context/PacketContextProvider getPacketContext()Lnet/fabricmc/fabric/api/networking/v1/context/PacketContext;
+                """;
+
+    /** Fabric API's EventResult (api-base), every member. */
+    private static final String FABRIC_EVENT_RESULT = """
+                net/fabricmc/fabric/api/util/EventResult allowAction()Z
+                net/fabricmc/fabric/api/util/EventResult allowAction(Z)Z
+                net/fabricmc/fabric/api/util/EventResult getSerializedName()Ljava/lang/String;
+                net/fabricmc/fabric/api/util/EventResult field ALLOW Lnet/fabricmc/fabric/api/util/EventResult;
+                net/fabricmc/fabric/api/util/EventResult field CODEC Lcom/mojang/serialization/Codec;
+                net/fabricmc/fabric/api/util/EventResult field DENY Lnet/fabricmc/fabric/api/util/EventResult;
+                net/fabricmc/fabric/api/util/EventResult field PASS Lnet/fabricmc/fabric/api/util/EventResult;
+                net/fabricmc/fabric/api/util/EventResult static valueOf(Ljava/lang/String;)Lnet/fabricmc/fabric/api/util/EventResult;
+                net/fabricmc/fabric/api/util/EventResult static values()[Lnet/fabricmc/fabric/api/util/EventResult;
+                """;
+
+    // --- the item module, convention tags, packet contexts (since 0.16) ---------------------------
+
+    private static net.minecraft.resources.Identifier id(String s) {
+        return net.minecraft.resources.Identifier.parse(s);
+    }
+
+    /** A holder of a key alone, a mod's (not bound to a value): what a stack names its maker by. */
+    private static <T> net.minecraft.core.Holder.Reference<T> standAlone(
+            net.minecraft.resources.ResourceKey<? extends net.minecraft.core.Registry<T>> registry, String key) {
+        return net.minecraft.core.Holder.Reference.createStandAlone(new net.minecraft.core.HolderOwner<T>() {
+        }, net.minecraft.resources.ResourceKey.create(registry, id(key)));
+    }
+
+    /**
+     * Fabric API's item module, as far as it goes without a running game: the faces' defaults
+     * (creator namespace, enchanting, remainders), ALLOW_ENCHANTING's say, the component builder
+     * read back, the properties' extras carried to an item, the tooltip registry's order, and
+     * enchantments changed as they load. Where the game calls them is the bench's to see.
+     */
+    private static void items() throws IOException {
+        conformance("EventResult", FABRIC_EVENT_RESULT, 9);
+        check("EventResult: allow and pass let the action go, deny stops it; with a default, pass gives the default",
+                EventResult.ALLOW.allowAction() && EventResult.PASS.allowAction() && !EventResult.DENY.allowAction()
+                        && EventResult.ALLOW.allowAction(false) && !EventResult.DENY.allowAction(true)
+                        && EventResult.PASS.allowAction(true) && !EventResult.PASS.allowAction(false)
+                        && EventResult.PASS.getSerializedName().equals("pass"));
+        check("EnchantmentSource: the older name of ResourceSource, back and forth, built-in as Fabric's",
+                java.util.Arrays.stream(net.fabricmc.fabric.api.item.v1.EnchantmentSource.values()).allMatch(e ->
+                        net.fabricmc.fabric.api.item.v1.EnchantmentSource.fromResourceSource(e.toResourceSource()) == e
+                                && e.isBuiltin() == e.toResourceSource().isBuiltIn())
+                        && net.fabricmc.fabric.api.item.v1.EnchantmentSource.DATA_PACK.toResourceSource()
+                        == net.fabricmc.fabric.api.item.v1.ResourceSource.DATA_PACK);
+
+        var potions = net.minecraft.core.registries.Registries.POTION;
+        var brew = SelfTest.<net.minecraft.world.item.alchemy.Potion>standAlone(potions, "testmod:brew");
+        var zap = SelfTest.<net.minecraft.world.item.enchantment.Enchantment>standAlone(net.minecraft.core.registries.Registries.ENCHANTMENT, "testmod:zap");
+        var other = SelfTest.<net.minecraft.world.item.enchantment.Enchantment>standAlone(net.minecraft.core.registries.Registries.ENCHANTMENT, "othermod:bolt");
+        java.util.function.Function<net.minecraft.world.item.ItemStack, String> maker = st -> Trims.Faces.creatorNamespace(st.getItem(), st);
+        ItemStack potion = new ItemStack(Items.POTION);
+        potion.set(net.minecraft.core.component.DataComponents.POTION_CONTENTS, new net.minecraft.world.item.alchemy.PotionContents(brew));
+        ItemStack arrow = new ItemStack(Items.TIPPED_ARROW);
+        arrow.set(net.minecraft.core.component.DataComponents.POTION_CONTENTS, new net.minecraft.world.item.alchemy.PotionContents(brew));
+        ItemStack splash = new ItemStack(Items.SPLASH_POTION);
+        splash.set(net.minecraft.core.component.DataComponents.POTION_CONTENTS, new net.minecraft.world.item.alchemy.PotionContents(brew));
+        ItemStack plainPotion = new ItemStack(Items.POTION);
+        plainPotion.set(net.minecraft.core.component.DataComponents.POTION_CONTENTS, net.minecraft.world.item.alchemy.PotionContents.EMPTY);
+        var one = new net.minecraft.world.item.enchantment.ItemEnchantments.Mutable(net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
+        one.set(zap, 1);
+        var two = new net.minecraft.world.item.enchantment.ItemEnchantments.Mutable(net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
+        two.set(zap, 1);
+        two.set(other, 2);
+        ItemStack book = new ItemStack(Items.ENCHANTED_BOOK);
+        book.set(net.minecraft.core.component.DataComponents.STORED_ENCHANTMENTS, one.toImmutable());
+        ItemStack books = new ItemStack(Items.ENCHANTED_BOOK);
+        books.set(net.minecraft.core.component.DataComponents.STORED_ENCHANTMENTS, two.toImmutable());
+        ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
+        sword.set(net.minecraft.core.component.DataComponents.ENCHANTMENTS, one.toImmutable());
+        check("creator namespace: an item's own; a potion's, tipped arrow's or thrown potion's, its potion's",
+                maker.apply(new ItemStack(Items.DIRT)).equals("minecraft") && maker.apply(potion).equals("testmod")
+                        && maker.apply(arrow).equals("testmod") && maker.apply(splash).equals("testmod")
+                        && maker.apply(plainPotion).equals("minecraft"));
+        check("creator namespace: an enchanted book with one enchantment, that one's; with two, the book's; an enchanted sword, the sword's",
+                maker.apply(book).equals("testmod") && maker.apply(books).equals("minecraft") && maker.apply(sword).equals("minecraft"));
+
+        var swordOnly = net.minecraft.core.HolderSet.direct(BuiltInRegistries.ITEM.wrapAsHolder(Items.DIAMOND_SWORD));
+        var blades = net.minecraft.core.HolderSet.direct(BuiltInRegistries.ITEM.wrapAsHolder(Items.DIAMOND_SWORD), BuiltInRegistries.ITEM.wrapAsHolder(Items.DIAMOND_AXE));
+        var edge = net.minecraft.core.Holder.direct(net.minecraft.world.item.enchantment.Enchantment.enchantment(
+                net.minecraft.world.item.enchantment.Enchantment.definition(blades, swordOnly, 10, 5,
+                        net.minecraft.world.item.enchantment.Enchantment.constantCost(1), net.minecraft.world.item.enchantment.Enchantment.constantCost(30),
+                        1, net.minecraft.world.entity.EquipmentSlotGroup.MAINHAND)).build(id("testmod:edge")));
+        var acceptable = net.fabricmc.fabric.api.item.v1.EnchantingContext.ACCEPTABLE;
+        var primary = net.fabricmc.fabric.api.item.v1.EnchantingContext.PRIMARY;
+        ItemStack axe = new ItemStack(Items.DIAMOND_AXE);
+        ItemStack stick = new ItemStack(Items.STICK);
+        ItemStack bare = new ItemStack(Items.DIAMOND_SWORD);
+        check("enchanting by default: at a table only the primary items, elsewhere any it goes on (the game's two questions)",
+                Trims.Faces.stackEnchantable(bare, edge, primary) && Trims.Faces.stackEnchantable(bare, edge, acceptable)
+                        && !Trims.Faces.stackEnchantable(axe, edge, primary) && Trims.Faces.stackEnchantable(axe, edge, acceptable)
+                        && !Trims.Faces.stackEnchantable(stick, edge, acceptable));
+        net.fabricmc.fabric.api.item.v1.EnchantmentEvents.ALLOW_ENCHANTING.register((h, st, c) ->
+                h != edge ? net.fabricmc.fabric.api.util.TriState.DEFAULT
+                        : st.is(Items.STICK) ? net.fabricmc.fabric.api.util.TriState.TRUE
+                        : st.is(Items.DIAMOND_AXE) ? net.fabricmc.fabric.api.util.TriState.FALSE : net.fabricmc.fabric.api.util.TriState.DEFAULT);
+        List<String> asked = new ArrayList<>();
+        net.fabricmc.fabric.api.item.v1.EnchantmentEvents.ALLOW_ENCHANTING.register((h, st, c) -> {
+            asked.add(c.name());
+            return net.fabricmc.fabric.api.util.TriState.FALSE;
+        });
+        check("ALLOW_ENCHANTING: the first listener with a say decides (a stick takes it, an axe doesn't), the next isn't asked",
+                Trims.Faces.stackEnchantable(stick, edge, acceptable) && !Trims.Faces.stackEnchantable(axe, edge, acceptable) && asked.isEmpty());
+        check("ALLOW_ENCHANTING: with no say from the first, the next one's (here no), then the item's",
+                !Trims.Faces.stackEnchantable(bare, edge, primary) && asked.equals(List.of("PRIMARY")));
+        check("crafting remainder by default: the item's own (milk leaves its bucket, dirt nothing)",
+                Trims.Faces.remainder(Items.MILK_BUCKET, new ItemStack(Items.MILK_BUCKET)).create().is(Items.BUCKET)
+                        && Trims.Faces.remainder(Items.DIRT, new ItemStack(Items.DIRT)) == null);
+        check("the game asked: a stack without the face is answered as Fabric's defaults answer",
+                Boolean.TRUE.equals(Trims.Asked.enchantable(stick, edge, false))
+                        && ((net.minecraft.world.item.ItemStackTemplate) Trims.Asked.remainder(new ItemStack(Items.MILK_BUCKET))).create().is(Items.BUCKET));
+
+        // the component builder, read back
+        var builder = net.minecraft.core.component.DataComponentMap.builder();
+        var maxStack = net.minecraft.core.component.DataComponents.MAX_STACK_SIZE;
+        boolean before = Trims.Built.contains(builder, maxStack) || Trims.Built.get(builder, maxStack) != null;
+        int made = Trims.Built.getOrCreate(builder, maxStack, () -> 16);
+        int kept = Trims.Built.getOrCreate(builder, maxStack, () -> 32);
+        int dflt = Trims.Built.getOrDefault(builder, net.minecraft.core.component.DataComponents.MAX_DAMAGE, 7);
+        check("component builder: contains and get see what's set; getOrCreate sets once, getOrDefault too",
+                !before && made == 16 && kept == 16 && dflt == 7 && Trims.Built.contains(builder, maxStack)
+                        && Trims.Built.get(builder, net.minecraft.core.component.DataComponents.MAX_DAMAGE) == 7);
+        check("component builder: no null values (Fabric's words)",
+                throwsWith(() -> Trims.Built.getOrDefault(builder, net.minecraft.core.component.DataComponents.DAMAGE, null),
+                        "Cannot insert null values to component map builder")
+                        && throwsWith(() -> Trims.Built.getOrCreate(builder, net.minecraft.core.component.DataComponents.DAMAGE, () -> null),
+                        "Cannot insert null values to component map builder")
+                        && !Trims.Built.contains(builder, net.minecraft.core.component.DataComponents.DAMAGE));
+        var recipes = net.minecraft.core.component.DataComponents.RECIPES;
+        builder.set(recipes, List.of());
+        var list = Trims.Built.getOrEmpty(builder, recipes);
+        list.add(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, id("testmod:cake")));
+        check("component builder: getOrEmpty gives the list set (a copy, mutable, set back) or a new one",
+                Trims.Built.get(builder, recipes) == list && builder.build().get(recipes).size() == 1);
+
+        // what an item's properties carry to it
+        net.minecraft.world.item.Item.Properties props = new net.minecraft.world.item.Item.Properties();
+        net.fabricmc.fabric.api.item.v1.CustomDamageHandler handler = (st, amount, entity, slot, broke) -> amount * 2;
+        Trims.Made.equipmentSlot(props, (entity, st) -> net.minecraft.world.entity.EquipmentSlot.HEAD);
+        Trims.Made.customDamage(props, handler);
+        Trims.Made.made(props, Items.CARVED_PUMPKIN);
+        check("properties' extras: an item made with them has its slot and its damage handler, both; another item neither",
+                Trims.Made.slot(null, new ItemStack(Items.CARVED_PUMPKIN)) == net.minecraft.world.entity.EquipmentSlot.HEAD
+                        && Trims.Made.damage(new ItemStack(Items.CARVED_PUMPKIN)) == handler
+                        && Trims.Made.slot(null, new ItemStack(Items.DIRT)) == null && Trims.Made.damage(new ItemStack(Items.DIRT)) == null);
+        var hatKey = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.ITEM, id("testmod:hat"));
+        net.minecraft.world.item.Item.Properties named = new net.minecraft.world.item.Item.Properties().setId(hatKey);
+        Trims.Made.modelId(named, id("testmod:item/top_hat"));
+        Object init = readField(named, "componentInitializer");
+        check("properties: itemId is the id set, modelId the model, modifyComponents chains a pass after the item's",
+                Trims.Made.itemId(named) == hatKey && Trims.Made.itemId(new net.minecraft.world.item.Item.Properties()) == null
+                        && id("testmod:item/top_hat").equals(((net.minecraft.resources.DependantName<?, ?>) readField(named, "model")).get(null))
+                        && Trims.Made.modifyComponents(named, (b, r, k) -> b.set(maxStack, 1)) == named && readField(named, "componentInitializer") != init);
+
+        // the tooltip registry's order
+        List<net.minecraft.core.component.DataComponentType<?>> order = Trims.Tooltips.order();
+        check("tooltip order: read from the game's ItemStack.addDetailsToTooltip, each component once, the attributes among them ("
+                        + order.size() + ", first " + net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(order.get(0)) + ")",
+                order.size() > 20 && new HashSet<>(order).size() == order.size()
+                        && order.contains(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS)
+                        && order.indexOf(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS)
+                        < order.indexOf(net.minecraft.core.component.DataComponents.UNBREAKABLE));
+        tooltipOrder(order);
+
+        // enchantments changed as they load
+        var world = net.minecraft.data.registries.VanillaRegistries.createWorldLookup();
+        var sharpness = world.lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.SHARPNESS);
+        net.minecraft.world.item.enchantment.Enchantment was = sharpness.value();
+        var damage = net.minecraft.world.item.enchantment.EnchantmentEffectComponents.DAMAGE;
+        List<String> heard = new ArrayList<>();
+        net.fabricmc.fabric.api.item.v1.EnchantmentEvents.MODIFY.register((key, b, source) -> {
+            heard.add("modify " + key.identifier() + " " + source);
+            if (key.equals(net.minecraft.world.item.enchantment.Enchantments.SHARPNESS)) {
+                b.withEffect(damage, new net.minecraft.world.item.enchantment.effects.AddValue(
+                        net.minecraft.world.item.enchantment.LevelBasedValue.constant(1)));
+                Trims.Enchanting.touched(b);         // what the hook on the builder's methods does in a game
+            }
+        });
+        net.fabricmc.fabric.api.item.v1.EnchantmentEvents.MODIFY_WITH_LOOKUP.register((key, b, source, lookup) ->
+                heard.add("lookup " + key.identifier() + " " + (lookup == world)));
+        var changed = Trims.Enchanting.modify(net.minecraft.world.item.enchantment.Enchantments.SHARPNESS, was,
+                net.fabricmc.fabric.api.item.v1.ResourceSource.VANILLA, world);
+        var same = Trims.Enchanting.modify(net.minecraft.world.item.enchantment.Enchantments.SMITE,
+                world.lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT).getOrThrow(net.minecraft.world.item.enchantment.Enchantments.SMITE).value(),
+                net.fabricmc.fabric.api.item.v1.ResourceSource.DATA_PACK, world);
+        check("enchantments: MODIFY then MODIFY_WITH_LOOKUP, each loaded enchantment with its source and the loader's lookup",
+                heard.equals(List.of("modify minecraft:sharpness VANILLA", "lookup minecraft:sharpness true",
+                        "modify minecraft:smite DATA_PACK", "lookup minecraft:smite true")));
+        check("enchantments: one a listener changed is new, the game's with the change (one more damage effect), the rest as it was",
+                changed != null && changed != was && changed.description().equals(was.description())
+                        && changed.definition().equals(was.definition()) && changed.exclusiveSet().equals(was.exclusiveSet())
+                        && changed.effects().get(damage).size() == was.effects().get(damage).size() + 1
+                        && changed.effects().size() == was.effects().size());
+        check("enchantments: one nobody changed stays the very one loaded", same == null);
+    }
+
+    /** The registry's order, the game's tooltip walked as the hooks see it: first, before and after the game's, nested, last. */
+    private static void tooltipOrder(List<net.minecraft.core.component.DataComponentType<?>> order) {
+        var unbreakable = net.minecraft.core.component.DataComponents.UNBREAKABLE;
+        var rarity = net.minecraft.core.component.DataComponents.RARITY;
+        ItemStack stack = new ItemStack(Items.DIAMOND_SWORD);
+        stack.set(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE, 1);
+        stack.set(net.minecraft.core.component.DataComponents.MAX_DAMAGE, 100);
+        stack.set(net.minecraft.core.component.DataComponents.DAMAGE, 3);
+        stack.set(net.minecraft.core.component.DataComponents.REPAIR_COST, 2);
+        stack.set(rarity, net.minecraft.world.item.Rarity.EPIC);
+        List<String> lines = new ArrayList<>();
+        java.util.function.Function<String, TooltipProvider.Getter<Object>> says = word -> v -> (ctx, out, flag, getter) ->
+                out.accept(net.minecraft.network.chat.Component.literal(word));
+        Trims.Tooltips.first(net.minecraft.core.component.DataComponents.MAX_DAMAGE, cast(says.apply("first")));
+        Trims.Tooltips.before(unbreakable, net.minecraft.core.component.DataComponents.MAX_STACK_SIZE, cast(says.apply("before")));
+        Trims.Tooltips.after(unbreakable, rarity, cast(says.apply("after")));
+        Trims.Tooltips.after(rarity, net.minecraft.core.component.DataComponents.DAMAGE, cast(says.apply("after-after")));
+        Trims.Tooltips.last(net.minecraft.core.component.DataComponents.REPAIR_COST, cast(says.apply("last")));
+        java.util.function.Consumer<net.minecraft.network.chat.Component> out = c -> lines.add(c.getString());
+        var ctx = net.minecraft.world.item.Item.TooltipContext.EMPTY;
+        var display = net.minecraft.world.item.component.TooltipDisplay.DEFAULT;
+        var flag = net.minecraft.world.item.TooltipFlag.NORMAL;
+        Trims.Tooltips.begin();
+        for (var type : order) {
+            Trims.Tooltips.reach(stack, type, ctx, display, out, flag);
+            if (type == unbreakable) {
+                lines.add("UNBREAKABLE");
+            }
+        }
+        Trims.Tooltips.reach(stack, null, ctx, display, out, flag);
+        Trims.Tooltips.reach(stack, null, ctx, display, out, flag);
+        Trims.Tooltips.end();
+        check("tooltip registry: first, then before the game's line, after it (and what's after that), last, once each: " + lines,
+                lines.equals(List.of("first", "before", "UNBREAKABLE", "after", "after-after", "last")));
+        List<String> none = new ArrayList<>();
+        Trims.Tooltips.reach(stack, unbreakable, ctx, display, (java.util.function.Consumer<net.minecraft.network.chat.Component>) c -> none.add(c.getString()), flag);
+        check("tooltip registry: outside a tooltip being made, nothing", none.isEmpty());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> TooltipProvider.Getter<T> cast(TooltipProvider.Getter<Object> g) {
+        return (TooltipProvider.Getter<T>) (Object) g;
+    }
+
+    private static Object readField(Object o, String name) {
+        try {
+            java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(o);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Fabric API's convention tags: the keys, how they're named, and the names and contents Embroidery's jar brings. */
+    private static void tags() throws IOException {
+        var bosses = net.fabricmc.fabric.api.tag.convention.v2.ConventionalEntityTypeTags.BOSSES;
+        check("convention tags: c:bosses, of entity types", bosses.location().equals(id("c:bosses"))
+                && bosses.registry().equals(net.minecraft.core.registries.Registries.ENTITY_TYPE));
+        check("convention tags: a block-and-item tag's halves are the block and item tags",
+                net.fabricmc.fabric.api.tag.convention.v2.ConventionalBlockTags.STONES
+                        == net.fabricmc.fabric.api.tag.convention.v2.ConventionalBlockItemTags.STONES.block()
+                        && net.fabricmc.fabric.api.tag.convention.v2.ConventionalItemTags.STONES
+                        == net.fabricmc.fabric.api.tag.convention.v2.ConventionalBlockItemTags.STONES.item()
+                        && net.fabricmc.fabric.api.tag.convention.v2.ConventionalItemTags.COLOR_DYED.white()
+                        == net.fabricmc.fabric.api.tag.convention.v2.ConventionalItemTags.WHITE_DYED
+                        && net.fabricmc.fabric.api.tag.convention.v2.ConventionalBlockItemTags.SKULLS.item().equals(net.minecraft.tags.ItemTags.SKULLS));
+        check("tag names: tag.<registry>.<namespace>.<path>, the game's registries without their namespace, slashes as dots",
+                Trims.Faces.translationKey(net.fabricmc.fabric.api.tag.convention.v2.ConventionalItemTags.INGOTS).equals("tag.item.c.ingots")
+                        && Trims.Faces.translationKey(net.fabricmc.fabric.api.tag.convention.v2.ConventionalBiomeTags.IS_OCEAN).equals("tag.worldgen.biome.c.is_ocean")
+                        && Trims.Faces.translationKey(net.minecraft.tags.TagKey.create(net.minecraft.resources.ResourceKey.createRegistryKey(id("testmod:gadget")),
+                        id("c:a/b"))).equals("tag.testmod.gadget.c.a.b"));
+        String lang = resource("assets/fabric-convention-tags-v2/lang/en_us.json");
+        List<String> untranslated = new ArrayList<>();
+        int keys = 0;
+        for (Class<?> c : List.of(net.fabricmc.fabric.api.tag.convention.v2.ConventionalBiomeTags.class,
+                net.fabricmc.fabric.api.tag.convention.v2.ConventionalBlockTags.class,
+                net.fabricmc.fabric.api.tag.convention.v2.ConventionalEnchantmentTags.class,
+                net.fabricmc.fabric.api.tag.convention.v2.ConventionalEntityTypeTags.class,
+                net.fabricmc.fabric.api.tag.convention.v2.ConventionalFluidTags.class,
+                net.fabricmc.fabric.api.tag.convention.v2.ConventionalItemTags.class,
+                net.fabricmc.fabric.api.tag.convention.v2.ConventionalPotionTags.class,
+                net.fabricmc.fabric.api.tag.convention.v2.ConventionalStructureTags.class)) {
+            for (java.lang.reflect.Field f : c.getFields()) {
+                if (f.getType() == net.minecraft.tags.TagKey.class) {
+                    try {
+                        String key = Trims.Faces.translationKey((net.minecraft.tags.TagKey<?>) f.get(null));
+                        keys++;
+                        if (!lang.contains("\"" + key + "\"")) {
+                            untranslated.add(key);
+                        }
+                    } catch (IllegalAccessException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            }
+        }
+        // Fabric API's own English leaves out the two dyeable block tags: Embroidery's is Fabric's
+        check("tag names: Embroidery's jar names every convention tag in English but the two Fabric's doesn't either (" + keys + " tags)"
+                + ": " + untranslated, keys > 400 && untranslated.equals(List.of("tag.block.c.dyeable.simple", "tag.block.c.dyeable.dynamic")));
+        check("convention tags: their contents come along (c:bosses has the wither and the ender dragon)",
+                resource("data/c/tags/entity_type/bosses.json").contains("minecraft:wither")
+                        && resource("data/c/tags/entity_type/bosses.json").contains("minecraft:ender_dragon"));
+        // Fabric API's data is for one game version: what it names of the game's may be missing from another (26.3 has no
+        // ice caves, and a biome tag naming one stops every world loading), so Embroidery's names it as optional
+        List<String> required = new ArrayList<>();
+        int entries = 0;
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(java.nio.file.Path.of(
+                SelfTest.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toFile())) {
+            for (var e : java.util.Collections.list(z.entries())) {
+                if (e.getName().startsWith("data/c/tags/") && e.getName().endsWith(".json")) {
+                    String json;
+                    try (InputStream in = z.getInputStream(e)) {
+                        json = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                    }
+                    var values = com.google.gson.JsonParser.parseString(json).getAsJsonObject().getAsJsonArray("values");
+                    for (var v : values) {
+                        String id = v.isJsonPrimitive() ? v.getAsString() : v.getAsJsonObject().get("id").getAsString();
+                        boolean optional = v.isJsonObject() && v.getAsJsonObject().has("required") && !v.getAsJsonObject().get("required").getAsBoolean();
+                        entries++;
+                        if (!optional && !id.startsWith("#c:")) {
+                            required.add(e.getName() + ": " + id);
+                        }
+                    }
+                }
+            }
+        } catch (java.net.URISyntaxException e) {
+            throw new IOException(e);
+        }
+        check("convention tags' data: every entry but Embroidery's own c: tags is optional, so another game version loads it ("
+                + entries + " entries)" + (required.isEmpty() ? "" : ": " + required.subList(0, Math.min(5, required.size()))),
+                entries > 2000 && required.isEmpty());
+        check("TagUtil: the namespaces; an entry of a registry asked of a tag not yet bound isn't in it",
+                net.fabricmc.fabric.api.tag.convention.v2.TagUtil.C_TAG_NAMESPACE.equals("c")
+                        && net.fabricmc.fabric.api.tag.convention.v2.TagUtil.FABRIC_TAG_NAMESPACE.equals("fabric")
+                        && !net.fabricmc.fabric.api.tag.convention.v2.TagUtil.isIn(bosses, net.minecraft.world.entity.EntityTypes.WITHER));
+    }
+
+    /** A thing holding a connection, as the game's listeners do, and one holding that, as a player holds its listener. */
+    private record Holds(net.minecraft.network.Connection connection) {
+    }
+
+    private record HoldsHolder(Holds connection) {
+    }
+
+    /** Fabric API's packet contexts: one per connection, what it holds, and the one in scope. */
+    private static void packetContexts() throws IOException {
+        conformance("packet contexts", FABRIC_PACKET_CONTEXT, 16);
+        var pc = net.fabricmc.fabric.api.networking.v1.context.PacketContext.class;
+        net.minecraft.network.Connection connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        var context = Contexts.of(connection);
+        var profile = net.fabricmc.fabric.api.networking.v1.context.PacketContext.GAME_PROFILE;
+        check("packet context: one per connection, the same from its listener and its player, holding the connection from the start",
+                context == Contexts.of(connection) && context == Contexts.of(new Holds(connection))
+                        && context == Contexts.of(new HoldsHolder(new Holds(connection)))
+                        && context.get(net.fabricmc.fabric.api.networking.v1.context.PacketContext.CONNECTION) == connection
+                        && Contexts.of(new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.CLIENTBOUND)) != context);
+        check("packet context: anything else has none (Fabric's words)", throwsWith(() -> Contexts.of("a string"), "Implemented via mixin"));
+        com.mojang.authlib.GameProfile me = new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "Tester");
+        boolean missing = throwsWith(() -> context.orElseThrow(profile), "Packet Context is missing the 'fabric:game_profile' value!");
+        Contexts.profile(new Holds(connection), me);
+        var mine = net.fabricmc.fabric.api.networking.v1.context.PacketContext.<String>key(id("testmod:note"));
+        context.set(mine, "hello");
+        boolean set = context.get(mine).equals("hello") && context.orElseThrow(profile) == me;
+        context.set(mine, null);
+        check("packet context: a value set is there, null removes it, orElse and orElseThrow as Fabric's",
+                missing && set && context.get(mine) == null && context.orElse(mine, "x").equals("x")
+                        && mine.toString().equals("PacketContext.Key[testmod:note]"));
+        net.fabricmc.fabric.api.networking.v1.context.PacketContextProvider provider = new net.fabricmc.fabric.api.networking.v1.context.PacketContextProvider() {
+            @Override
+            public net.fabricmc.fabric.api.networking.v1.context.PacketContext getPacketContext() {
+                return context;
+            }
+        };
+        List<Object> seen = new ArrayList<>();
+        boolean unset = net.fabricmc.fabric.api.networking.v1.context.PacketContext.get() == null
+                && throwsWith(net.fabricmc.fabric.api.networking.v1.context.PacketContext::orElseThrow, "PacketContext is required, but it wasn't set up!");
+        net.fabricmc.fabric.api.networking.v1.context.PacketContext.runWithContext(provider, () -> {
+            seen.add(net.fabricmc.fabric.api.networking.v1.context.PacketContext.get());
+            seen.add(net.fabricmc.fabric.api.networking.v1.context.PacketContext.orElseThrow());
+            net.fabricmc.fabric.api.networking.v1.context.PacketContext.runWithoutContext(() -> {
+                seen.add(String.valueOf(net.fabricmc.fabric.api.networking.v1.context.PacketContext.get()));
+                seen.add(throwsWith(net.fabricmc.fabric.api.networking.v1.context.PacketContext::orElseThrow, "PacketContext is required, but it was disabled!"));
+            });
+            seen.add(net.fabricmc.fabric.api.networking.v1.context.PacketContext.supplyWithoutContext(
+                    () -> String.valueOf(net.fabricmc.fabric.api.networking.v1.context.PacketContext.get())));
+        });
+        check("packet context: in scope while running with it, hidden without, none outside",
+                unset && seen.equals(List.of(context, context, "null", true, "null"))
+                        && net.fabricmc.fabric.api.networking.v1.context.PacketContext.supplyWithContext(provider,
+                        net.fabricmc.fabric.api.networking.v1.context.PacketContext::get) == context
+                        && net.fabricmc.fabric.api.networking.v1.context.PacketContext.supplyWithoutContext(() -> "x").equals("x")
+                        && net.fabricmc.fabric.api.networking.v1.context.PacketContext.get() == null);
+        io.netty.channel.embedded.EmbeddedChannel channel = new io.netty.channel.embedded.EmbeddedChannel();
+        io.netty.channel.ChannelHandlerContext[] handler = new io.netty.channel.ChannelHandlerContext[1];
+        channel.pipeline().addLast("packet_handler", connection);
+        channel.pipeline().addFirst("decoder", new io.netty.channel.ChannelInboundHandlerAdapter() {
+            @Override
+            public void handlerAdded(io.netty.channel.ChannelHandlerContext ctx) {
+                handler[0] = ctx;
+            }
+        });
+        Object[] during = new Object[1];
+        Contexts.scoped(handler[0], () -> during[0] = net.fabricmc.fabric.api.networking.v1.context.PacketContext.get());
+        channel.close();
+        check("packet context: a packet coded on a connection's pipeline has the connection's context in scope", during[0] == context);
+        check("packet context: the play contexts' packetContext is the player's connection's (a default, as Fabric's)",
+                hasDefault(net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.Context.class, "packetContext")
+                        && hasDefault(net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.Context.class, "packetContext")
+                        && pc.isInterface());
+    }
+
+    private static boolean hasDefault(Class<?> c, String name) {
+        try {
+            return c.getMethod(name).isDefault();
+        } catch (NoSuchMethodException e) {
+            return false;
+        }
     }
 
     /** Fabric API's members, per module, of every module Embroidery stands in for (written by the bench's apireference.py). */
@@ -609,7 +1464,8 @@ final class SelfTest {
 
     /** The modules Embroidery stands in for whole: each of their members is here. */
     private static final Set<String> WHOLE = Set.of("fabric-lifecycle-events-v1", "fabric-events-interaction-v0",
-            "fabric-api-lookup-api-v1", "fabric-transfer-api-v1");
+            "fabric-api-lookup-api-v1", "fabric-transfer-api-v1", "fabric-message-api-v1",
+            "fabric-rendering-fluids-v1", "fabric-item-api-v1", "fabric-convention-tags-v2");
 
     /** Public classes, or members, of ours under Fabric's api packages that Fabric API doesn't have, and why. */
     private static final Map<String, String> NOT_FABRICS = Map.of(
@@ -1850,6 +2706,184 @@ final class SelfTest {
         check("ApiLookupMap: one lookup per id, made once, listed; other classes refused",
                 made == lookups.getLookup(id, String.class, Integer.class) && "selftest:lookup String".equals(made)
                         && lookups.iterator().hasNext() && throwsWith(() -> lookups.getLookup(id, Object.class, Integer.class), "is already registered"));
+    }
+
+    /** Fabric API 0.170.0's public members of the fluid rendering module, whole (javap'd). */
+    private static final String FABRIC_FLUIDS = """
+                net/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderHandler renderFluid(Lnet/minecraft/client/renderer/block/FluidRenderer;Lnet/minecraft/core/BlockPos;Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/client/renderer/block/FluidRenderer$Output;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)V
+                net/fabricmc/fabric/api/client/render/fluid/v1/FluidRendering static render(Lnet/minecraft/client/renderer/block/FluidRenderer;Lnet/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderHandler;Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/client/renderer/block/FluidRenderer$Output;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;Lnet/fabricmc/fabric/api/client/render/fluid/v1/FluidRendering$DefaultRenderer;)V
+                net/fabricmc/fabric/api/client/render/fluid/v1/FluidRendering$DefaultRenderer render(Lnet/minecraft/client/renderer/block/FluidRenderer;Lnet/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderHandler;Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/client/renderer/block/FluidRenderer$Output;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)V
+                net/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderingRegistry static get(Lnet/minecraft/world/level/material/Fluid;)Lnet/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderHandler;
+                net/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderingRegistry static getOverride(Lnet/minecraft/world/level/material/Fluid;)Lnet/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderHandler;
+                net/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderingRegistry static isBlockTransparent(Lnet/minecraft/world/level/block/Block;)Z
+                net/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderingRegistry static register(Lnet/minecraft/world/level/material/Fluid;Lnet/minecraft/client/renderer/block/FluidModel$Unbaked;)V
+                net/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderingRegistry static register(Lnet/minecraft/world/level/material/Fluid;Lnet/minecraft/client/renderer/block/FluidModel$Unbaked;Lnet/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderHandler;)V
+                net/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderingRegistry static setBlockTransparency(Lnet/minecraft/world/level/block/Block;Z)V
+            """;
+
+    /** Fabric API 0.170.0's public members of its blocks' tints by factory and the submit API's two records (javap'd). */
+    private static final String FABRIC_TINTS_AND_SUBMITS = """
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedBlockModelSubmit <init>(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;Ljava/util/function/Function;Ljava/util/List;Lnet/fabricmc/fabric/api/client/renderer/v1/mesh/Mesh;[IIIILcom/mojang/blaze3d/vertex/PoseStack$Pose;)V
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedBlockModelSubmit distanceToCameraSq()F
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedBlockModelSubmit equals(Ljava/lang/Object;)Z
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedBlockModelSubmit featureType()Lnet/minecraft/client/renderer/feature/FeatureRendererType;
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedBlockModelSubmit hashCode()I
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedBlockModelSubmit lightCoords()I
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedBlockModelSubmit mesh()Lnet/fabricmc/fabric/api/client/renderer/v1/mesh/Mesh;
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedBlockModelSubmit modelParts()Ljava/util/List;
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedBlockModelSubmit overlayCoords()I
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedBlockModelSubmit pose()Lcom/mojang/blaze3d/vertex/PoseStack$Pose;
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedBlockModelSubmit renderTypeFunction()Ljava/util/function/Function;
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedBlockModelSubmit sheetedDecalPose()Lcom/mojang/blaze3d/vertex/PoseStack$Pose;
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedBlockModelSubmit field TYPE Lnet/minecraft/client/renderer/feature/FeatureRendererType;
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedBlockModelSubmit tintColor()I
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedBlockModelSubmit tintLayers()[I
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedBlockModelSubmit toString()Ljava/lang/String;
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedItemSubmit <init>(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;Lnet/minecraft/world/item/ItemDisplayContext;III[ILjava/util/List;Lnet/fabricmc/fabric/api/client/renderer/v1/mesh/MeshView;Lnet/minecraft/client/renderer/item/ItemStackRenderState$FoilType;)V
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedItemSubmit displayContext()Lnet/minecraft/world/item/ItemDisplayContext;
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedItemSubmit distanceToCameraSq()F
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedItemSubmit equals(Ljava/lang/Object;)Z
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedItemSubmit featureType()Lnet/minecraft/client/renderer/feature/FeatureRendererType;
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedItemSubmit foilType()Lnet/minecraft/client/renderer/item/ItemStackRenderState$FoilType;
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedItemSubmit hashCode()I
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedItemSubmit lightCoords()I
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedItemSubmit mesh()Lnet/fabricmc/fabric/api/client/renderer/v1/mesh/MeshView;
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedItemSubmit outlineColor()I
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedItemSubmit overlayCoords()I
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedItemSubmit pose()Lcom/mojang/blaze3d/vertex/PoseStack$Pose;
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedItemSubmit quads()Ljava/util/List;
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedItemSubmit field TYPE Lnet/minecraft/client/renderer/feature/FeatureRendererType;
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedItemSubmit tintLayers()[I
+                net/fabricmc/fabric/api/client/renderer/v1/render/submit/ExtendedItemSubmit toString()Ljava/lang/String;
+                net/fabricmc/fabric/api/client/rendering/v1/BlockColorRegistry static getFactory(Lnet/minecraft/world/level/block/state/BlockState;)Lnet/fabricmc/fabric/api/client/rendering/v1/BlockTintsFactory;
+                net/fabricmc/fabric/api/client/rendering/v1/BlockColorRegistry static register(Ljava/util/List;[Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/client/rendering/v1/BlockColorRegistry static register(Lnet/fabricmc/fabric/api/client/rendering/v1/BlockTintsFactory;[Lnet/minecraft/world/level/block/Block;)V
+                net/fabricmc/fabric/api/client/rendering/v1/BlockTintsFactory collect(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;Lit/unimi/dsi/fastutil/ints/IntList;)V
+            """;
+
+    /**
+     * Fluid rendering (Fabric's whole module) and blocks' tints: the shapes, then what can be asked
+     * without a game running. Drawing itself (the hooks in the game's renderers, a registered
+     * model baked) is the real client's: the bench's dyes mod.
+     */
+    private static void dyes() throws IOException {
+        conformance("fluid rendering", FABRIC_FLUIDS, 9);
+        conformance("blocks' tints and the submit records", FABRIC_TINTS_AND_SUBMITS, 36);
+        var water = net.minecraft.world.level.material.Fluids.WATER;
+        var lava = net.minecraft.world.level.material.Fluids.LAVA;
+        var fluids = net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.class;
+        var standard = net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.get(water);
+        check("a fluid's handler is the default until one is registered (the same for every fluid), and there's no override",
+                standard != null && standard == net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.get(lava)
+                        && net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.getOverride(water) == null);
+        List<String> drawn = new ArrayList<>();
+        // the game's renderer, as far as it goes here: it says whether the head's hook would let the handler draw
+        var renderer = new net.minecraft.client.renderer.block.FluidRenderer(null) {
+            @Override
+            public void tesselate(net.minecraft.client.renderer.block.BlockAndTintGetter level, net.minecraft.core.BlockPos pos,
+                                  Output output, BlockState state, net.minecraft.world.level.material.FluidState fluid) {
+                drawn.add("game" + (Dyes.tesselate(this, level, pos, output, state, fluid) ? " (and the handler again)" : ""));
+            }
+        };
+        var still = water.defaultFluidState();
+        var air = Blocks.AIR.defaultBlockState();
+        standard.renderFluid(renderer, null, null, null, air, still);
+        check("the default handler, on its own, has the game's renderer draw, its head left alone (no handler asked again)",
+                drawn.equals(List.of("game")));
+        drawn.clear();
+        net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandler counting = new net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandler() {
+            @Override
+            public void renderFluid(net.minecraft.client.renderer.block.FluidRenderer r, net.minecraft.core.BlockPos pos,
+                                    net.minecraft.client.renderer.block.BlockAndTintGetter level, net.minecraft.client.renderer.block.FluidRenderer.Output out,
+                                    BlockState state, net.minecraft.world.level.material.FluidState fluid) {
+                drawn.add("handler");
+                net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandler.super.renderFluid(r, pos, level, out, state, fluid);
+            }
+        };
+        var model = new net.minecraft.client.renderer.block.FluidModel.Unbaked(
+                new net.minecraft.client.resources.model.sprite.Material(Identifier.withDefaultNamespace("block/water_still")),
+                new net.minecraft.client.resources.model.sprite.Material(Identifier.withDefaultNamespace("block/water_flow")), null, null);
+        net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.register(water, model, counting);
+        check("a handler registered is the fluid's, and its override; another fluid keeps the default",
+                net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.get(water) == counting
+                        && net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.getOverride(water) == counting
+                        && net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.get(lava) == standard
+                        && net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.getOverride(lava) == null);
+        boolean cancelled = Dyes.tesselate(renderer, null, null, null, air, still);
+        check("at the game's renderer's head, the fluid's handler draws (the game's code skipped), and its default is the game's again",
+                cancelled && drawn.equals(List.of("handler", "game")));
+        drawn.clear();
+        net.fabricmc.fabric.api.client.render.fluid.v1.FluidRendering.render(renderer, counting, null, null, null, air, still,
+                new net.fabricmc.fabric.api.client.render.fluid.v1.FluidRendering.DefaultRenderer() {
+                    @Override
+                    public void render(net.minecraft.client.renderer.block.FluidRenderer r, net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandler h,
+                                       net.minecraft.client.renderer.block.BlockAndTintGetter level, net.minecraft.core.BlockPos pos,
+                                       net.minecraft.client.renderer.block.FluidRenderer.Output out, BlockState state, net.minecraft.world.level.material.FluidState fluid) {
+                        drawn.add("handed over" + (h == counting ? ", with its handler" : ""));
+                        net.fabricmc.fabric.api.client.render.fluid.v1.FluidRendering.DefaultRenderer.super.render(r, h, level, pos, out, state, fluid);
+                    }
+                });
+        check("FluidRendering.render: the handler's default is the renderer handed over (told the handler), whose own default is the game's",
+                drawn.equals(List.of("handler", "handed over, with its handler", "game")));
+        drawn.clear();
+        counting.renderFluid(renderer, null, null, null, air, still);
+        check("once FluidRendering.render returns, a handler's default is the game's again", drawn.equals(List.of("handler", "game")));
+        check("registering refuses nulls, in Fabric's words",
+                throwsWith(() -> net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.register(null, model), "fluid cannot be null")
+                        && throwsWith(() -> net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.register(lava, null), "model cannot be null")
+                        && throwsWith(() -> net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.register(lava, model, null), "renderer cannot be null")
+                        && net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.getOverride(lava) == null);
+        check("a fluid's overlay shows against glass-like blocks and leaves, not stone",
+                net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.isBlockTransparent(Blocks.GLASS)
+                        && net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.isBlockTransparent(Blocks.ICE)
+                        && net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.isBlockTransparent(Blocks.OAK_LEAVES)
+                        && !net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.isBlockTransparent(Blocks.STONE));
+        net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.setBlockTransparency(Blocks.STONE, true);
+        net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.setBlockTransparency(Blocks.GLASS, false);
+        check("as set, either way", net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.isBlockTransparent(Blocks.STONE)
+                && !net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry.isBlockTransparent(Blocks.GLASS)
+                && Dyes.overlaid(Blocks.STONE) && !Dyes.overlaid(Blocks.GLASS));
+        check("the fluids' registry is Fabric's shape: final, not to be made", java.lang.reflect.Modifier.isFinal(fluids.getModifiers())
+                && fluids.getDeclaredConstructors().length == 1 && java.lang.reflect.Modifier.isPrivate(fluids.getDeclaredConstructors()[0].getModifiers()));
+
+        // blocks' tints: the game's way waits for the game's BlockColors; a factory is one way or the other
+        net.minecraft.client.color.block.BlockTintSource green = net.minecraft.client.color.block.BlockTintSources.constant(0xFF00FF00);
+        net.fabricmc.fabric.api.client.rendering.v1.BlockTintsFactory factory = (state, level, pos, tints) -> tints.add(0xFF0000FF);
+        net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry.register(List.of(green), Blocks.BRICKS);
+        net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry.register(factory, Blocks.COBBLESTONE);
+        check("a block can't have both, whichever came first, in Fabric's words",
+                throwsWith(() -> net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry.register(factory, Blocks.BRICKS),
+                        "A static block color provider for the block: Block{minecraft:bricks} has already been registered and as such no dynamic usage is allowed!")
+                        && throwsWith(() -> net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry.register(List.of(green), Blocks.COBBLESTONE),
+                        "A dynamic block color factory for the block Block{minecraft:cobblestone} has already been registered and as such no static usage is allowed!"));
+        check("the factory is the block's (any state), none for another",
+                net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry.getFactory(Blocks.COBBLESTONE.defaultBlockState()) == factory
+                        && net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry.getFactory(Blocks.BRICKS.defaultBlockState()) == null);
+        var colors = new net.minecraft.client.color.block.BlockColors();
+        Dyes.colors(colors);
+        Dyes.colors(new net.minecraft.client.color.block.BlockColors());
+        check("the game's BlockColors, once made, has what waited (the first one made only)",
+                colors.getTintSources(Blocks.BRICKS.defaultBlockState()).equals(List.of(green))
+                        && colors.getTintSources(Blocks.COBBLESTONE.defaultBlockState()).isEmpty());
+        net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry.register(List.of(green), Blocks.STONE_BRICKS);
+        check("after, the game's way goes straight to it; a factory for a block it tints is refused",
+                colors.getTintSources(Blocks.STONE_BRICKS.defaultBlockState()).equals(List.of(green))
+                        && throwsWith(() -> net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry.register(factory, Blocks.STONE_BRICKS),
+                        "A static block color provider for the block: Block{minecraft:stone_bricks}"));
+
+        // the submit API's records: Fabric's shapes, for a renderer that draws them (Sodium's)
+        var pose = new com.mojang.blaze3d.vertex.PoseStack().last();
+        var block = new net.fabricmc.fabric.api.client.renderer.v1.render.submit.ExtendedBlockModelSubmit(pose, l -> null, List.of(),
+                null, new int[] {1}, 15728880, 0, -1, null);
+        var item = new net.fabricmc.fabric.api.client.renderer.v1.render.submit.ExtendedItemSubmit(pose, net.minecraft.world.item.ItemDisplayContext.GUI,
+                15728880, 0, 0, new int[0], List.of(), null, net.minecraft.client.renderer.item.ItemStackRenderState.FoilType.NONE);
+        check("the submits are of their own feature types, named as Fabric names them",
+                block.featureType() == net.fabricmc.fabric.api.client.renderer.v1.render.submit.ExtendedBlockModelSubmit.TYPE
+                        && item.featureType() == net.fabricmc.fabric.api.client.renderer.v1.render.submit.ExtendedItemSubmit.TYPE
+                        && "Extended Block Model".equals(block.featureType().name()) && "Extended Item".equals(item.featureType().name())
+                        && block.featureType().id() != item.featureType().id());
+        check("a block's submit is as far as the block's middle, an item's as its origin, from the camera",
+                block.distanceToCameraSq() == 0.75f && item.distanceToCameraSq() == 0f && block.lightCoords() == 15728880);
     }
 
     /** The modules Embroidery says it brings whole (FabricLoader answers isModLoaded by them) are the ones checked whole. */

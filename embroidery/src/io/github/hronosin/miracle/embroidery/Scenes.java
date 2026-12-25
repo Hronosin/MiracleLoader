@@ -1,6 +1,9 @@
 package io.github.hronosin.miracle.embroidery;
 
+import io.github.hronosin.miracle.rgct.Redirect;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.EventFactory;
 import net.minecraft.client.Minecraft;
@@ -19,9 +22,11 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Screens, for Fabric API's screen events ({@link ScreenEvents}): each screen's own events, made
- * anew when it's initialized, and its widgets as one list ({@code Screens.getWidgets}). Its hooks
- * are what {@link Stitches} stitches into the game's {@code Screen} and {@code Gui}.
+ * Screens, for Fabric API's screen events ({@link ScreenEvents}, {@link ScreenKeyboardEvents},
+ * {@link ScreenMouseEvents}): each screen's own events, made anew when it's initialized, and its
+ * widgets as one list ({@code Screens.getWidgets}). Its hooks are what {@link Stitches} stitches
+ * into the game's {@code Screen}, {@code Gui}, {@code Minecraft}, {@code KeyboardHandler} and
+ * {@code MouseHandler}.
  */
 public final class Scenes {
 
@@ -48,6 +53,166 @@ public final class Scenes {
                 for (ScreenEvents.AfterTick c : callbacks) {
                     c.afterTick(screen);
                 }
+            });
+
+    // the keyboard's, each as Fabric's ScreenEventFactory makes it: an Allow stops at the first no
+    public final Event<ScreenKeyboardEvents.AllowKeyPress> allowKeyPress = EventFactory.createArrayBacked(
+            ScreenKeyboardEvents.AllowKeyPress.class, callbacks -> (screen, event) -> {
+                for (ScreenKeyboardEvents.AllowKeyPress c : callbacks) {
+                    if (!c.allowKeyPress(screen, event)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+    public final Event<ScreenKeyboardEvents.BeforeKeyPress> beforeKeyPress = EventFactory.createArrayBacked(
+            ScreenKeyboardEvents.BeforeKeyPress.class, callbacks -> (screen, event) -> {
+                for (ScreenKeyboardEvents.BeforeKeyPress c : callbacks) {
+                    c.beforeKeyPress(screen, event);
+                }
+            });
+    public final Event<ScreenKeyboardEvents.AfterKeyPress> afterKeyPress = EventFactory.createArrayBacked(
+            ScreenKeyboardEvents.AfterKeyPress.class, callbacks -> (screen, event) -> {
+                for (ScreenKeyboardEvents.AfterKeyPress c : callbacks) {
+                    c.afterKeyPress(screen, event);
+                }
+            });
+    public final Event<ScreenKeyboardEvents.AllowKeyRelease> allowKeyRelease = EventFactory.createArrayBacked(
+            ScreenKeyboardEvents.AllowKeyRelease.class, callbacks -> (screen, event) -> {
+                for (ScreenKeyboardEvents.AllowKeyRelease c : callbacks) {
+                    if (!c.allowKeyRelease(screen, event)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+    public final Event<ScreenKeyboardEvents.BeforeKeyRelease> beforeKeyRelease = EventFactory.createArrayBacked(
+            ScreenKeyboardEvents.BeforeKeyRelease.class, callbacks -> (screen, event) -> {
+                for (ScreenKeyboardEvents.BeforeKeyRelease c : callbacks) {
+                    c.beforeKeyRelease(screen, event);
+                }
+            });
+    public final Event<ScreenKeyboardEvents.AfterKeyRelease> afterKeyRelease = EventFactory.createArrayBacked(
+            ScreenKeyboardEvents.AfterKeyRelease.class, callbacks -> (screen, event) -> {
+                for (ScreenKeyboardEvents.AfterKeyRelease c : callbacks) {
+                    c.afterKeyRelease(screen, event);
+                }
+            });
+    public final Event<ScreenKeyboardEvents.AllowCharType> allowCharType = EventFactory.createArrayBacked(
+            ScreenKeyboardEvents.AllowCharType.class, callbacks -> (screen, event) -> {
+                for (ScreenKeyboardEvents.AllowCharType c : callbacks) {
+                    if (!c.allowCharType(screen, event)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+    public final Event<ScreenKeyboardEvents.BeforeCharType> beforeCharType = EventFactory.createArrayBacked(
+            ScreenKeyboardEvents.BeforeCharType.class, callbacks -> (screen, event) -> {
+                for (ScreenKeyboardEvents.BeforeCharType c : callbacks) {
+                    c.beforeCharType(screen, event);
+                }
+            });
+    public final Event<ScreenKeyboardEvents.AfterCharType> afterCharType = EventFactory.createArrayBacked(
+            ScreenKeyboardEvents.AfterCharType.class, callbacks -> (screen, event) -> {
+                for (ScreenKeyboardEvents.AfterCharType c : callbacks) {
+                    c.afterCharType(screen, event);
+                }
+            });
+
+    // the mouse's: an After is told whether the screen, or a listener before it, consumed the input,
+    // and the answer is whether any listener did (Fabric's: consumed |= after(..., consumed | given))
+    public final Event<ScreenMouseEvents.AllowMouseClick> allowMouseClick = EventFactory.createArrayBacked(
+            ScreenMouseEvents.AllowMouseClick.class, callbacks -> (screen, event) -> {
+                for (ScreenMouseEvents.AllowMouseClick c : callbacks) {
+                    if (!c.allowMouseClick(screen, event)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+    public final Event<ScreenMouseEvents.BeforeMouseClick> beforeMouseClick = EventFactory.createArrayBacked(
+            ScreenMouseEvents.BeforeMouseClick.class, callbacks -> (screen, event) -> {
+                for (ScreenMouseEvents.BeforeMouseClick c : callbacks) {
+                    c.beforeMouseClick(screen, event);
+                }
+            });
+    public final Event<ScreenMouseEvents.AfterMouseClick> afterMouseClick = EventFactory.createArrayBacked(
+            ScreenMouseEvents.AfterMouseClick.class, callbacks -> (screen, event, consumed) -> {
+                boolean result = false;
+                for (ScreenMouseEvents.AfterMouseClick c : callbacks) {
+                    result |= c.afterMouseClick(screen, event, result | consumed);
+                }
+                return result;
+            });
+    public final Event<ScreenMouseEvents.AllowMouseRelease> allowMouseRelease = EventFactory.createArrayBacked(
+            ScreenMouseEvents.AllowMouseRelease.class, callbacks -> (screen, event) -> {
+                for (ScreenMouseEvents.AllowMouseRelease c : callbacks) {
+                    if (!c.allowMouseRelease(screen, event)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+    public final Event<ScreenMouseEvents.BeforeMouseRelease> beforeMouseRelease = EventFactory.createArrayBacked(
+            ScreenMouseEvents.BeforeMouseRelease.class, callbacks -> (screen, event) -> {
+                for (ScreenMouseEvents.BeforeMouseRelease c : callbacks) {
+                    c.beforeMouseRelease(screen, event);
+                }
+            });
+    public final Event<ScreenMouseEvents.AfterMouseRelease> afterMouseRelease = EventFactory.createArrayBacked(
+            ScreenMouseEvents.AfterMouseRelease.class, callbacks -> (screen, event, consumed) -> {
+                boolean result = false;
+                for (ScreenMouseEvents.AfterMouseRelease c : callbacks) {
+                    result |= c.afterMouseRelease(screen, event, result | consumed);
+                }
+                return result;
+            });
+    public final Event<ScreenMouseEvents.AllowMouseDrag> allowMouseDrag = EventFactory.createArrayBacked(
+            ScreenMouseEvents.AllowMouseDrag.class, callbacks -> (screen, event, dx, dy) -> {
+                for (ScreenMouseEvents.AllowMouseDrag c : callbacks) {
+                    if (!c.allowMouseDrag(screen, event, dx, dy)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+    public final Event<ScreenMouseEvents.BeforeMouseDrag> beforeMouseDrag = EventFactory.createArrayBacked(
+            ScreenMouseEvents.BeforeMouseDrag.class, callbacks -> (screen, event, dx, dy) -> {
+                for (ScreenMouseEvents.BeforeMouseDrag c : callbacks) {
+                    c.beforeMouseDrag(screen, event, dx, dy);
+                }
+            });
+    public final Event<ScreenMouseEvents.AfterMouseDrag> afterMouseDrag = EventFactory.createArrayBacked(
+            ScreenMouseEvents.AfterMouseDrag.class, callbacks -> (screen, event, dx, dy, consumed) -> {
+                boolean result = false;
+                for (ScreenMouseEvents.AfterMouseDrag c : callbacks) {
+                    result |= c.afterMouseDrag(screen, event, dx, dy, result | consumed);
+                }
+                return result;
+            });
+    public final Event<ScreenMouseEvents.AllowMouseScroll> allowMouseScroll = EventFactory.createArrayBacked(
+            ScreenMouseEvents.AllowMouseScroll.class, callbacks -> (screen, x, y, h, v) -> {
+                for (ScreenMouseEvents.AllowMouseScroll c : callbacks) {
+                    if (!c.allowMouseScroll(screen, x, y, h, v)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+    public final Event<ScreenMouseEvents.BeforeMouseScroll> beforeMouseScroll = EventFactory.createArrayBacked(
+            ScreenMouseEvents.BeforeMouseScroll.class, callbacks -> (screen, x, y, h, v) -> {
+                for (ScreenMouseEvents.BeforeMouseScroll c : callbacks) {
+                    c.beforeMouseScroll(screen, x, y, h, v);
+                }
+            });
+    public final Event<ScreenMouseEvents.AfterMouseScroll> afterMouseScroll = EventFactory.createArrayBacked(
+            ScreenMouseEvents.AfterMouseScroll.class, callbacks -> (screen, x, y, h, v, consumed) -> {
+                boolean result = false;
+                for (ScreenMouseEvents.AfterMouseScroll c : callbacks) {
+                    result |= c.afterMouseScroll(screen, x, y, h, v, result | consumed);
+                }
+                return result;
             });
 
     private Scenes() {
@@ -77,9 +242,22 @@ public final class Scenes {
         ScreenEvents.AFTER_INIT.invoker().afterInit(Minecraft.getInstance(), (Screen) screen, (Integer) width, (Integer) height);
     }
 
-    /** Around the {@code Gui}'s tick of its screen. */
+    /** The screen being ticked: the one told before its tick is the one told after, as Fabric's {@code tickingScreen}. */
+    private static Screen ticking;
+
+    /**
+     * Around the {@code Gui}'s tick of its screen, and the loading screen's in {@code doWorldLoad}:
+     * before, the {@code Gui}'s screen of the moment; after, that same screen, whatever the tick did.
+     */
     static void tick(Object gui, boolean before) {
-        Screen screen = ((Gui) gui).screen();
+        Screen screen;
+        if (before) {
+            screen = ((Gui) gui).screen();
+            ticking = screen;
+        } else {
+            screen = ticking;
+            ticking = null;
+        }
         Scenes s = screen == null ? null : peek(screen);
         if (s != null) {
             if (before) {
@@ -97,6 +275,137 @@ public final class Scenes {
         if (s != null) {
             s.remove.invoker().onRemove(screen);
         }
+    }
+
+    // --- the keyboard and the mouse: around the KeyboardHandler's and MouseHandler's calls of the screen's own --------
+    // As Fabric's: a screen that isn't null is asked its Allow (a no consumes the input: the screen isn't
+    // called, the answer is true), then told Before; the screen's own answer; then After, to the screen
+    // given, whatever the screen did meanwhile. A screen never initialized has no events (Fabric throws).
+
+    static Object keyPressed(Object screen, Object event, Redirect.Call2<Object, Object, Object> original) {
+        Scenes s = screen == null ? null : peek(screen);
+        Screen sc = (Screen) screen;
+        net.minecraft.client.input.KeyEvent e = (net.minecraft.client.input.KeyEvent) event;
+        if (s != null) {
+            if (!s.allowKeyPress.invoker().allowKeyPress(sc, e)) {
+                return true;
+            }
+            s.beforeKeyPress.invoker().beforeKeyPress(sc, e);
+        }
+        Object r = original.call(screen, event);
+        if (s != null) {
+            s.afterKeyPress.invoker().afterKeyPress(sc, e);
+        }
+        return r;
+    }
+
+    static Object keyReleased(Object screen, Object event, Redirect.Call2<Object, Object, Object> original) {
+        Scenes s = screen == null ? null : peek(screen);
+        Screen sc = (Screen) screen;
+        net.minecraft.client.input.KeyEvent e = (net.minecraft.client.input.KeyEvent) event;
+        if (s != null) {
+            if (!s.allowKeyRelease.invoker().allowKeyRelease(sc, e)) {
+                return true;
+            }
+            s.beforeKeyRelease.invoker().beforeKeyRelease(sc, e);
+        }
+        Object r = original.call(screen, event);
+        if (s != null) {
+            s.afterKeyRelease.invoker().afterKeyRelease(sc, e);
+        }
+        return r;
+    }
+
+    static Object charTyped(Object screen, Object event, Redirect.Call2<Object, Object, Object> original) {
+        Scenes s = screen == null ? null : peek(screen);
+        Screen sc = (Screen) screen;
+        net.minecraft.client.input.CharacterEvent e = (net.minecraft.client.input.CharacterEvent) event;
+        if (s != null) {
+            if (!s.allowCharType.invoker().allowCharType(sc, e)) {
+                return true;
+            }
+            s.beforeCharType.invoker().beforeCharType(sc, e);
+        }
+        Object r = original.call(screen, event);
+        if (s != null) {
+            s.afterCharType.invoker().afterCharType(sc, e);
+        }
+        return r;
+    }
+
+    static Object mouseClicked(Object screen, Object event, Object doubleClick, Redirect.Call3<Object, Object, Object, Object> original) {
+        Scenes s = screen == null ? null : peek(screen);
+        Screen sc = (Screen) screen;
+        net.minecraft.client.input.MouseButtonEvent e = (net.minecraft.client.input.MouseButtonEvent) event;
+        if (s != null) {
+            if (!s.allowMouseClick.invoker().allowMouseClick(sc, e)) {
+                return true;
+            }
+            s.beforeMouseClick.invoker().beforeMouseClick(sc, e);
+        }
+        boolean consumed = (Boolean) original.call(screen, event, doubleClick);
+        if (s != null) {
+            consumed |= s.afterMouseClick.invoker().afterMouseClick(sc, e, consumed);
+        }
+        return consumed;
+    }
+
+    static Object mouseReleased(Object screen, Object event, Redirect.Call2<Object, Object, Object> original) {
+        Scenes s = screen == null ? null : peek(screen);
+        Screen sc = (Screen) screen;
+        net.minecraft.client.input.MouseButtonEvent e = (net.minecraft.client.input.MouseButtonEvent) event;
+        if (s != null) {
+            if (!s.allowMouseRelease.invoker().allowMouseRelease(sc, e)) {
+                return true;
+            }
+            s.beforeMouseRelease.invoker().beforeMouseRelease(sc, e);
+        }
+        boolean consumed = (Boolean) original.call(screen, event);
+        if (s != null) {
+            consumed |= s.afterMouseRelease.invoker().afterMouseRelease(sc, e, consumed);
+        }
+        return consumed;
+    }
+
+    static Object mouseDragged(Object screen, Object event, Object dx, Object dy,
+                               Redirect.Call4<Object, Object, Object, Object, Object> original) {
+        Scenes s = screen == null ? null : peek(screen);
+        Screen sc = (Screen) screen;
+        net.minecraft.client.input.MouseButtonEvent e = (net.minecraft.client.input.MouseButtonEvent) event;
+        double x = (Double) dx;
+        double y = (Double) dy;
+        if (s != null) {
+            if (!s.allowMouseDrag.invoker().allowMouseDrag(sc, e, x, y)) {
+                return true;
+            }
+            s.beforeMouseDrag.invoker().beforeMouseDrag(sc, e, x, y);
+        }
+        boolean consumed = (Boolean) original.call(screen, event, dx, dy);
+        if (s != null) {
+            consumed |= s.afterMouseDrag.invoker().afterMouseDrag(sc, e, x, y, consumed);
+        }
+        return consumed;
+    }
+
+    static Object mouseScrolled(Object screen, Object mx, Object my, Object h, Object v,
+                                Redirect.Call5<Object, Object, Object, Object, Object, Object> original) {
+        Scenes s = screen == null ? null : peek(screen);
+        Screen sc = (Screen) screen;
+        double x = (Double) mx;
+        double y = (Double) my;
+        double horizontal = (Double) h;
+        double vertical = (Double) v;
+        if (s != null) {
+            if (!s.allowMouseScroll.invoker().allowMouseScroll(sc, x, y, horizontal, vertical)) {
+                return true;
+            }
+            s.beforeMouseScroll.invoker().beforeMouseScroll(sc, x, y, horizontal, vertical);
+        }
+        boolean consumed = (Boolean) original.call(screen, mx, my, h, v);
+        if (s != null) {
+            consumed |= s.afterMouseScroll.invoker().afterMouseScroll(sc, x, y, horizontal, vertical, consumed);
+        }
+        return consumed;
     }
 
     /** Drawing: 0 before, 1 after the background, 2 after the foreground, 3 after all. */

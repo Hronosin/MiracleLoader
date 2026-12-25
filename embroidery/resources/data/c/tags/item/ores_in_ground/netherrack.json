@@ -1,0 +1,12 @@
+{
+  "values": [
+    {
+      "id": "minecraft:nether_gold_ore",
+      "required": false
+    },
+    {
+      "id": "minecraft:nether_quartz_ore",
+      "required": false
+    }
+  ]
+}

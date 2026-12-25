@@ -1,0 +1,16 @@
+{
+  "values": [
+    {
+      "id": "minecraft:potion",
+      "required": false
+    },
+    {
+      "id": "minecraft:honey_bottle",
+      "required": false
+    },
+    {
+      "id": "minecraft:ominous_bottle",
+      "required": false
+    }
+  ]
+}

@@ -65,6 +65,11 @@ public final class ShelfMod implements ModInitializer {
         System.out.println("[shelfmod] static accessors: made " + PantryAccess.pantry$made() + ", brand " + PantryAccess.pantry$brand()
                 + ", a " + made.getClass().getSimpleName());
         System.out.println("[shelfmod] a pantry is kept: " + (((Object) made) instanceof test.shelf.Kept k ? k.shelfmod$kept() : "no"));
+        System.out.println("[shelfmod] a pantry is bare: " + (((Object) made) instanceof test.shelf.mixin.BareMixin));
+        System.out.println("[shelfmod] shelved: " + made.shelve(4));
+        System.out.println("[shelfmod] ASM: " + Asm.made());
+        System.out.println("[shelfmod] brand: " + net.minecraft.client.ClientBrandRetriever.getClientModName()
+                + "/" + new net.minecraft.server.MinecraftServer().getServerModName());
         try {
             // what the access widener opened: public now, and the secret no longer final
             Object brand = MethodHandles.publicLookup().findStatic(Pantry.class, "brand", MethodType.methodType(String.class)).invoke();

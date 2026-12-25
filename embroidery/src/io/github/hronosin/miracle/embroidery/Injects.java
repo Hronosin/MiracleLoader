@@ -34,11 +34,11 @@ final class Injects {
         } catch (IOException e) {
             throw new IllegalStateException("Embroidery: can't read " + FILE, e);
         }
-        Map<String, Set<String>> members = new HashMap<>();   // interface -> its methods' names
+        Map<String, Set<String>> members = new HashMap<>();   // interface -> its methods' names, and descriptors
         for (String line : text.lines().toList()) {
             String[] f = line.trim().split(" ");
             if (f[0].equals("member")) {
-                members.computeIfAbsent(f[1], k -> new HashSet<>()).add(f[2]);
+                members.computeIfAbsent(f[1], k -> new HashSet<>()).add(f[2] + " " + f[3]);
             }
         }
         ClassLoader own = Injects.class.getClassLoader();
@@ -59,8 +59,11 @@ final class Injects {
             boolean wanted = p.names(iface.substring("net/fabricmc/fabric/api/".length()));
             // the renderer's faces of the game's classes: Applique asks them, and a mod may cast to them, whatever it names
             wanted |= iface.startsWith("net/fabricmc/fabric/api/client/renderer/v1/") && p.namesUnder("client/renderer/v1/");
+            // a mod passing a player (or a connection) where a PacketContextProvider goes names neither: the context is enough
+            wanted |= iface.endsWith("/PacketContextProvider") && p.namesUnder("networking/v1/context/");
             for (String m : members.getOrDefault(iface, Set.of())) {
-                wanted |= p.calls(m);
+                String name = m.substring(0, m.indexOf(' '));
+                wanted |= p.calls(name) || p.declares(name, m.substring(m.indexOf(' ') + 1));
             }
             if (wanted) {
                 rgct.target(cls.replace('/', '.')).implement(iface.replace('/', '.'));

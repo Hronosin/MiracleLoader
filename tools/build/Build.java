@@ -208,7 +208,16 @@ public final class Build {
 
         say("==> OPWGB (Old Problems Will Go Back: Fabric mods, translated)");
         Path opwgb = OUT.resolve("opwgb.jar");
-        buildJar(Paths.get("opwgb"), opwgb, loaderJar.toString(), null);
+        // OW2 ASM, whole, in OPWGB's jar: Fabric's loader gives its mods ASM (Sodium writes classes with it)
+        List<Path> asm = asm(home);
+        buildJar(Paths.get("opwgb"), opwgb, loaderJar + SEP + String.join(SEP, asm.stream().map(Path::toString).toList()), null);
+        Path asmClasses = OUT.resolve("classes/asm");
+        for (Path j : asm) {
+            unpack(j, asmClasses);
+        }
+        mkdirs(asmClasses.resolve("META-INF/opwgb"));
+        Files.copy(Paths.get("opwgb/ASM-LICENSE.txt"), asmClasses.resolve("META-INF/opwgb/ASM-LICENSE.txt"));
+        runJar("--update", "--file", opwgb.toString(), "-C", asmClasses.toString(), ".");
         preach(opwgb);
 
         realGame(loaderJar, cliJar, bakeJar);
@@ -483,6 +492,84 @@ public final class Build {
     private static int open(int flags) {
         return (flags & ~(java.lang.reflect.Modifier.PRIVATE | java.lang.reflect.Modifier.PROTECTED | java.lang.reflect.Modifier.FINAL))
                 | java.lang.reflect.Modifier.PUBLIC;
+    }
+
+    /** OW2 ASM's version OPWGB carries (Fabric Loader 0.20's), and its jars' SHA-256, as Maven Central has them. */
+    static final String ASM_VERSION = "9.10.1";
+    static final String[][] ASM = {
+            {"asm", "ed825d10ab1399c8c0cb669e688cf0c8c82629b4c8399b58352b68e92ca10fcb"},
+            {"asm-tree", "3dfb0d5b6a106cd40b5b250e39935fbf2f927f4477546a5369a3ac609cf0506b"},
+            {"asm-analysis", "dede75a21306b65974ecd8f87114ff6970f09fb794157a4ca09ab25c888c2bfc"},
+            {"asm-commons", "6d0abefb7cbf972ea16edb37ec14835372505063a45f976ab7ea889ed9497895"},
+            {"asm-util", "1bb99d091fba2597dc6d51193e9bbcf0d8447e7ed96bd8f0198b18152f09655c"},
+    };
+
+    /**
+     * ASM's jars, fetched once from Maven Central into the cache ({@code <MIRACLE_HOME>/asm/<version>})
+     * and checked against {@link #ASM}'s hashes, every build: a jar that doesn't match is never used.
+     * Offline ({@code MIRACLE_OFFLINE=1}), only the cache.
+     */
+    static List<Path> asm(Path home) throws IOException, InterruptedException {
+        Path dir = home.resolve("asm").resolve(ASM_VERSION);
+        mkdirs(dir);
+        List<Path> out = new ArrayList<>();
+        java.net.http.HttpClient http = null;
+        for (String[] a : ASM) {
+            Path jar = dir.resolve(a[0] + "-" + ASM_VERSION + ".jar");
+            if (!Files.isRegularFile(jar) || !sha256(jar).equals(a[1])) {
+                if ("1".equals(env("MIRACLE_OFFLINE"))) {
+                    throw new Failure("OPWGB needs ASM " + ASM_VERSION + " (" + a[0] + "), not in " + dir
+                            + " yet; build once online (without MIRACLE_OFFLINE)");
+                }
+                if (http == null) {
+                    say("==> ASM " + ASM_VERSION + " (for OPWGB, from Maven Central, once)");
+                    http = java.net.http.HttpClient.newBuilder().followRedirects(java.net.http.HttpClient.Redirect.NORMAL).build();
+                }
+                String url = "https://repo1.maven.org/maven2/org/ow2/asm/" + a[0] + "/" + ASM_VERSION + "/" + a[0] + "-" + ASM_VERSION + ".jar";
+                var response = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
+                        .header("User-Agent", "MiracleLoader-build").build(), java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+                if (response.statusCode() != 200) {
+                    throw new Failure("Couldn't fetch " + url + ": HTTP " + response.statusCode());
+                }
+                Path part = dir.resolve(jar.getFileName() + ".part");
+                Files.write(part, response.body());
+                if (!sha256(part).equals(a[1])) {
+                    Files.delete(part);
+                    throw new Failure(url + " isn't the jar MiracleLoader knows (its SHA-256 differs): not used");
+                }
+                Files.move(part, jar, StandardCopyOption.REPLACE_EXISTING);
+            }
+            out.add(jar);
+        }
+        return out;
+    }
+
+    static String sha256(Path file) throws IOException {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** A jar's classes into a directory: not its manifest, nor its module-info (OPWGB's jar is no module). */
+    static void unpack(Path jar, Path into) throws IOException {
+        try (var z = new java.util.zip.ZipFile(jar.toFile())) {
+            for (var e : java.util.Collections.list(z.entries())) {
+                String n = e.getName();
+                if (e.isDirectory() || n.equals("META-INF/MANIFEST.MF") || n.endsWith("module-info.class")) {
+                    continue;
+                }
+                Path to = into.resolve(n).normalize();
+                if (!to.startsWith(into)) {
+                    throw new IOException(jar + ": " + n + " points outside");
+                }
+                mkdirs(to.getParent());
+                try (var in = z.getInputStream(e)) {
+                    Files.copy(in, to, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
     }
 
     static void buildJar(Path src, Path jarFile, String cp, String fcp) throws IOException, InterruptedException {

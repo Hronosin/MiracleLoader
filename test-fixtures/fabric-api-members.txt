@@ -285,6 +285,686 @@ net/fabricmc/fabric/api/util/Item2ObjectMap clear(Lnet/minecraft/world/level/Ite
 net/fabricmc/fabric/api/util/Item2ObjectMap get(Lnet/minecraft/world/level/ItemLike;)Ljava/lang/Object;
 net/fabricmc/fabric/api/util/Item2ObjectMap remove(Lnet/minecraft/tags/TagKey;)V
 net/fabricmc/fabric/api/util/Item2ObjectMap remove(Lnet/minecraft/world/level/ItemLike;)V
+== fabric-convention-tags-v2 4.12.6+a5185b5eed (Fabric API 0.170.0+26.4.1)
+net/fabricmc/fabric/api/tag/FabricTagKey class
+net/fabricmc/fabric/api/tag/FabricTagKey getName()Lnet/minecraft/network/chat/Component;
+net/fabricmc/fabric/api/tag/FabricTagKey getTranslationKey()Ljava/lang/String;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags class
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field HIDDEN_FROM_LOCATOR_SELECTION Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_AQUATIC Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_AQUATIC_ICY Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_BADLANDS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_BEACH Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_BIRCH_FOREST Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_CAVE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_COLD Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_COLD_END Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_COLD_NETHER Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_COLD_OVERWORLD Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_CONIFEROUS_TREE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_DARK_FOREST Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_DEAD Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_DECIDUOUS_TREE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_DEEP_OCEAN Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_DESERT Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_DRY Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_DRY_END Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_DRY_NETHER Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_DRY_OVERWORLD Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_END Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_FLORAL Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_FLOWER_FOREST Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_FOREST Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_HILL Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_HOT Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_HOT_END Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_HOT_NETHER Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_HOT_OVERWORLD Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_ICY Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_JUNGLE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_JUNGLE_TREE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_LUSH Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_MAGICAL Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_MOUNTAIN Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_MOUNTAIN_PEAK Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_MOUNTAIN_SLOPE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_MUSHROOM Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_NETHER Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_NETHER_FOREST Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_OCEAN Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_OLD_GROWTH Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_OUTER_END_ISLAND Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_OVERWORLD Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_PLAINS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_PLATEAU Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_RARE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_RIVER Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_SANDY Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_SAVANNA Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_SAVANNA_TREE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_SHALLOW_OCEAN Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_SNOWY Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_SNOWY_PLAINS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_SPOOKY Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_STONY_SHORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_SWAMP Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_TAIGA Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_TEMPERATE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_TEMPERATE_END Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_TEMPERATE_NETHER Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_TEMPERATE_OVERWORLD Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_UNDERGROUND Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_VEGETATION_DENSE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_VEGETATION_DENSE_END Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_VEGETATION_DENSE_NETHER Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_VEGETATION_DENSE_OVERWORLD Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_VEGETATION_SPARSE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_VEGETATION_SPARSE_END Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_VEGETATION_SPARSE_NETHER Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_VEGETATION_SPARSE_OVERWORLD Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_VOID Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_WASTELAND Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_WET Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_WET_END Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_WET_NETHER Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_WET_OVERWORLD Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field IS_WINDSWEPT Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field NO_DEFAULT_MONSTERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field PRIMARY_WOOD_TYPE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field PRIMARY_WOOD_TYPE_ACACIA Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field PRIMARY_WOOD_TYPE_BAMBOO Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field PRIMARY_WOOD_TYPE_BIRCH Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field PRIMARY_WOOD_TYPE_CHERRY Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field PRIMARY_WOOD_TYPE_CRIMSON Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field PRIMARY_WOOD_TYPE_DARK_OAK Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field PRIMARY_WOOD_TYPE_JUNGLE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field PRIMARY_WOOD_TYPE_MANGROVE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field PRIMARY_WOOD_TYPE_OAK Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field PRIMARY_WOOD_TYPE_PALE_OAK Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field PRIMARY_WOOD_TYPE_POPLAR Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field PRIMARY_WOOD_TYPE_SPRUCE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBiomeTags static field PRIMARY_WOOD_TYPE_WARPED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags class
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field BARRELS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field BARS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field BLACK_DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field BLUE_DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field BOOKSHELVES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field BROWN_DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field BUDDING_BLOCKS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field BUDS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field CARVED_PUMPKINS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field CHAINS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field CHESTS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field CLUSTERS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field COAL_ORES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field COBBLESTONES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field COLORLESS_SANDS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field COLOR_DYED Lnet/minecraft/world/level/block/ColorCollection;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field CONCRETES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field COPPER_BARS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field COPPER_ORES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field CRYING_OBSIDIANS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field CYAN_DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field DEEPSLATE_COBBLESTONES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field DIAMOND_ORES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field DYEABLE Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field DYNAMIC_DYEABLE Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field EMERALD_ORES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field ENDER_CHESTS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field END_STONES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field FENCES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field FENCE_GATES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field FLOWERS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field FROGLIGHTS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field GLASS_BLOCKS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field GLASS_BLOCKS_CHEAP Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field GLASS_BLOCKS_COLORLESS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field GLASS_BLOCKS_TINTED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field GLASS_PANES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field GLASS_PANES_COLORLESS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field GLAZED_TERRACOTTAS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field GOLD_ORES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field GRAVELS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field GRAY_DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field GREEN_DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field HIDDEN_FROM_RECIPE_VIEWERS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field ICE Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field INFESTED_COBBLESTONES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field IRON_BARS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field IRON_ORES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field JACK_O_LANTERNS_PUMPKINS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field LAPIS_ORES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field LIGHT_BLUE_DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field LIGHT_GRAY_DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field LIME_DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field MAGENTA_DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field MOSSY_COBBLESTONES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field NATURAL_LOGS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field NATURAL_WOODS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field NETHERITE_SCRAP_ORES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field NETHERRACKS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field NETHER_BRICK_FENCES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field NETHER_NATURAL_LOGS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field NORMAL_COBBLESTONES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field NORMAL_OBSIDIANS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field NORMAL_PUMPKINS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field OBSIDIANS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field ORANGE_DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field ORES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field ORES_IN_GROUND_DEEPSLATE Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field ORES_IN_GROUND_NETHERRACK Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field ORES_IN_GROUND_STONE Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field ORE_BEARING_GROUND_DEEPSLATE Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field ORE_BEARING_GROUND_NETHERRACK Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field ORE_BEARING_GROUND_STONE Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field ORE_RATES_DENSE Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field ORE_RATES_SINGULAR Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field ORE_RATES_SPARSE Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field OVERWORLD_NATURAL_LOGS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field PINK_DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field PLAYER_WORKSTATIONS_CRAFTING_TABLES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field PLAYER_WORKSTATIONS_FURNACES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field PUMPKINS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field PURPLE_DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field QUARTZ_ORES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field REDSTONE_ORES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field REDYEABLE_SIMPLE_DYEABLE Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field RED_DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field RED_SANDS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field RED_SANDSTONE_BLOCKS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field RED_SANDSTONE_SLABS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field RED_SANDSTONE_STAIRS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field ROPES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field SANDS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field SANDSTONE_BLOCKS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field SANDSTONE_SLABS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field SANDSTONE_STAIRS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field SIMPLE_DYEABLE Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field SKULLS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field SMALL_FLOWERS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STONES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_BONE_MEAL Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_COAL Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_COPPER Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_DIAMOND Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_DRIED_KELP Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_EMERALD Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_GOLD Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_IRON Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_LAPIS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_NETHERITE Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_RAW_COPPER Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_RAW_GOLD Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_RAW_IRON Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_REDSTONE Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_RESIN Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_SLIME Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STORAGE_BLOCKS_WHEAT Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STRIPPED_LOGS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field STRIPPED_WOODS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field TALL_FLOWERS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field TRAPPED_CHESTS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field UNCOLORED_SANDSTONE_BLOCKS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field UNCOLORED_SANDSTONE_SLABS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field UNCOLORED_SANDSTONE_STAIRS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field UNDYED_SIMPLE_DYEABLE Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field VILLAGER_JOB_SITES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field WHITE_DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field WOODEN_BARRELS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field WOODEN_CHESTS Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field WOODEN_FENCES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field WOODEN_FENCE_GATES Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockItemTags static field YELLOW_DYED Lnet/minecraft/tags/BlockItemTagId;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags class
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field BARRELS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field BARS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field BLACK_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field BLUE_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field BOOKSHELVES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field BROWN_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field BUDDING_BLOCKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field BUDS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field CARVED_PUMPKINS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field CHAINS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field CHESTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field CLUSTERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field COAL_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field COBBLESTONES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field COLORLESS_SANDS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field COLOR_DYED Lnet/minecraft/world/level/block/ColorCollection;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field CONCRETES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field COPPER_BARS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field COPPER_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field CRYING_OBSIDIANS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field CYAN_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field DEEPSLATE_COBBLESTONES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field DIAMOND_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field DYEABLE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field DYNAMIC_DYEABLE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field EMERALD_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field ENDER_CHESTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field END_STONES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field FENCES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field FENCE_GATES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field FLOWERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field FROGLIGHTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field GLASS_BLOCKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field GLASS_BLOCKS_CHEAP Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field GLASS_BLOCKS_COLORLESS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field GLASS_BLOCKS_TINTED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field GLASS_PANES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field GLASS_PANES_COLORLESS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field GLAZED_TERRACOTTAS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field GOLD_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field GRAVELS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field GRAY_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field GREEN_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field HIDDEN_FROM_RECIPE_VIEWERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field ICE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field INFESTED_COBBLESTONES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field IRON_BARS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field IRON_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field JACK_O_LANTERNS_PUMPKINS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field LAPIS_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field LIGHT_BLUE_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field LIGHT_GRAY_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field LIME_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field MAGENTA_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field MOSSY_COBBLESTONES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field NATURAL_LOGS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field NATURAL_WOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field NETHERITE_SCRAP_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field NETHERRACKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field NETHER_BRICK_FENCES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field NETHER_NATURAL_LOGS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field NORMAL_COBBLESTONES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field NORMAL_OBSIDIANS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field NORMAL_PUMPKINS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field OBSIDIANS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field ORANGE_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field ORES_IN_GROUND_DEEPSLATE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field ORES_IN_GROUND_NETHERRACK Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field ORES_IN_GROUND_STONE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field ORE_BEARING_GROUND_DEEPSLATE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field ORE_BEARING_GROUND_NETHERRACK Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field ORE_BEARING_GROUND_STONE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field ORE_RATES_DENSE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field ORE_RATES_SINGULAR Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field ORE_RATES_SPARSE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field OVERWORLD_NATURAL_LOGS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field PINK_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field PLAYER_WORKSTATIONS_CRAFTING_TABLES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field PLAYER_WORKSTATIONS_FURNACES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field PUMPKINS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field PURPLE_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field QUARTZ_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field REDSTONE_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field REDYEABLE_SIMPLE_DYEABLE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field RED_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field RED_SANDS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field RED_SANDSTONE_BLOCKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field RED_SANDSTONE_SLABS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field RED_SANDSTONE_STAIRS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field RELOCATION_NOT_SUPPORTED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field ROPES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field SANDS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field SANDSTONE_BLOCKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field SANDSTONE_SLABS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field SANDSTONE_STAIRS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field SIMPLE_DYEABLE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field SKULLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field SMALL_FLOWERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STONES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_BONE_MEAL Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_COAL Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_COPPER Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_DIAMOND Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_DRIED_KELP Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_EMERALD Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_GOLD Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_IRON Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_LAPIS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_NETHERITE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_RAW_COPPER Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_RAW_GOLD Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_RAW_IRON Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_REDSTONE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_RESIN Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_SLIME Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STORAGE_BLOCKS_WHEAT Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STRIPPED_LOGS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field STRIPPED_WOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field TALL_FLOWERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field TRAPPED_CHESTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field UNCOLORED_SANDSTONE_BLOCKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field UNCOLORED_SANDSTONE_SLABS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field UNCOLORED_SANDSTONE_STAIRS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field UNDYED_SIMPLE_DYEABLE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field VILLAGER_JOB_SITES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field WHITE_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field WOODEN_BARRELS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field WOODEN_CHESTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field WOODEN_FENCES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field WOODEN_FENCE_GATES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalBlockTags static field YELLOW_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalEnchantmentTags class
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalEnchantmentTags static field ENTITY_AUXILIARY_MOVEMENT_ENHANCEMENTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalEnchantmentTags static field ENTITY_DEFENSE_ENHANCEMENTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalEnchantmentTags static field ENTITY_SPEED_ENHANCEMENTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalEnchantmentTags static field HIDDEN_FROM_RECIPE_VIEWERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalEnchantmentTags static field INCREASE_BLOCK_DROPS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalEnchantmentTags static field INCREASE_ENTITY_DROPS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalEnchantmentTags static field WEAPON_DAMAGE_ENHANCEMENTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalEntityTypeTags class
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalEntityTypeTags static field BOATS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalEntityTypeTags static field BOSSES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalEntityTypeTags static field CAPTURING_NOT_SUPPORTED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalEntityTypeTags static field ITEM_FRAMES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalEntityTypeTags static field MINECARTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalEntityTypeTags static field TELEPORTING_NOT_SUPPORTED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalFluidTags class
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalFluidTags static field BEETROOT_SOUP Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalFluidTags static field EXPERIENCE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalFluidTags static field GASEOUS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalFluidTags static field HIDDEN_FROM_RECIPE_VIEWERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalFluidTags static field HONEY Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalFluidTags static field LAVA Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalFluidTags static field MILK Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalFluidTags static field MUSHROOM_STEW Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalFluidTags static field POTION Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalFluidTags static field RABBIT_STEW Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalFluidTags static field SUSPICIOUS_STEW Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalFluidTags static field WATER Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags class
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field AMETHYST_GEMS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ANIMAL_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ARMORS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BARRELS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BARS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BEETROOT_CROPS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BEETROOT_SEEDS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BERRY_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BLACK_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BLACK_DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BLAZE_RODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BLUE_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BLUE_DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BONES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BOOKSHELVES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BOTTLE_POTIONS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BOW_TOOLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BREAD_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BREEZE_RODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BRICKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BROWN_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BROWN_DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BRUSH_TOOLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BUCKETS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BUDDING_BLOCKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field BUDS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field CACTUS_CROPS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field CANDY_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field CARROT_CROPS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field CARVED_PUMPKINS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field CHAINS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field CHESTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field CLUMPS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field CLUSTERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field COAL_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field COBBLESTONES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field COCOA_BEAN_CROPS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field COLORLESS_SANDS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field COLOR_DYED Lnet/minecraft/world/level/block/ColorCollection;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field COLOR_DYES Lnet/minecraft/world/level/block/ColorCollection;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field CONCRETES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field CONCRETE_POWDERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field COOKED_FISH_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field COOKED_MEAT_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field COOKIE_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field COPPER_BARS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field COPPER_INGOTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field COPPER_NUGGETS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field COPPER_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field COPPER_RAW_MATERIALS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field CROPS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field CROSSBOW_TOOLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field CRYING_OBSIDIANS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field CYAN_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field CYAN_DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field DEEPSLATE_COBBLESTONES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field DIAMOND_GEMS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field DIAMOND_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field DOUGH_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field DRINKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field DRINK_CONTAINING_BOTTLE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field DRINK_CONTAINING_BUCKET Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field DUSTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field DYEABLE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field DYNAMIC_DYEABLE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field EDIBLE_WHEN_PLACED_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field EGGS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field EMERALD_GEMS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field EMERALD_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field EMPTY_BUCKETS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ENCHANTABLES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ENDER_CHESTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ENDER_PEARLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field END_STONES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ENTITY_DRY_BUCKETS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ENTITY_WATER_BUCKETS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field FEATHERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field FENCES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field FENCE_GATES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field FERTILIZERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field FISHING_ROD_TOOLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field FLOWERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field FOOD_POISONING_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field FROGLIGHTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field FRUIT_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GEMS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GLASS_BLOCKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GLASS_BLOCKS_CHEAP Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GLASS_BLOCKS_COLORLESS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GLASS_BLOCKS_TINTED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GLASS_PANES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GLASS_PANES_COLORLESS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GLAZED_TERRACOTTAS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GLOWSTONE_DUSTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GOLDEN_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GOLD_INGOTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GOLD_NUGGETS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GOLD_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GOLD_RAW_MATERIALS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GRAVELS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GRAY_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GRAY_DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GREEN_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GREEN_DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field GUNPOWDERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field HIDDEN_FROM_RECIPE_VIEWERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field HONEY_DRINKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field HORSE_ARMORS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field HUMANOID_ARMORS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ICE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field IGNITER_TOOLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field INFESTED_COBBLESTONES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field INGOTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field IRON_BARS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field IRON_INGOTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field IRON_NUGGETS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field IRON_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field IRON_RAW_MATERIALS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field JACK_O_LANTERNS_PUMPKINS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field JUICE_DRINKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field LAPIS_GEMS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field LAPIS_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field LAVA_BUCKETS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field LEATHERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field LIGHT_BLUE_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field LIGHT_BLUE_DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field LIGHT_GRAY_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field LIGHT_GRAY_DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field LIME_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field LIME_DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field MACE_TOOLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field MAGENTA_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field MAGENTA_DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field MAGIC_DRINKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field MELEE_WEAPON_TOOLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field MELON_CROPS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field MELON_SEEDS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field MILK_BUCKETS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field MILK_DRINKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field MINING_TOOL_TOOLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field MOSSY_COBBLESTONES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field MUSHROOMS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field MUSIC_DISCS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field NATURAL_LOGS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field NATURAL_WOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field NAUTILUS_ARMORS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field NETHERITE_INGOTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field NETHERITE_SCRAP_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field NETHERRACKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field NETHER_BRICKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field NETHER_BRICK_FENCES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field NETHER_NATURAL_LOGS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field NETHER_STARS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field NETHER_WART_CROPS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field NORMAL_BRICKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field NORMAL_COBBLESTONES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field NORMAL_OBSIDIANS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field NORMAL_PUMPKINS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field NUGGETS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field OBSIDIANS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field OMINOUS_DRINKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ORANGE_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ORANGE_DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ORES_IN_GROUND_DEEPSLATE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ORES_IN_GROUND_NETHERRACK Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ORES_IN_GROUND_STONE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ORE_BEARING_GROUND_DEEPSLATE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ORE_BEARING_GROUND_NETHERRACK Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ORE_BEARING_GROUND_STONE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ORE_RATES_DENSE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ORE_RATES_SINGULAR Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ORE_RATES_SPARSE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field OVERWORLD_NATURAL_LOGS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field PIE_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field PINK_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field PINK_DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field PITCHER_PLANT_SEEDS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field PLAYER_WORKSTATIONS_CRAFTING_TABLES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field PLAYER_WORKSTATIONS_FURNACES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field POTATO_CROPS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field POTIONS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field POWDER_SNOW_BUCKETS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field PRISMARINE_GEMS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field PUMPKINS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field PUMPKIN_CROPS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field PUMPKIN_SEEDS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field PURPLE_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field PURPLE_DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field QUARTZ_GEMS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field QUARTZ_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field RANGED_WEAPON_TOOLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field RAW_FISH_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field RAW_MATERIALS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field RAW_MEAT_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field REDSTONE_DUSTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field REDSTONE_ORES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field REDYEABLE_SIMPLE_DYEABLE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field RED_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field RED_DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field RED_SANDS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field RED_SANDSTONE_BLOCKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field RED_SANDSTONE_SLABS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field RED_SANDSTONE_STAIRS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field RESIN_BRICKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field RESIN_CLUMPS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field RODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field ROPES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field SANDS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field SANDSTONE_BLOCKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field SANDSTONE_SLABS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field SANDSTONE_STAIRS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field SEEDS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field SHEAR_TOOLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field SHIELD_TOOLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field SHULKER_BOXES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field SIMPLE_DYEABLE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field SLIME_BALLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field SMALL_FLOWERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field SOUP_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STONES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_BONE_MEAL Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_COAL Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_COPPER Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_DIAMOND Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_DRIED_KELP Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_EMERALD Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_GOLD Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_IRON Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_LAPIS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_NETHERITE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_RAW_COPPER Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_RAW_GOLD Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_RAW_IRON Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_REDSTONE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_RESIN Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_SLIME Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STORAGE_BLOCKS_WHEAT Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STRINGS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STRIPPED_LOGS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field STRIPPED_WOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field SUGAR_CANE_CROPS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field TALL_FLOWERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field TOOLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field TORCHFLOWER_SEEDS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field TRAPPED_CHESTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field TRIDENT_TOOLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field UNCOLORED_SANDSTONE_BLOCKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field UNCOLORED_SANDSTONE_SLABS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field UNCOLORED_SANDSTONE_STAIRS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field UNDYED_SIMPLE_DYEABLE Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field VEGETABLE_FOODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field VILLAGER_JOB_SITES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field WATERY_DRINKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field WATER_BUCKETS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field WATER_DRINKS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field WHEAT_CROPS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field WHEAT_SEEDS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field WHITE_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field WHITE_DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field WOLF_ARMORS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field WOODEN_BARRELS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field WOODEN_CHESTS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field WOODEN_FENCES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field WOODEN_FENCE_GATES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field WOODEN_RODS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field WRENCH_TOOLS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field YELLOW_DYED Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalItemTags static field YELLOW_DYES Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalPotionTags class
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalPotionTags static field HIDDEN_FROM_RECIPE_VIEWERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalStructureTags class
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalStructureTags static field HIDDEN_FROM_DISPLAYERS Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/ConventionalStructureTags static field HIDDEN_FROM_LOCATOR_SELECTION Lnet/minecraft/tags/TagKey;
+net/fabricmc/fabric/api/tag/convention/v2/TagUtil class
+net/fabricmc/fabric/api/tag/convention/v2/TagUtil static field C_TAG_NAMESPACE Ljava/lang/String;
+net/fabricmc/fabric/api/tag/convention/v2/TagUtil static field FABRIC_TAG_NAMESPACE Ljava/lang/String;
+net/fabricmc/fabric/api/tag/convention/v2/TagUtil static isIn(Lnet/minecraft/core/RegistryAccess;Lnet/minecraft/tags/TagKey;Ljava/lang/Object;)Z
+net/fabricmc/fabric/api/tag/convention/v2/TagUtil static isIn(Lnet/minecraft/tags/TagKey;Ljava/lang/Object;)Z
 == fabric-entity-events-v1 6.0.12+d014d2f6ed (Fabric API 0.170.0+26.4.1)
 net/fabricmc/fabric/api/entity/event/v1/EntityElytraEvents class
 net/fabricmc/fabric/api/entity/event/v1/EntityElytraEvents static field ALLOW Lnet/fabricmc/fabric/api/event/Event;
@@ -766,6 +1446,104 @@ net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$StartLevelTick class
 net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$StartLevelTick onStartTick(Lnet/minecraft/server/level/ServerLevel;)V
 net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$StartTick class
 net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$StartTick onStartTick(Lnet/minecraft/server/MinecraftServer;)V
+== fabric-message-api-v1 7.1.5+d014d2f6ed (Fabric API 0.170.0+26.4.1)
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field ALLOW_CHAT Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field ALLOW_GAME Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field ALLOW_SUBTITLE Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field ALLOW_TITLE Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field CHAT Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field CHAT_CANCELED Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field CLEAR_TITLES Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field GAME Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field GAME_CANCELED Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field MODIFY_GAME Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field MODIFY_SUBTITLE Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field MODIFY_TITLE Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field SUBTITLE Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field SUBTITLE_CANCELED Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field TITLE Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field TITLE_CANCELED Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$AllowChat allowReceiveChatMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/PlayerChatMessage;Lcom/mojang/authlib/GameProfile;Lnet/minecraft/network/chat/ChatType$Bound;Ljava/time/Instant;)Z
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$AllowChat class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$AllowGame allowReceiveGameMessage(Lnet/minecraft/network/chat/Component;Z)Z
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$AllowGame class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$AllowSubtitle allowReceiveSubtitle(Lnet/minecraft/network/chat/Component;)Z
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$AllowSubtitle class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$AllowTitle allowReceiveTitle(Lnet/minecraft/network/chat/Component;)Z
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$AllowTitle class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$Chat class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$Chat onReceiveChatMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/PlayerChatMessage;Lcom/mojang/authlib/GameProfile;Lnet/minecraft/network/chat/ChatType$Bound;Ljava/time/Instant;)V
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$ChatCanceled class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$ChatCanceled onReceiveChatMessageCanceled(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/PlayerChatMessage;Lcom/mojang/authlib/GameProfile;Lnet/minecraft/network/chat/ChatType$Bound;Ljava/time/Instant;)V
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$ClearTitles class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$ClearTitles onClearTitles(Z)V
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$Game class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$Game onReceiveGameMessage(Lnet/minecraft/network/chat/Component;Z)V
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$GameCanceled class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$GameCanceled onReceiveGameMessageCanceled(Lnet/minecraft/network/chat/Component;Z)V
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$ModifyGame class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$ModifyGame modifyReceivedGameMessage(Lnet/minecraft/network/chat/Component;Z)Lnet/minecraft/network/chat/Component;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$ModifySubtitle class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$ModifySubtitle modifyReceivedSubtitle(Lnet/minecraft/network/chat/Component;)Lnet/minecraft/network/chat/Component;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$ModifyTitle class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$ModifyTitle modifyReceivedTitle(Lnet/minecraft/network/chat/Component;)Lnet/minecraft/network/chat/Component;
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$Subtitle class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$Subtitle onReceiveSubtitle(Lnet/minecraft/network/chat/Component;)V
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$SubtitleCanceled class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$SubtitleCanceled onReceiveSubtitleCanceled(Lnet/minecraft/network/chat/Component;)V
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$Title class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$Title onReceiveTitle(Lnet/minecraft/network/chat/Component;)V
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$TitleCanceled class
+net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents$TitleCanceled onReceiveTitleCanceled(Lnet/minecraft/network/chat/Component;)V
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents class
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents static field ALLOW_CHAT Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents static field ALLOW_COMMAND Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents static field CHAT Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents static field CHAT_CANCELED Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents static field COMMAND Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents static field COMMAND_CANCELED Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents static field MODIFY_CHAT Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents static field MODIFY_COMMAND Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$AllowChat allowSendChatMessage(Ljava/lang/String;)Z
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$AllowChat class
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$AllowCommand allowSendCommandMessage(Ljava/lang/String;)Z
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$AllowCommand class
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$Chat class
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$Chat onSendChatMessage(Ljava/lang/String;)V
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$ChatCanceled class
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$ChatCanceled onSendChatMessageCanceled(Ljava/lang/String;)V
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$Command class
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$Command onSendCommandMessage(Ljava/lang/String;)V
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$CommandCanceled class
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$CommandCanceled onSendCommandMessageCanceled(Ljava/lang/String;)V
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$ModifyChat class
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$ModifyChat modifySendChatMessage(Ljava/lang/String;)Ljava/lang/String;
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$ModifyCommand class
+net/fabricmc/fabric/api/client/message/v1/ClientSendMessageEvents$ModifyCommand modifySendCommandMessage(Ljava/lang/String;)Ljava/lang/String;
+net/fabricmc/fabric/api/message/v1/ServerMessageDecoratorEvent class
+net/fabricmc/fabric/api/message/v1/ServerMessageDecoratorEvent static field CONTENT_PHASE Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/message/v1/ServerMessageDecoratorEvent static field EVENT Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/message/v1/ServerMessageDecoratorEvent static field STYLING_PHASE Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents class
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents static field ALLOW_CHAT_MESSAGE Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents static field ALLOW_COMMAND_MESSAGE Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents static field ALLOW_GAME_MESSAGE Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents static field CHAT_MESSAGE Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents static field COMMAND_MESSAGE Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents static field GAME_MESSAGE Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents$AllowChatMessage allowChatMessage(Lnet/minecraft/network/chat/PlayerChatMessage;Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/network/chat/ChatType$Bound;)Z
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents$AllowChatMessage class
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents$AllowCommandMessage allowCommandMessage(Lnet/minecraft/network/chat/PlayerChatMessage;Lnet/minecraft/commands/CommandSourceStack;Lnet/minecraft/network/chat/ChatType$Bound;)Z
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents$AllowCommandMessage class
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents$AllowGameMessage allowGameMessage(Lnet/minecraft/server/MinecraftServer;Lnet/minecraft/network/chat/Component;Z)Z
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents$AllowGameMessage class
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents$ChatMessage class
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents$ChatMessage onChatMessage(Lnet/minecraft/network/chat/PlayerChatMessage;Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/network/chat/ChatType$Bound;)V
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents$CommandMessage class
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents$CommandMessage onCommandMessage(Lnet/minecraft/network/chat/PlayerChatMessage;Lnet/minecraft/commands/CommandSourceStack;Lnet/minecraft/network/chat/ChatType$Bound;)V
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents$GameMessage class
+net/fabricmc/fabric/api/message/v1/ServerMessageEvents$GameMessage onGameMessage(Lnet/minecraft/server/MinecraftServer;Lnet/minecraft/network/chat/Component;Z)V
 == fabric-model-loading-api-v1 8.1.6+d014d2f6ed (Fabric API 0.170.0+26.4.1)
 net/fabricmc/fabric/api/client/model/loading/v1/BlockStateResolver class
 net/fabricmc/fabric/api/client/model/loading/v1/BlockStateResolver resolveBlockStates(Lnet/fabricmc/fabric/api/client/model/loading/v1/BlockStateResolver$Context;)V
@@ -1253,6 +2031,51 @@ net/fabricmc/fabric/api/permission/v1/PermissionPredicates static require(Lnet/f
 net/fabricmc/fabric/api/permission/v1/PermissionPredicates static require(Lnet/minecraft/resources/Identifier;)Ljava/util/function/Predicate;
 net/fabricmc/fabric/api/permission/v1/PermissionPredicates static require(Lnet/minecraft/resources/Identifier;Lnet/minecraft/server/permissions/PermissionLevel;)Ljava/util/function/Predicate;
 net/fabricmc/fabric/api/permission/v1/PermissionPredicates static require(Lnet/minecraft/resources/Identifier;Z)Ljava/util/function/Predicate;
+== fabric-recipe-api-v1 10.0.26+d014d2f6ed (Fabric API 0.170.0+26.4.1)
+net/fabricmc/fabric/api/client/recipe/v1/sync/ClientRecipeSynchronizedEvent class
+net/fabricmc/fabric/api/client/recipe/v1/sync/ClientRecipeSynchronizedEvent onRecipesSynchronized(Lnet/minecraft/client/Minecraft;Lnet/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes;)V
+net/fabricmc/fabric/api/client/recipe/v1/sync/ClientRecipeSynchronizedEvent static field EVENT Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/recipe/v1/FabricRecipeAccess class
+net/fabricmc/fabric/api/recipe/v1/FabricRecipeAccess getSynchronizedRecipes()Lnet/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes;
+net/fabricmc/fabric/api/recipe/v1/FabricRecipeManager class
+net/fabricmc/fabric/api/recipe/v1/FabricRecipeManager getAllMatches(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/item/crafting/RecipeInput;Lnet/minecraft/world/level/Level;)Ljava/util/stream/Stream;
+net/fabricmc/fabric/api/recipe/v1/FabricRecipeManager getAllOfType(Lnet/minecraft/world/item/crafting/RecipeType;)Ljava/util/Collection;
+net/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredient class
+net/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredient display()Lnet/minecraft/world/item/crafting/display/SlotDisplay;
+net/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredient getSerializer()Lnet/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredientSerializer;
+net/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredient items()Ljava/util/stream/Stream;
+net/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredient requiresTesting()Z
+net/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredient test(Lnet/minecraft/world/item/ItemStack;)Z
+net/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredient toVanilla()Lnet/minecraft/world/item/crafting/Ingredient;
+net/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredientSerializer class
+net/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredientSerializer getCodec()Lcom/mojang/serialization/MapCodec;
+net/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredientSerializer getIdentifier()Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredientSerializer getStreamCodec()Lnet/minecraft/network/codec/StreamCodec;
+net/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredientSerializer static get(Lnet/minecraft/resources/Identifier;)Lnet/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredientSerializer;
+net/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredientSerializer static register(Lnet/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredientSerializer;)V
+net/fabricmc/fabric/api/recipe/v1/ingredient/DefaultCustomIngredients class
+net/fabricmc/fabric/api/recipe/v1/ingredient/DefaultCustomIngredients static all([Lnet/minecraft/world/item/crafting/Ingredient;)Lnet/minecraft/world/item/crafting/Ingredient;
+net/fabricmc/fabric/api/recipe/v1/ingredient/DefaultCustomIngredients static any([Lnet/minecraft/world/item/crafting/Ingredient;)Lnet/minecraft/world/item/crafting/Ingredient;
+net/fabricmc/fabric/api/recipe/v1/ingredient/DefaultCustomIngredients static components(Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/item/crafting/Ingredient;
+net/fabricmc/fabric/api/recipe/v1/ingredient/DefaultCustomIngredients static components(Lnet/minecraft/world/item/crafting/Ingredient;Ljava/util/function/UnaryOperator;)Lnet/minecraft/world/item/crafting/Ingredient;
+net/fabricmc/fabric/api/recipe/v1/ingredient/DefaultCustomIngredients static components(Lnet/minecraft/world/item/crafting/Ingredient;Lnet/minecraft/core/component/DataComponentPatch;)Lnet/minecraft/world/item/crafting/Ingredient;
+net/fabricmc/fabric/api/recipe/v1/ingredient/DefaultCustomIngredients static customData(Lnet/minecraft/world/item/crafting/Ingredient;Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/world/item/crafting/Ingredient;
+net/fabricmc/fabric/api/recipe/v1/ingredient/DefaultCustomIngredients static difference(Lnet/minecraft/world/item/crafting/Ingredient;Lnet/minecraft/world/item/crafting/Ingredient;)Lnet/minecraft/world/item/crafting/Ingredient;
+net/fabricmc/fabric/api/recipe/v1/ingredient/FabricIngredient class
+net/fabricmc/fabric/api/recipe/v1/ingredient/FabricIngredient getCustomIngredient()Lnet/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredient;
+net/fabricmc/fabric/api/recipe/v1/ingredient/FabricIngredient requiresTesting()Z
+net/fabricmc/fabric/api/recipe/v1/sync/RecipeSynchronization class
+net/fabricmc/fabric/api/recipe/v1/sync/RecipeSynchronization static field RECIPE_SYNC_EVENT_PHASE Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/recipe/v1/sync/RecipeSynchronization static synchronizeRecipeSerializer(Lnet/minecraft/world/item/crafting/RecipeSerializer;)V
+net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes class
+net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes get(Lnet/minecraft/resources/ResourceKey;)Lnet/minecraft/world/item/crafting/RecipeHolder;
+net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes get(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/resources/ResourceKey;)Lnet/minecraft/world/item/crafting/RecipeHolder;
+net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes getAllMatches(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/item/crafting/RecipeInput;Lnet/minecraft/world/level/Level;)Ljava/util/stream/Stream;
+net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes getAllOfType(Lnet/minecraft/world/item/crafting/RecipeType;)Ljava/util/Collection;
+net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes getFirstMatch(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/item/crafting/RecipeInput;Lnet/minecraft/world/level/Level;)Ljava/util/Optional;
+net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes getFirstMatch(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/item/crafting/RecipeInput;Lnet/minecraft/world/level/Level;Lnet/minecraft/resources/ResourceKey;)Ljava/util/Optional;
+net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes getFirstMatch(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/item/crafting/RecipeInput;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/crafting/RecipeHolder;)Ljava/util/Optional;
+net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes recipes()Ljava/util/Collection;
 == fabric-renderer-api-v1 18.0.5+d014d2f6ed (Fabric API 0.170.0+26.4.1)
 net/fabricmc/fabric/api/client/renderer/v1/Renderer altModelBlockRenderer(ZZLnet/minecraft/client/color/block/BlockColors;)Lnet/fabricmc/fabric/api/client/renderer/v1/render/AltModelBlockRenderer;
 net/fabricmc/fabric/api/client/renderer/v1/Renderer class
@@ -1535,6 +2358,20 @@ net/fabricmc/fabric/api/client/renderer/v1/sprite/SpriteFinder find(FF)Lnet/mine
 net/fabricmc/fabric/api/client/renderer/v1/sprite/SpriteFinder find(Lnet/fabricmc/fabric/api/client/renderer/v1/mesh/QuadView;)Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;
 net/fabricmc/fabric/api/client/renderer/v1/sprite/SpriteFinderGetter class
 net/fabricmc/fabric/api/client/renderer/v1/sprite/SpriteFinderGetter spriteFinder(Lnet/fabricmc/fabric/api/client/renderer/v1/mesh/QuadAtlas;)Lnet/fabricmc/fabric/api/client/renderer/v1/sprite/SpriteFinder;
+== fabric-rendering-fluids-v1 7.0.3+d014d2f6ed (Fabric API 0.170.0+26.4.1)
+net/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderHandler class
+net/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderHandler renderFluid(Lnet/minecraft/client/renderer/block/FluidRenderer;Lnet/minecraft/core/BlockPos;Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/client/renderer/block/FluidRenderer$Output;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)V
+net/fabricmc/fabric/api/client/render/fluid/v1/FluidRendering class
+net/fabricmc/fabric/api/client/render/fluid/v1/FluidRendering static render(Lnet/minecraft/client/renderer/block/FluidRenderer;Lnet/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderHandler;Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/client/renderer/block/FluidRenderer$Output;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;Lnet/fabricmc/fabric/api/client/render/fluid/v1/FluidRendering$DefaultRenderer;)V
+net/fabricmc/fabric/api/client/render/fluid/v1/FluidRendering$DefaultRenderer class
+net/fabricmc/fabric/api/client/render/fluid/v1/FluidRendering$DefaultRenderer render(Lnet/minecraft/client/renderer/block/FluidRenderer;Lnet/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderHandler;Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/client/renderer/block/FluidRenderer$Output;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)V
+net/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderingRegistry class
+net/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderingRegistry static get(Lnet/minecraft/world/level/material/Fluid;)Lnet/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderHandler;
+net/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderingRegistry static getOverride(Lnet/minecraft/world/level/material/Fluid;)Lnet/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderHandler;
+net/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderingRegistry static isBlockTransparent(Lnet/minecraft/world/level/block/Block;)Z
+net/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderingRegistry static register(Lnet/minecraft/world/level/material/Fluid;Lnet/minecraft/client/renderer/block/FluidModel$Unbaked;)V
+net/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderingRegistry static register(Lnet/minecraft/world/level/material/Fluid;Lnet/minecraft/client/renderer/block/FluidModel$Unbaked;Lnet/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderHandler;)V
+net/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderingRegistry static setBlockTransparency(Lnet/minecraft/world/level/block/Block;Z)V
 == fabric-rendering-v1 30.0.4+d014d2f6ed (Fabric API 0.170.0+26.4.1)
 net/fabricmc/fabric/api/client/rendering/v1/ArmorRenderer class
 net/fabricmc/fabric/api/client/rendering/v1/ArmorRenderer render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;Lnet/minecraft/world/entity/EquipmentSlot;ILnet/minecraft/client/model/HumanoidModel;)V

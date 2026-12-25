@@ -26,6 +26,7 @@ final class Pattern {
     private final Set<String> names = new HashSet<>();     // classes, and members as owner.name
     private final Set<String> game = new HashSet<>();      // the same, of the game's: for what Fabric API opens
     private final Set<String> called = new HashSet<>();    // the names of the game's members they name: for what it injects
+    private final Set<String> declared = new HashSet<>();  // the methods they declare, as name and name+descriptor: overrides of what it injects
 
     static Pattern of(List<Path> jars) {
         Pattern p = new Pattern();
@@ -47,7 +48,12 @@ final class Pattern {
                 }
                 byte[] bytes = z.readAllBytes();
                 try {
-                    for (PoolEntry pe : ClassFile.of().parse(bytes).constantPool()) {
+                    java.lang.classfile.ClassModel cm = ClassFile.of().parse(bytes);
+                    for (java.lang.classfile.MethodModel mm : cm.methods()) {
+                        declared.add(mm.methodName().stringValue());
+                        declared.add(mm.methodName().stringValue() + mm.methodType().stringValue());
+                    }
+                    for (PoolEntry pe : cm.constantPool()) {
                         if (pe instanceof MemberRefEntry m) {
                             String o = m.owner().asInternalName();
                             (fabric(o) ? names : game).add(o + "." + m.name().stringValue());
@@ -73,6 +79,14 @@ final class Pattern {
     /** Whether a mod names a member called {@code name} of any class not Fabric API's (whose, a subclass may hide). */
     boolean calls(String name) {
         return called.contains(name);
+    }
+
+    /**
+     * Whether a mod's class declares a method {@code name} (with {@code descriptor}, when that
+     * isn't null): an item overriding what Fabric API's {@code FabricItem} gives every item, say.
+     */
+    boolean declares(String name, String descriptor) {
+        return declared.contains(descriptor == null ? name : name + descriptor);
     }
 
     boolean any() {

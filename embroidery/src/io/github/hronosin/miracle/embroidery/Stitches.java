@@ -109,8 +109,11 @@ final class Stitches {
         selvage(rgct, p, client, done);
         networking(rgct, p, client, done);
         commands(rgct, p, client, done);
+        messages(rgct, p, client, done);
+        recipes(rgct, p, client, done);
         contents(rgct, p, done);
         transfer(rgct, p, done);
+        items(rgct, p, client, done);
         if (p.names("resource/v1/ResourceLoader")) {
             if (client) {
                 rgct.target("net.minecraft.server.packs.resources.ReloadableResourceManager")
@@ -400,7 +403,7 @@ final class Stitches {
         if (p.names(c, "BEFORE_SAVE") || p.names(c, "AFTER_SAVE")) {
             did.add("saves");
         }
-        if (p.names(c, "SYNC_DATA_PACK_CONTENTS")) {
+        if (p.names(c, "SYNC_DATA_PACK_CONTENTS") || recipeSync(p)) {
             rgct.target(PLAYER_LIST).method("placeNewPlayer", "(Lnet/minecraft/network/Connection;" + SERVER_PLAYER_D
                             + "Lnet/minecraft/server/network/CommonListenerCookie;)V")
                     .interceptCall(Rgct.construct("net.minecraft.network.protocol.game.ClientboundUpdateRecipesPacket",
@@ -916,7 +919,8 @@ final class Stitches {
 
     private static void networking(Rgct rgct, Pattern p, boolean client, List<String> done) {
         boolean payloads = p.names("networking/v1/PayloadTypeRegistry") || p.names("networking/v1/ServerPlayNetworking")
-                || p.names("client/networking/v1/ClientPlayNetworking") || p.impl("networking/PayloadTypeRegistryImpl");
+                || p.names("client/networking/v1/ClientPlayNetworking") || p.impl("networking/PayloadTypeRegistryImpl")
+                || recipeSync(p);
         boolean serverJoin = payloads || p.names("networking/v1/ServerPlayConnectionEvents", "JOIN")
                 || p.names("networking/v1/ServerPlayConnectionEvents", "INIT");
         boolean clientJoin = payloads || p.names("client/networking/v1/ClientPlayConnectionEvents", "JOIN")
@@ -982,10 +986,256 @@ final class Stitches {
         if (p.names("networking/v1/ServerPlayConnectionEvents") || p.names("client/networking/v1/ClientPlayConnectionEvents")) {
             done.add("connections");
         }
+        packetContexts(rgct, p, client, done);
+    }
+
+    /**
+     * Fabric API's packet contexts (since 0.16): what the game knows of a connection set in its
+     * context where Fabric's mixins set it, and the context in scope while a packet is encoded or
+     * decoded (for codecs that ask {@code PacketContext.get()}).
+     */
+    private static void packetContexts(Rgct rgct, Pattern p, boolean client, List<String> done) {
+        String pc = "networking/v1/context/PacketContext";
+        boolean contexts = p.namesUnder("networking/v1/context/") || p.calls("getPacketContext") || p.calls("packetContext");
+        if (!contexts) {
+            return;
+        }
+        rgct.target("net.minecraft.server.network.ServerLoginPacketListenerImpl")
+                .method("<init>", "(Lnet/minecraft/server/MinecraftServer;Lnet/minecraft/network/Connection;Z)V")
+                .interceptReturn(ctx -> Contexts.login(ctx.arg(0), ctx.arg(1)));
+        rgct.target("net.minecraft.server.network.ServerLoginPacketListenerImpl")
+                .method("finishLoginAndWaitForClient", "(Lcom/mojang/authlib/GameProfile;)V")
+                .interceptHead(ctx -> Contexts.profile(ctx.self(), ctx.arg(0)));
+        if (client) {
+            rgct.target("net.minecraft.client.multiplayer.ClientHandshakePacketListenerImpl")
+                    .method("handleLoginFinished", "(Lnet/minecraft/network/protocol/login/ClientboundLoginFinishedPacket;)V")
+                    .interceptHead(ctx -> Contexts.loginFinished(ctx.self(), ctx.arg(0)));
+            rgct.target("net.minecraft.client.multiplayer.ClientConfigurationPacketListenerImpl")
+                    .method("handleConfigurationFinished", "(Lnet/minecraft/network/protocol/configuration/ClientboundFinishConfigurationPacket;)V")
+                    .interceptCall(Rgct.construct("net.minecraft.client.multiplayer.ClientPacketListener",
+                                    "(Lnet/minecraft/client/Minecraft;Lnet/minecraft/network/Connection;Lnet/minecraft/client/multiplayer/CommonListenerCookie;)V"),
+                            ctx -> Contexts.registries(ctx.self(), ctx.local("registries")));
+        }
+        if (p.names(pc, "get") || p.names(pc, "orElseThrow") || p.names(pc, "runWithoutContext") || p.names(pc, "supplyWithoutContext")) {
+            // as Fabric's PacketEncoderMixin and PacketDecoderMixin: the connection's context in scope as a packet is made or read
+            rgct.target("net.minecraft.network.PacketEncoder")
+                    .method("encode", "(Lio/netty/channel/ChannelHandlerContext;Lnet/minecraft/network/protocol/Packet;Lio/netty/buffer/ByteBuf;)V")
+                    .wrapMethodVoid((Object self, Object handler, Object packet, Object buf, Redirect.Do4<Object, Object, Object, Object> original) ->
+                            Contexts.scoped(handler, () -> original.call(self, handler, packet, buf)));
+            rgct.target("net.minecraft.network.PacketDecoder")
+                    .method("decode", "(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Ljava/util/List;)V")
+                    .wrapMethodVoid((Object self, Object handler, Object buf, Object out, Redirect.Do4<Object, Object, Object, Object> original) ->
+                            Contexts.scoped(handler, () -> original.call(self, handler, buf, out)));
+        }
+        done.add("packet contexts");
+    }
+
+    private static final String ITEM = "net.minecraft.world.item.Item";
+    private static final String STACK = "net.minecraft.world.item.ItemStack";
+    private static final String FABRIC_ITEM = "item/v1/FabricItem";
+    private static final String FABRIC_STACK = "item/v1/FabricItemStack";
+
+    /** Whether a mod asks an item, or answers for one, this question of Fabric API's {@code FabricItem} / {@code FabricItemStack}. */
+    private static boolean asks(Pattern p, String name, String itemDesc, String stackDesc) {
+        return p.names(FABRIC_ITEM, name) || p.names(FABRIC_STACK, name) || p.calls(name)
+                || itemDesc != null && p.declares(name, itemDesc) || stackDesc != null && p.declares(name, stackDesc);
+    }
+
+    /**
+     * Fabric API's item module (since 0.16): the game asks the items what Fabric's mixins make it
+     * ask them (their remainder, whether they take an enchantment, whether breaking goes on), the
+     * properties' extras come with the items made from them, enchantments are changed as they
+     * load, and tooltips get the mods' lines. Each only when a mod names or overrides it.
+     */
+    private static void items(Rgct rgct, Pattern p, boolean client, List<String> done) {
+        boolean remainder = asks(p, "getCraftingRemainder", "(Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/item/ItemStackTemplate;", null);
+        boolean allowEnchanting = p.names("item/v1/EnchantmentEvents", "ALLOW_ENCHANTING");
+        boolean enchanting = allowEnchanting || asks(p, "canBeEnchantedWith",
+                "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Holder;Lnet/fabricmc/fabric/api/item/v1/EnchantingContext;)Z", null);
+        boolean breaking = client && asks(p, "allowContinuingBlockBreaking",
+                "(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z", null);
+        boolean animation = client && asks(p, "allowComponentsUpdateAnimation",
+                "(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z", null);
+        if (remainder || enchanting || breaking || animation) {
+            // the game's questions go to the faces: the item and the stack must wear them, whoever named them
+            rgct.target(ITEM).implement("net.fabricmc.fabric.api.item.v1.FabricItem");
+            rgct.target(STACK).implement("net.fabricmc.fabric.api.item.v1.FabricItemStack");
+        }
+        String getRemainder = "()Lnet/minecraft/world/item/ItemStackTemplate;";
+        if (remainder) {
+            rgct.target("net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity")
+                    .method("consumeFuel", "(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;"
+                            + "Lnet/minecraft/core/NonNullList;Lnet/minecraft/world/item/ItemStack;)V")
+                    .wrap(Rgct.call(ITEM, "getCraftingRemainder", getRemainder),
+                            (Object item, Redirect.Call1<Object, Object> original) -> Trims.Asked.remainder(original.here().arg(3)));
+            rgct.target("net.minecraft.world.level.block.entity.BrewingStandBlockEntity")
+                    .method("doBrew", "(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;"
+                            + "Lnet/minecraft/world/level/block/entity/BrewingStandBlockEntity;)V")
+                    .wrap(Rgct.call(ITEM, "getCraftingRemainder", getRemainder),
+                            (Object item, Redirect.Call1<Object, Object> original) -> Trims.Asked.remainder(original.here().local("ingredient")));
+            rgct.target("net.minecraft.world.item.crafting.CraftingRecipe")
+                    .method("defaultCraftingReminder", "(Lnet/minecraft/world/item/crafting/CraftingInput;)Lnet/minecraft/core/NonNullList;")
+                    .wrap(Rgct.call(ITEM, "getCraftingRemainder", getRemainder),
+                            (Object item, Redirect.Call1<Object, Object> original) ->
+                                    Trims.Asked.remainder(original.here().arg(0), original.here().local("slot")));
+            done.add("item remainders");
+        }
+        if (enchanting) {
+            String canEnchant = "(Lnet/minecraft/world/item/ItemStack;)Z";
+            String enchantment = "net.minecraft.world.item.enchantment.Enchantment";
+            rgct.target("net.minecraft.world.inventory.AnvilMenu").method("createResult", "()V")
+                    .wrap(Rgct.call(enchantment, "canEnchant", canEnchant), (Object e, Object stack, Redirect.Call2<Object, Object, Object> original) ->
+                            Trims.Asked.enchantable(stack, original.here().local("enchantmentHolder"), false));
+            rgct.target("net.minecraft.server.commands.EnchantCommand")
+                    .method("enchant", "(Lnet/minecraft/commands/CommandSourceStack;Ljava/util/Collection;Lnet/minecraft/core/Holder;I)I")
+                    .wrap(Rgct.call(enchantment, "canEnchant", canEnchant), (Object e, Object stack, Redirect.Call2<Object, Object, Object> original) ->
+                            Trims.Asked.enchantable(stack, original.here().arg(2), false));
+            rgct.target("net.minecraft.world.level.storage.loot.functions.EnchantRandomlyFunction")
+                    .method("lambda$run$1", "(ZLnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Holder;)Z")
+                    .wrap(Rgct.call(enchantment, "canEnchant", canEnchant), (Object e, Object stack, Redirect.Call2<Object, Object, Object> original) ->
+                            Trims.Asked.enchantable(stack, original.here().arg(2), false));
+            rgct.target("net.minecraft.world.item.enchantment.EnchantmentHelper")
+                    .method("lambda$getAvailableEnchantmentResults$0", "(Lnet/minecraft/world/item/ItemStack;ZLnet/minecraft/core/Holder;)Z")
+                    .wrap(Rgct.call(enchantment, "isPrimaryItem", canEnchant), (Object e, Object stack, Redirect.Call2<Object, Object, Object> original) ->
+                            Trims.Asked.enchantable(stack, original.here().arg(2), true));
+            done.add("item enchanting");
+        }
+        if (p.game("net/minecraft/world/item/FishingRodItem", null)) {
+            // a mod's fishing rod keeps its hook out, as the game's does (Fabric's FishingHookMixin)
+            rgct.target("net.minecraft.world.entity.projectile.FishingHook")
+                    .method("shouldStopFishing", "(Lnet/minecraft/world/entity/player/Player;)Z")
+                    .wrap(Rgct.call(STACK, "is", "(Ljava/lang/Object;)Z"), (Object stack, Object what, Redirect.Call2<Object, Object, Object> original) ->
+                            Trims.Asked.rod(stack) || (Boolean) original.call(stack, what));
+        }
+        boolean slots = p.names("item/v1/FabricItem$Properties", "equipmentSlot") || p.calls("equipmentSlot");
+        boolean damage = p.names("item/v1/FabricItem$Properties", "customDamage") || p.calls("customDamage");
+        if (slots || damage) {
+            rgct.target(ITEM).method("<init>", "(Lnet/minecraft/world/item/Item$Properties;)V")
+                    .interceptReturn(ctx -> Trims.Made.made(ctx.arg(0), ctx.self()));
+        }
+        if (slots) {
+            rgct.target("net.minecraft.world.entity.LivingEntity")
+                    .method("getEquipmentSlotForItem", "(Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/entity/EquipmentSlot;")
+                    .interceptHead(ctx -> {
+                        Object slot = Trims.Made.slot(ctx.self(), ctx.arg(0));
+                        if (slot != null) {
+                            ctx.cancel(slot);
+                        }
+                    });
+            done.add("item equipment slots");
+        }
+        if (damage) {
+            rgct.target(STACK).method("hurtAndBreak", "(ILnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/EquipmentSlot;)V")
+                    .wrapVoid(Rgct.call(STACK, "hurtAndBreak", "(ILnet/minecraft/server/level/ServerLevel;Lnet/minecraft/server/level/ServerPlayer;Ljava/util/function/Consumer;)V"),
+                            (Object stack, Object amount, Object level, Object player, Object onBreak,
+                             Redirect.Do5<Object, Object, Object, Object, Object> original) ->
+                                    Trims.Made.hurt(stack, amount, level, player, onBreak, original.here().arg(1), original.here().arg(2),
+                                            (s, a, l, pl, b) -> original.call(s, a, l, pl, b)));
+            done.add("item custom damage");
+        }
+        if (p.names("item/v1/ItemClickBehaviorCallback")) {
+            rgct.target("net.minecraft.world.inventory.AbstractContainerMenu")
+                    .method("tryItemClickBehaviourOverride", "(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/inventory/ClickAction;"
+                            + "Lnet/minecraft/world/inventory/Slot;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z")
+                    .interceptHead(ctx -> {
+                        Object r = Trims.Asked.clicked(ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3), ctx.arg(4));
+                        if (r != null) {
+                            ctx.cancel(r);
+                        }
+                    });
+            done.add("item click behaviour");
+        }
+        if (p.names("item/v1/EnchantmentEvents", "MODIFY") || p.names("item/v1/EnchantmentEvents", "MODIFY_WITH_LOOKUP")) {
+            rgct.target("net.minecraft.resources.ResourceManagerRegistryLoadTask")
+                    .method("lambda$load$2", "(Lnet/minecraft/resources/FileToIdConverter;Lnet/minecraft/resources/RegistryOps;"
+                            + "Lnet/minecraft/resources/Identifier;Lnet/minecraft/server/packs/resources/Resource;)"
+                            + "Lnet/minecraft/resources/RegistryLoadTask$PendingRegistration;")
+                    .interceptReturn(ctx -> {
+                        Object r = Trims.Enchanting.loaded(ctx.arg(1), ctx.arg(3), ctx.returnValue());
+                        if (r != null) {
+                            ctx.setReturnValue(r);
+                        }
+                    });
+            // whether a listener changed the builder: any of its methods called (Fabric's EnchantmentBuilderMixin)
+            for (String m : ENCHANTMENT_BUILDER) {
+                rgct.target("net.minecraft.world.item.enchantment.Enchantment$Builder").method(m)
+                        .atReturn(self -> Trims.Enchanting.touched(self));
+            }
+            done.add("enchantment loading");
+        }
+        if (client && p.names("client/item/v1/ItemTooltipCallback")) {
+            rgct.target(STACK).method("getTooltipLines", "(Lnet/minecraft/world/item/Item$TooltipContext;Lnet/minecraft/world/entity/player/Player;"
+                            + "Lnet/minecraft/world/item/TooltipFlag;)Ljava/util/List;")
+                    .interceptReturn(ctx -> {
+                        if (ctx.returnValue() != List.of()) {
+                            Trims.tooltip(ctx.self(), ctx.arg(0), ctx.arg(2), ctx.returnValue());
+                        }
+                    });
+            done.add("item tooltips");
+        }
+        if (p.names("item/v1/ItemComponentTooltipProviderRegistry")) {
+            tooltipOrder(rgct);
+            done.add("item component tooltips");
+        }
+        if (breaking) {
+            rgct.target(MP_GAME_MODE).method("sameDestroyTarget", "(Lnet/minecraft/core/BlockPos;)Z")
+                    .wrap(Rgct.call(STACK, "isSameItemSameComponents", "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z"),
+                            (Object now, Object was, Redirect.Call2<Object, Object, Object> original) ->
+                                    Trims.Client.sameTarget(now, was, (Boolean) original.call(now, was)));
+        }
+        if (animation) {
+            rgct.target("net.minecraft.client.player.FirstPersonHandsAndItems").method("tick", "(Lnet/minecraft/client/player/LocalPlayer;)V")
+                    .interceptHead(ctx -> Trims.Client.hands(ctx.self(), ctx.arg(0)));
+        }
+    }
+
+    /** {@code Enchantment.Builder}'s methods: a listener calling any of them changed the builder, as Fabric counts. */
+    private static final List<String> ENCHANTMENT_BUILDER = List.of("exclusiveWith", "withEffect", "withSpecialEffect", "getEffectsList", "build");
+
+    /**
+     * Where the game's tooltip passes each of its components (Fabric's ItemStackMixin): the mods'
+     * components are drawn around them, in the order the registry says.
+     */
+    private static void tooltipOrder(Rgct rgct) {
+        String details = "(Lnet/minecraft/world/item/Item$TooltipContext;Lnet/minecraft/world/item/component/TooltipDisplay;"
+                + "Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/TooltipFlag;Ljava/util/function/Consumer;)V";
+        rgct.target(STACK).method("addDetailsToTooltip", details)
+                .atHead(self -> Trims.Tooltips.begin())
+                .atReturn(self -> Trims.Tooltips.end())
+                .wrapVoid(Rgct.call(STACK, "addToTooltip", "(Lnet/minecraft/core/component/DataComponentType;Lnet/minecraft/world/item/Item$TooltipContext;"
+                                + "Lnet/minecraft/world/item/component/TooltipDisplay;Ljava/util/function/Consumer;Lnet/minecraft/world/item/TooltipFlag;)V"),
+                        (Object stack, Object type, Object context, Object display, Object consumer, Object flag,
+                         Redirect.Do6<Object, Object, Object, Object, Object, Object> original) -> {
+                            Trims.Tooltips.reach(stack, type, context, display, consumer, flag);
+                            original.call(stack, type, context, display, consumer, flag);
+                        })
+                .wrap(Rgct.call("net.minecraft.world.item.component.TooltipDisplay", "shows", "(Lnet/minecraft/core/component/DataComponentType;)Z"),
+                        (Object display, Object type, Redirect.Call2<Object, Object, Object> original) -> {
+                            Here h = original.here();
+                            Trims.Tooltips.reach(h.self(), type, h.arg(0), h.arg(1), h.arg(4), h.arg(3));
+                            return original.call(display, type);
+                        })
+                .interceptCall(Rgct.call(STACK, "addAttributeTooltips", "(Ljava/util/function/Consumer;"
+                                + "Lnet/minecraft/world/item/component/TooltipDisplay;Lnet/minecraft/world/entity/player/Player;)V"),
+                        ctx -> Trims.Tooltips.reach(ctx.self(), Trims.Tooltips.ATTRIBUTES, ctx.arg(0), ctx.arg(1), ctx.arg(4), ctx.arg(3)))
+                .interceptCall(Rgct.call("net.minecraft.core.DefaultedRegistry", "getKey", "(Ljava/lang/Object;)Lnet/minecraft/resources/Identifier;"),
+                        ctx -> Trims.Tooltips.reach(ctx.self(), null, ctx.arg(0), ctx.arg(1), ctx.arg(4), ctx.arg(3)))
+                .wrap(Rgct.call("net.minecraft.world.item.TooltipFlag", "isAdvanced", "()Z"),
+                        (Object flag, Redirect.Call1<Object, Object> original) -> {
+                            Object advanced = original.call(flag);
+                            if (!(Boolean) advanced) {
+                                Here h = original.here();
+                                Trims.Tooltips.reach(h.self(), null, h.arg(0), h.arg(1), h.arg(4), h.arg(3));
+                            }
+                            return advanced;
+                        });
     }
 
     private static void clientOnly(Rgct rgct, Pattern p, List<String> done) {
-        if (p.names("client/screen/v1/ScreenEvents") || p.names("client/screen/v1/Screens")) {
+        boolean keys = p.names("client/screen/v1/ScreenKeyboardEvents");
+        boolean mouse = p.names("client/screen/v1/ScreenMouseEvents");
+        if (p.names("client/screen/v1/ScreenEvents") || p.names("client/screen/v1/Screens") || keys || mouse) {
+            // a screen's own events are made as it's initialized: the keyboard's and the mouse's need that too
             String screen = "net.minecraft.client.gui.screens.Screen";
             String gui = "net.minecraft.client.gui.Gui";
             for (String m : List.of("init", "resize")) {
@@ -997,10 +1247,58 @@ final class Stitches {
             rgct.target(gui).method("tick", "()V")
                     .interceptCall(tick, ctx -> Scenes.tick(ctx.self(), true))
                     .interceptAfterCall(tick, ctx -> Scenes.tick(ctx.self(), false));
+            Rgct.Call removed = Rgct.call(screen, "removed", "()V");
             rgct.target(gui).method("setScreen", "(L" + screen.replace('.', '/') + ";)V")
-                    .interceptCall(Rgct.call(screen, "removed", "()V"), ctx -> Scenes.removed(ctx.self()));
+                    .interceptAfterCall(removed, ctx -> Scenes.removed(ctx.self()));
+            // the screen the game had as it closes, and the loading screen while a world loads: Fabric's too
+            String mc = "net.minecraft.client.Minecraft";
+            rgct.target(mc).method("exitWorldAndClose", "()V")
+                    .interceptAfterCall(removed, ctx -> Scenes.removed(((Minecraft) ctx.self()).gui));
+            rgct.target(mc).method("doWorldLoad", "(Lnet/minecraft/world/level/storage/LevelStorageSource$LevelStorageAccess;"
+                            + "Lnet/minecraft/server/packs/repository/PackRepository;Lnet/minecraft/server/WorldStem;"
+                            + "Ljava/util/Optional;Z)V")
+                    .interceptCall(Rgct.call("net.minecraft.client.gui.screens.LevelLoadingScreen", "tick", "()V"),
+                            ctx -> Scenes.tick(((Minecraft) ctx.self()).gui, true))
+                    .interceptCall(Rgct.call(mc, "renderFrame", "(Z)V"),
+                            ctx -> Scenes.tick(((Minecraft) ctx.self()).gui, false));
             screenDrawing(rgct, screen);
             done.add("screens");
+        }
+        if (keys) {
+            String screen = "net.minecraft.client.gui.screens.Screen";
+            String key = "Lnet/minecraft/client/input/KeyEvent;";
+            String character = "Lnet/minecraft/client/input/CharacterEvent;";
+            rgct.target("net.minecraft.client.KeyboardHandler").method("keyPress", "(JI" + key + ")V")
+                    .wrap(Rgct.call(screen, "keyPressed", "(" + key + ")Z"),
+                            (Object s, Object e, Redirect.Call2<Object, Object, Object> original) -> Scenes.keyPressed(s, e, original))
+                    .wrap(Rgct.call(screen, "keyReleased", "(" + key + ")Z"),
+                            (Object s, Object e, Redirect.Call2<Object, Object, Object> original) -> Scenes.keyReleased(s, e, original))
+                    .and()
+                    .method("charTyped", "(J" + character + ")V")
+                    .wrap(Rgct.call(screen, "charTyped", "(" + character + ")Z"),
+                            (Object s, Object e, Redirect.Call2<Object, Object, Object> original) -> Scenes.charTyped(s, e, original));
+            done.add("screens' keys");
+        }
+        if (mouse) {
+            String screen = "net.minecraft.client.gui.screens.Screen";
+            String button = "Lnet/minecraft/client/input/MouseButtonEvent;";
+            rgct.target("net.minecraft.client.MouseHandler").method("onButton", "(JLnet/minecraft/client/input/MouseButtonInfo;I)V")
+                    .wrap(Rgct.call(screen, "mouseClicked", "(" + button + "Z)Z"),
+                            (Object s, Object e, Object twice, Redirect.Call3<Object, Object, Object, Object> original) ->
+                                    Scenes.mouseClicked(s, e, twice, original))
+                    .wrap(Rgct.call(screen, "mouseReleased", "(" + button + ")Z"),
+                            (Object s, Object e, Redirect.Call2<Object, Object, Object> original) -> Scenes.mouseReleased(s, e, original))
+                    .and()
+                    .method("handleAccumulatedMovement", "()V")
+                    .wrap(Rgct.call(screen, "mouseDragged", "(" + button + "DD)Z"),
+                            (Object s, Object e, Object dx, Object dy, Redirect.Call4<Object, Object, Object, Object, Object> original) ->
+                                    Scenes.mouseDragged(s, e, dx, dy, original))
+                    .and()
+                    .method("onScroll", "(JDD)V")
+                    .wrap(Rgct.call(screen, "mouseScrolled", "(DDDD)Z"),
+                            (Object s, Object x, Object y, Object h, Object v, Redirect.Call5<Object, Object, Object, Object, Object, Object> original) ->
+                                    Scenes.mouseScrolled(s, x, y, h, v, original));
+            done.add("screens' mouse");
         }
         if (p.namesUnder("client/renderer/v1/")) {
             // a mod's model that emits its own quads: sewn onto the game's, as its quads (Applique)
@@ -1021,6 +1319,7 @@ final class Stitches {
                             + "Ljava/util/List;Ljava/util/List;)V");
             done.add("the renderer");
         }
+        dyes(rgct, p, done);
         if (p.namesUnder("client/model/loading/v1/")) {
             String bakery = "net.minecraft.client.resources.model.ModelBakery";
             rgct.target("net.minecraft.client.resources.model.ModelManager").method("reload",
@@ -1140,6 +1439,167 @@ final class Stitches {
         }
     }
 
+    /** Whether a mod names Fabric API's recipe sync: its payloads, and the datapack sync it rides on, are then wanted. */
+    private static boolean recipeSync(Pattern p) {
+        return p.names("recipe/v1/sync/RecipeSynchronization") || p.names("recipe/v1/sync/SynchronizedRecipes")
+                || p.names("client/recipe/v1/sync/ClientRecipeSynchronizedEvent")
+                || p.names("recipe/v1/FabricRecipeAccess") || p.names("recipe/v1/FabricRecipeManager");
+    }
+
+    /**
+     * Fabric API's recipe sync: the server keeps what each client said it reads while configuring;
+     * the client says it as it answers the known packs, and keeps the synced recipes with its recipe
+     * container when the game replaces it. The rest rides on the payloads and the datapack sync.
+     */
+    private static void recipes(Rgct rgct, Pattern p, boolean client, List<String> done) {
+        if (!recipeSync(p)) {
+            return;
+        }
+        rgct.target("net.minecraft.server.network.ServerCommonPacketListenerImpl")
+                .method("handleCustomPayload", "(Lnet/minecraft/network/protocol/common/ServerboundCustomPayloadPacket;)V")
+                .interceptHead(ctx -> {
+                    if (Swatches.configured(ctx.self(), ctx.arg(0))) {
+                        ctx.cancel();
+                    }
+                });
+        if (client) {
+            rgct.target("net.minecraft.client.multiplayer.ClientConfigurationPacketListenerImpl")
+                    .method("handleSelectKnownPacks", "(Lnet/minecraft/network/protocol/configuration/ClientboundSelectKnownPacks;)V")
+                    .atReturn(self -> Swatches.Client.configuring(self));
+            rgct.target("net.minecraft.client.multiplayer.ClientPacketListener")
+                    .method("handleUpdateRecipes", "(Lnet/minecraft/network/protocol/game/ClientboundUpdateRecipesPacket;)V")
+                    .interceptHead(ctx -> Swatches.Client.replacing(ctx.self()))
+                    .interceptReturn(ctx -> Swatches.Client.replaced(ctx.self()));
+        }
+        done.add("recipe sync");
+    }
+
+    /**
+     * Fabric API's message events (its message module): the server's broadcasts and chat decorator,
+     * the client's chat, game messages, titles, and what it sends, each where Fabric's mixins are.
+     */
+    private static void messages(Rgct rgct, Pattern p, boolean client, List<String> done) {
+        String list = "net.minecraft.server.players.PlayerList";
+        String chat = "Lnet/minecraft/network/chat/PlayerChatMessage;";
+        String bound = "Lnet/minecraft/network/chat/ChatType$Bound;";
+        if (p.names("message/v1/ServerMessageEvents")) {
+            rgct.target(list)
+                    .method("broadcastChatMessage", "(" + chat + SERVER_PLAYER_D + bound + ")V")
+                    .interceptHead(ctx -> {
+                        if (!Tidings.chatBroadcast(ctx.arg(0), ctx.arg(1), ctx.arg(2))) {
+                            ctx.cancel();
+                        }
+                    })
+                    .and()
+                    .method("broadcastSystemMessage", "(Lnet/minecraft/network/chat/Component;Ljava/util/function/Function;Z)V")
+                    .interceptHead(ctx -> {
+                        if (!Tidings.gameBroadcast(ctx.self(), ctx.arg(0), ctx.arg(2))) {
+                            ctx.cancel();
+                        }
+                    })
+                    .and()
+                    .method("broadcastChatMessage", "(" + chat + "Lnet/minecraft/commands/CommandSourceStack;" + bound + ")V")
+                    .interceptHead(ctx -> {
+                        if (!Tidings.commandBroadcast(ctx.arg(0), ctx.arg(1), ctx.arg(2))) {
+                            ctx.cancel();
+                        }
+                    });
+            done.add("server messages");
+        }
+        if (p.names("message/v1/ServerMessageDecoratorEvent")) {
+            rgct.target(SERVER).method("getChatDecorator", "()Lnet/minecraft/network/chat/ChatDecorator;")
+                    .interceptReturn(ctx -> ctx.setReturnValue(Tidings.decorator()));
+            done.add("chat decorators");
+        }
+        if (!client) {
+            return;
+        }
+        String listener = "net.minecraft.client.multiplayer.chat.ChatListener";
+        String getChat = "()Lnet/minecraft/client/gui/components/ChatComponent;";
+        if (p.names("client/message/v1/ClientReceiveMessageEvents")) {
+            // a player's message as it reaches the chat (the second time, its filtered text), the decorated
+            // text Fabric's @Local finds there (26.3's parameter of that name, 26.4's local); a disguised one first thing
+            Rgct.Call shown = Rgct.call("net.minecraft.client.gui.Hud", "getChat", getChat);
+            String show = "(" + bound + chat + "Lnet/minecraft/network/chat/Component;Lcom/mojang/authlib/GameProfile;ZLjava/time/Instant;)Z";
+            rgct.target(listener).method("showMessageToPlayer", show)
+                    .interceptCall(shown, 0, ctx -> {
+                        if (!Tidings.chat(ctx.local("decoratedMessage"), ctx.arg(1), ctx.arg(3), ctx.arg(0), ctx.arg(5))) {
+                            ctx.cancel(false);
+                        }
+                    })
+                    .interceptCall(shown, 1, ctx -> {
+                        if (!Tidings.chat(Tidings.decorate(ctx.arg(0), ctx.local("filteredContent")), ctx.arg(1), ctx.arg(3),
+                                ctx.arg(0), ctx.arg(5))) {
+                            ctx.cancel(false);
+                        }
+                    })
+                    .and()
+                    .method("lambda$handleDisguisedChatMessage$0", "(" + bound + "Lnet/minecraft/network/chat/Component;Ljava/time/Instant;)Z")
+                    .interceptHead(ctx -> {
+                        if (!Tidings.chat(Tidings.decorate(ctx.arg(0), ctx.arg(1)), null, null, ctx.arg(0), ctx.arg(2))) {
+                            ctx.cancel(false);
+                        }
+                    })
+                    .and()
+                    .method("handleSystemMessage", "(Lnet/minecraft/network/chat/Component;Z)V")
+                    .interceptHead(ctx -> {
+                        Object m = Tidings.game(ctx.arg(0), false);
+                        if (m == null) {
+                            ctx.cancel();
+                        } else {
+                            ctx.setArg(0, m);
+                        }
+                    })
+                    .and()
+                    .method("handleOverlay", "(Lnet/minecraft/network/chat/Component;)V")
+                    .interceptHead(ctx -> {
+                        Object m = Tidings.game(ctx.arg(0), true);
+                        if (m == null) {
+                            ctx.cancel();
+                        } else {
+                            ctx.setArg(0, m);
+                        }
+                    });
+            String cpl = "net.minecraft.client.multiplayer.ClientPacketListener";
+            String component = "(Lnet/minecraft/network/chat/Component;)V";
+            rgct.target(cpl)
+                    .method("setTitleText", "(Lnet/minecraft/network/protocol/game/ClientboundSetTitleTextPacket;)V")
+                    .wrapVoid(Rgct.call(HUD, "setTitle", component),
+                            (Object hud, Object title, Redirect.Do2<Object, Object> original) -> Tidings.title(hud, title, original))
+                    .and()
+                    .method("setSubtitleText", "(Lnet/minecraft/network/protocol/game/ClientboundSetSubtitleTextPacket;)V")
+                    .wrapVoid(Rgct.call(HUD, "setSubtitle", component),
+                            (Object hud, Object title, Redirect.Do2<Object, Object> original) -> Tidings.subtitle(hud, title, original))
+                    .and()
+                    .method("handleTitlesClear", "(Lnet/minecraft/network/protocol/game/ClientboundClearTitlesPacket;)V")
+                    .interceptCall(Rgct.call(HUD, "clearTitles", "()V"), ctx -> Tidings.titlesCleared(ctx.arg(0)));
+            done.add("messages received");
+        }
+        if (p.names("client/message/v1/ClientSendMessageEvents")) {
+            rgct.target("net.minecraft.client.multiplayer.ClientPacketListener")
+                    .method("sendChat", "(Ljava/lang/String;)V")
+                    .interceptHead(ctx -> {
+                        String m = Tidings.sendChat(ctx.arg(0));
+                        if (m == null) {
+                            ctx.cancel();
+                        } else {
+                            ctx.setArg(0, m);
+                        }
+                    })
+                    .and()
+                    .method("sendCommand", "(Ljava/lang/String;)V")
+                    .interceptHead(ctx -> {
+                        String c = Tidings.sendCommand(ctx.arg(0));
+                        if (c == null) {
+                            ctx.cancel();
+                        } else {
+                            ctx.setArg(0, c);
+                        }
+                    });
+            done.add("messages sent");
+        }
+    }
+
     /** A screen's drawing, the four moments ScreenEvents has. 26.4 draws without the mouse and the delta: a fallback. */
     static void screenDrawing(Rgct rgct, String screen) {
         String draw = "(" + GGE + "IIF)V";
@@ -1150,5 +1610,47 @@ final class Stitches {
                 .interceptAfterCall(Rgct.call(screen, "extractRenderState", draw),
                         ctx -> Scenes.extract(2, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)))
                 .interceptReturn(ctx -> Scenes.extract(3, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)));
+    }
+    /**
+     * Fabric API's fluid rendering (whole) and blocks' tints by factory ({@code BlockColorRegistry}),
+     * where Fabric's mixins put them (read from its jar; the same in 26.3 and 26.4).
+     */
+    static void dyes(Rgct rgct, Pattern p, List<String> done) {
+        if (p.namesUnder("client/render/fluid/v1/")) {
+            String renderer = "net.minecraft.client.renderer.block.FluidRenderer";
+            rgct.target(renderer).method("tesselate", "(Lnet/minecraft/client/renderer/block/BlockAndTintGetter;"
+                            + "Lnet/minecraft/core/BlockPos;Lnet/minecraft/client/renderer/block/FluidRenderer$Output;"
+                            + "Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)V")
+                    .interceptHead(ctx -> {
+                        if (Dyes.tesselate((net.minecraft.client.renderer.block.FluidRenderer) ctx.self(),
+                                (BlockAndTintGetter) ctx.arg(0), (BlockPos) ctx.arg(1),
+                                (net.minecraft.client.renderer.block.FluidRenderer.Output) ctx.arg(2), (BlockState) ctx.arg(3),
+                                (net.minecraft.world.level.material.FluidState) ctx.arg(4))) {
+                            ctx.cancel();
+                        }
+                    })
+                    // the block beside shows the overlay: Fabric's question (glass-like and leaves, or as set) for the game's first
+                    .wrap(Rgct.instanceOf("net.minecraft.world.level.block.HalfTransparentBlock"),
+                            (Object block, Redirect.Call1<Object, Boolean> original) -> Dyes.overlaid(block));
+            // around the whole (static) method, as Fabric's @WrapMethod: what others' hooks inside made (MiracleToolChain's
+            // created fluids) is what the registered models join; a return value set beside theirs would clash
+            rgct.target("net.minecraft.client.renderer.block.FluidStateModelSet")
+                    .method("bake", "(Lnet/minecraft/client/resources/model/sprite/MaterialBaker;)Ljava/util/Map;")
+                    .wrapMethod((Object baker, Redirect.Call1<Object, Object> original) -> Dyes.baked(original.call(baker), baker));
+            done.add("fluid rendering");
+        }
+        if (p.names("client/rendering/v1/BlockColorRegistry")) {
+            rgct.target("net.minecraft.client.color.block.BlockColors")
+                    .method("createDefault", "()Lnet/minecraft/client/color/block/BlockColors;")
+                    .interceptReturn(ctx -> Dyes.colors(ctx.returnValue()));
+            String mbr = "net.minecraft.client.renderer.block.ModelBlockRenderer";
+            rgct.target(mbr).method("computeTintColor", "(Lnet/minecraft/client/renderer/block/BlockAndTintGetter;"
+                            + "Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;I)I")
+                    .interceptAfterCall(Rgct.sow(mbr, "tintSourcesInitialized", "Z"),
+                            ctx -> Dyes.tints(ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2)));
+            // what Dyes reads of the renderer, as Fabric's mixin shadows it (widen.txt)
+            rgct.target(mbr).sesame(Rgct.Sesame.ACCESSIBLE, "tintSources").sesame(Rgct.Sesame.ACCESSIBLE, "computedTintValues");
+            done.add("blocks' tints by factory");
+        }
     }
 }

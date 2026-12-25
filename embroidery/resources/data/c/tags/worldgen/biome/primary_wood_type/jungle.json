@@ -1,0 +1,12 @@
+{
+  "values": [
+    {
+      "id": "minecraft:jungle",
+      "required": false
+    },
+    {
+      "id": "minecraft:sparse_jungle",
+      "required": false
+    }
+  ]
+}

@@ -108,6 +108,11 @@ public final class ServerPlayNetworking {
         ServerPlayer player();
 
         PacketSender responseSender();
+
+        /** The player's connection's context. */
+        default net.fabricmc.fabric.api.networking.v1.context.PacketContext packetContext() {
+            return io.github.hronosin.miracle.embroidery.Contexts.of(player().connection);
+        }
     }
 
     @FunctionalInterface

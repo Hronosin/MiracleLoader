@@ -55,6 +55,17 @@ public final class Translated implements MiracleMod {
             ALL.add(this);
             if (!hooked) {
                 hooked = true;
+                // what runs, said as it is (since 1.42): the title screen names OPWGB next to MiracleLoader,
+                // and a Fabric mod asking the game's brand hears Fabric's, as under Fabric (the rest hear "miracle")
+                Mods.alongside("FabricMC via OPWGB");
+                List<String> packages = fabricPackages();
+                if (!packages.isEmpty()) {
+                    rgct.everywhere(packages.toArray(String[]::new))
+                            .redirect(Rgct.call("net.minecraft.client.ClientBrandRetriever", "getClientModName", "()Ljava/lang/String;"),
+                                    (Redirect.Call0<String>) () -> FABRIC)
+                            .redirect(Rgct.call("net.minecraft.server.MinecraftServer", "getServerModName", "()Ljava/lang/String;"),
+                                    (Redirect.Call1<Object, String>) server -> FABRIC);
+                }
                 if (clientDeferred()) {
                     // Fabric runs main and client entrypoints in the game client's constructor, once it
                     // knows its thread (its pack repository made, Minecraft.getInstance() answering) and
@@ -66,15 +77,49 @@ public final class Translated implements MiracleMod {
                 }
                 if (has(REGISTRIES)) {
                     // Fabric mods register into the game's registries while they start: the bootstrap
-                    // leaves the registries open for them (their contents made and frozen after),
-                    // as Fabric API does. On a server they start right there, the rest bootstrapped.
+                    // makes the registries' contents (the game's own entries there, as a mod starting
+                    // under Fabric finds them: JEI syncs every recipe serializer of the game's) and
+                    // leaves them open (their freeze after), as Fabric API does, since 1.42. On a
+                    // server the mods start right there, between contents and freeze.
+                    // an entry's value is there as it's registered, not only at the freeze, so a mod
+                    // starting before it reads what's registered (Fabric API's MappedRegistryMixin)
+                    rgct.target("net.minecraft.core.MappedRegistry").method("register",
+                                    "(Lnet/minecraft/resources/ResourceKey;Ljava/lang/Object;Lnet/minecraft/core/RegistrationInfo;)Lnet/minecraft/core/Holder$Reference;")
+                            .interceptReturn(ctx -> Bound.value(ctx.returnValue(), ctx.arg(1)));
+                    if (has(BUILDER.replace('.', '/') + ".class")) {
+                        rgct.target(registries()).method("bootStrap", "()V")
+                                .wrapVoid(Rgct.call(BUILDER, "bootStrap", "()V"),
+                                        (io.github.hronosin.miracle.rgct.Redirect.WrapDo1<Object>) (builder, original) -> {
+                                            builderStep(builder, "createContents");
+                                            Bound.tagsToEmpty(registries());
+                                            if (clientDeferred()) {
+                                                mainBuilder = builder;
+                                            } else {
+                                                serverStart();
+                                                builderStep(builder, "freeze");
+                                                validated(builder);
+                                            }
+                                        });
+                    } else {
+                        rgct.target(registries()).method("bootStrap", "()V")
+                                .wrapVoid(Rgct.call(registries(), "freeze", "()V"),
+                                        (io.github.hronosin.miracle.rgct.Redirect.WrapDo0) original -> {
+                                            Bound.tagsToEmpty(registries());
+                                            if (clientDeferred()) {
+                                                mainFreeze = true;
+                                            } else {
+                                                serverStart();
+                                                original.call();
+                                            }
+                                        })
+                                .wrapVoid(Rgct.call(registries(), "validate", "(Lnet/minecraft/core/Registry;)V"),
+                                        (io.github.hronosin.miracle.rgct.Redirect.WrapDo1<Object>) (registry, original) -> {
+                                            if (!clientDeferred()) {
+                                                original.call(registry);
+                                            }
+                                        });
+                    }
                     rgct.target("net.minecraft.server.Bootstrap").method("bootStrap", "()V")
-                            .wrapVoid(Rgct.call(registries(), "bootStrap", "()V"), (io.github.hronosin.miracle.rgct.Redirect.WrapDo0) original -> {
-                                if (!clientDeferred()) {
-                                    serverStart();
-                                    original.call();
-                                }
-                            })
                             .wrapVoid(Rgct.call(CHECKS.get(0), "validate", "()V"),
                                     (io.github.hronosin.miracle.rgct.Redirect.WrapDo0) original -> {
                                         if (!clientDeferred()) {
@@ -134,6 +179,41 @@ public final class Translated implements MiracleMod {
         System.out.println("[OPWGB] " + id + ": " + done.applied() + " mixin(s) applied"
                 + (skipped.isEmpty() ? "" : ", " + skipped.size() + " left out by the mod's own config (" + String.join(", ", skipped) + ")")
                 + (opened == 0 ? "" : ", " + opened + " thing(s) of the game opened for it (its access widener, what its mixins reach)"));
+    }
+
+    /** The brand a Fabric mod hears: Fabric's own. */
+    static final String FABRIC = "fabric";
+
+    /**
+     * The packages of every mod OPWGB translated (a jar with a plan), each once and none inside
+     * another: where a Fabric mod's code is, for what only it hears.
+     */
+    static List<String> fabricPackages() {
+        java.util.TreeSet<String> all = new java.util.TreeSet<>();
+        for (Mods.Mod m : Mods.all()) {
+            if (m.jar() == null) {
+                continue;
+            }
+            try (JarFile jf = new JarFile(m.jar().toFile())) {
+                if (jf.getJarEntry(PLAN) == null) {
+                    continue;
+                }
+                jf.stream().map(java.util.jar.JarEntry::getName)
+                        .filter(n -> n.endsWith(".class") && !n.startsWith("META-INF/") && n.indexOf('/') > 0)
+                        .forEach(n -> all.add(n.substring(0, n.lastIndexOf('/') + 1).replace('/', '.')));
+            } catch (IOException e) {
+                throw new IllegalStateException("OPWGB: can't read " + m.jar().getFileName(), e);
+            }
+        }
+        List<String> out = new ArrayList<>();
+        for (String p : all) {          // sorted: a package's subpackages right after it
+            if (out.isEmpty() || !p.startsWith(out.get(out.size() - 1))) {
+                out.add(p);
+            }
+        }
+        out.removeIf(p -> p.startsWith("io.github.hronosin.miracle.") || p.startsWith("java.") || p.startsWith("javax.")
+                || p.startsWith("jdk.") || p.startsWith("sun.") || p.startsWith("com.sun."));
+        return out;
     }
 
     /**
@@ -311,6 +391,10 @@ public final class Translated implements MiracleMod {
     private static final String BUILDER = "net.minecraft.core.registries.BuiltinRegistryBuilder";
     /** The client's registries' builder, its contents made, its freeze waiting for the mods (26.4). */
     private static volatile Object clientBuilder;
+    /** The game's registries' builder, its contents made, its freeze waiting for the client's mods (26.4). */
+    private static volatile Object mainBuilder;
+    /** The game's registries' freeze, waiting for the client's mods (26.3, no builder). */
+    private static volatile boolean mainFreeze;
     private static boolean hooked;
     /** What the bootstrap checks once the registries are done: left, with them, for after the mods start. */
     private static final List<String> CHECKS = List.of("net.minecraft.world.item.CreativeModeTabs",
@@ -364,9 +448,24 @@ public final class Translated implements MiracleMod {
         all.forEach(t -> t.run("client"));
         if (has(REGISTRIES)) {
             try {
-                // what the bootstrap left for them: the registries' contents and freeze, then its checks
+                // what the bootstrap left for them: the registries' freeze, then its checks
                 ClassLoader loader = Translated.class.getClassLoader();
-                Class.forName(registries(), true, loader).getMethod("bootStrap").invoke(null);
+                Object main = mainBuilder;
+                if (main != null) {
+                    mainBuilder = null;
+                    builderStep(main, "freeze");
+                    validated(main);
+                } else if (mainFreeze) {
+                    mainFreeze = false;
+                    Class<?> registries = Class.forName(registries(), true, loader);
+                    java.lang.reflect.Method freeze = registries.getDeclaredMethod("freeze");
+                    freeze.setAccessible(true);
+                    freeze.invoke(null);
+                    java.lang.reflect.Method validate = registries.getDeclaredMethod("validate",
+                            Class.forName("net.minecraft.core.Registry", true, loader));
+                    validate.setAccessible(true);
+                    validate.invoke(null, registries.getField("REGISTRY").get(null));
+                }
                 for (String check : CHECKS) {
                     Class.forName(check, true, loader).getMethod("validate").invoke(null);
                 }
@@ -391,6 +490,61 @@ public final class Translated implements MiracleMod {
 
     private static String clientRegistries() {
         return CLIENT_REGISTRIES.replace('/', '.').replace(".class", "");
+    }
+
+    /** Values and tags bound before the freeze, as Fabric API binds them; reflection, the game's methods being protected. */
+    static final class Bound {
+        private static volatile java.lang.reflect.Method bind;
+
+        static void value(Object reference, Object value) {
+            try {
+                java.lang.reflect.Method m = bind;
+                if (m == null) {
+                    m = Class.forName("net.minecraft.core.Holder$Reference", true, Translated.class.getClassLoader())
+                            .getDeclaredMethod("bindValue", Object.class);
+                    m.setAccessible(true);
+                    bind = m;
+                }
+                m.invoke(reference, value);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw e.getCause() instanceof RuntimeException r ? r : new IllegalStateException(e.getCause());
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("OPWGB: the game's Holder.Reference has no bindValue", e);
+            }
+        }
+
+        /** Every registry's tags bound to empty, as Fabric API does once the contents are made. */
+        static void tagsToEmpty(String holder) {
+            try {
+                ClassLoader loader = Translated.class.getClassLoader();
+                Iterable<?> root = (Iterable<?>) Class.forName(holder, true, loader).getField("REGISTRY").get(null);
+                for (Object registry : root) {
+                    registry.getClass().getMethod("bindAllTagsToEmpty").invoke(registry);
+                }
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw e.getCause() instanceof RuntimeException r ? r : new IllegalStateException(e.getCause());
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("OPWGB: can't bind the game's registries' tags", e);
+            }
+        }
+    }
+
+    /** A builder's registries checked, as its bootStrap does after the freeze: its own root registry. */
+    private static void validated(Object builder) {
+        try {
+            ClassLoader loader = Translated.class.getClassLoader();
+            java.lang.reflect.Field registry = builder.getClass().getDeclaredField("registry");
+            registry.setAccessible(true);
+            Object root = registry.get(builder);
+            java.lang.reflect.Method validate = builder.getClass().getDeclaredMethod("validate",
+                    Class.forName("net.minecraft.core.Registry", true, loader));
+            validate.setAccessible(true);
+            validate.invoke(null, root);
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            throw e.getCause() instanceof RuntimeException r ? r : new IllegalStateException(e.getCause());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("OPWGB: can't check the game's registries", e);
+        }
     }
 
     /** One of a BuiltinRegistryBuilder's private steps: createContents or freeze. */

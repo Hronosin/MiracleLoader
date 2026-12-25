@@ -26,7 +26,9 @@ public final class MixinService {
                 if (loader.getResource(file) == null) {
                     throw new ClassNotFoundException(name);
                 }
-                return new ClassNode(name.replace('.', '/'));
+                ClassNode node = new ClassNode();          // ASM's own, empty but for its name
+                node.name = name.replace('.', '/');
+                return node;
             };
         }
     };

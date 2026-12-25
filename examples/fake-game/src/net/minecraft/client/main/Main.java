@@ -12,6 +12,9 @@ import org.fakelib.Legacy;
 public class Main {
     public static void main(String[] args) {
         System.out.println("[FakeMinecraft] starting, args=" + String.join(" ", args));
+        System.out.println("[FakeMinecraft] title screen: " + new net.minecraft.client.gui.screens.TitleScreen().extractRenderState());
+        System.out.println("[FakeMinecraft] brand=" + net.minecraft.client.ClientBrandRetriever.getClientModName()
+                + "/" + new net.minecraft.server.MinecraftServer().getServerModName());
         Player steve = new Player("Steve");
         steve.jumpFromGround();
         System.out.println("[FakeMinecraft] score=" + steve.getScore());

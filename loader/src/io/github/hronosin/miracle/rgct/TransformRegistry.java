@@ -818,6 +818,11 @@ public final class TransformRegistry {
             lines.add("RGCT: no patches registered. Vanilla, but with extra steps.");
             return lines;
         }
+        if (macros.isEmpty() && byClass.keySet().stream().allMatch(c -> modsTargeting(c).equals(List.of("miracle")))) {
+            // only the loader's own (its brand, since 1.42): still no mod's
+            lines.add("RGCT: no mod's patches, only MiracleLoader's brand. Vanilla, but with extra steps.");
+            return lines;
+        }
         if (!macros.isEmpty()) {
             lines.add("RGCT: " + macros.size() + " macro(s) (Machina Temporis):");
             // A backport is often dozens of calls on one class: one line for them, not dozens.

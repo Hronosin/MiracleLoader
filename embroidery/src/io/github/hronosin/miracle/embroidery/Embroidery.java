@@ -3,6 +3,7 @@ package io.github.hronosin.miracle.embroidery;
 import io.github.hronosin.miracle.api.MiracleMod;
 import io.github.hronosin.miracle.api.Mods;
 import io.github.hronosin.miracle.rgct.Rgct;
+import io.github.hronosin.miracle.toolchain.Scripture;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -16,6 +17,13 @@ import java.util.jar.JarFile;
  * what of the API they name, and stitches only that into the game.
  */
 public final class Embroidery implements MiracleMod {
+
+    /**
+     * Whether a mod uses Fabric API's convention tags (or a tag's name): then Embroidery's jar
+     * brings the module's tags ({@code data/c/tags/}) and their names ({@code assets/fabric-convention-tags-v2/lang/}),
+     * as Fabric API's jar does.
+     */
+    private static volatile boolean conventionTags;
 
     /** Where OPWGB leaves its plan: a jar that has one is a translated Fabric mod. */
     private static final String PLAN = "META-INF/opwgb/plan.txt";
@@ -33,6 +41,11 @@ public final class Embroidery implements MiracleMod {
             return;
         }
         List<String> done = new ArrayList<>(Stitches.install(rgct, pattern, Mods.game().client()));
+        if (pattern.namesUnder("tag/convention/") || pattern.names("tag/FabricTagKey")
+                || pattern.game("net/minecraft/tags/TagKey", "getName") || pattern.game("net/minecraft/tags/TagKey", "getTranslationKey")) {
+            conventionTags = true;
+            done.add("convention tags");
+        }
         int injected = Injects.apply(rgct, pattern, Mods.game().client());
         if (injected > 0) {
             done.add(injected + " interface(s) of Fabric API's in the game's classes");
@@ -43,6 +56,13 @@ public final class Embroidery implements MiracleMod {
         }
         System.out.println("[Embroidery] for " + fabric.size() + " Fabric mod(s): "
                 + (done.isEmpty() ? "nothing of the game to stitch" : String.join(", ", done)));
+    }
+
+    @Override
+    public void onLaunch() {
+        if (conventionTags) {
+            Scripture.reveal();
+        }
     }
 
     private static boolean translated(Path jar) {

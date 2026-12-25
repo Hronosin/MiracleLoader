@@ -1,0 +1,12 @@
+{
+  "values": [
+    {
+      "id": "minecraft:potion",
+      "required": false
+    },
+    {
+      "id": "#c:drinks/water",
+      "required": false
+    }
+  ]
+}

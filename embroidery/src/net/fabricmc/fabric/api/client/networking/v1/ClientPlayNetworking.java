@@ -108,6 +108,12 @@ public final class ClientPlayNetworking {
         LocalPlayer player();
 
         PacketSender responseSender();
+
+        /** The client's connection's context. */
+        default net.fabricmc.fabric.api.networking.v1.context.PacketContext packetContext() {
+            return io.github.hronosin.miracle.embroidery.Contexts.of(java.util.Objects.requireNonNull(client().getConnection(),
+                    "this.client().getConnection() is null!"));
+        }
     }
 
     @FunctionalInterface

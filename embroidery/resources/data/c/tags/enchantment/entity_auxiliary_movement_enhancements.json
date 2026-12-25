@@ -1,0 +1,12 @@
+{
+  "values": [
+    {
+      "id": "minecraft:feather_falling",
+      "required": false
+    },
+    {
+      "id": "minecraft:frost_walker",
+      "required": false
+    }
+  ]
+}

@@ -54,6 +54,17 @@ Checked 2026-12-21 with MiracleLoader 1.28.0 (OPWGB 1.5.1, Miracle Embroidery 0.
 
 26.4 builds the client's own registries (entity renderers, particle providers, the debug screen's entries...) before the client starts; OPWGB leaves their freeze for after the Fabric mods start, as it does the game's other registries, and as Fabric API does.
 
+### On Minecraft 26.4.1, since 1.40
+
+Each checked on its own on a 26.4.1 client with the bench's mods (a world made, lived in, saved and left), every line of their output the same as on the real Fabric Loader 0.20.1 with Fabric API 0.170.0:
+
+| Mod | Version | Since | Seen working |
+|---|---|---|---|
+| Lithium | 0.27.1 | 1.40 (at Fabric's pace since 1.41) | Hoppers moving items through its own transfer code; world generation as fast as on Fabric |
+| Sodium | 0.9.4 | 1.42 | Its renderer draws the world, fluids through Fabric API's fluid handlers |
+| JEI | 32.5.0.18 | 1.42 | The server's recipes synced to it (1288 crafting recipes), its overlay, keys and clicks |
+| Jade | 26.4.3 | 1.42 | Its HUD over the block looked at |
+
 ## Translates, but doesn't run yet
 
 OPWGB translates the whole mod, but something else stops it.
@@ -62,7 +73,7 @@ OPWGB translates the whole mod, but something else stops it.
 |---|---|---|
 | Veinminer (and its client part) | 2.14.0 | Fabric Language Kotlin, as a library mod |
 | Zoomify | 2.17.1 | Fabric Language Kotlin, as a library mod |
-| Reese's Sodium Options | 2.2.7 | Sodium (below) |
+| Reese's Sodium Options | 2.2.7 | not tried since Sodium runs |
 
 ## Not yet
 
@@ -70,14 +81,10 @@ What OPWGB says the mod needs, the biggest things first. `miracle exhume <jar>` 
 
 | Mod | Version | What it needs |
 |---|---|---|
-| Sodium | 0.9.4 | The rest of Fabric API's renderer (the submit API, fluid rendering); the mixins translate |
 | Sodium Extra | 0.9.10 | Mixin's `Args` class; Sodium |
 | Iris | 1.12.5 | `extend-enum` in an access widener (4 formats of its own); Sodium |
-| Lithium | 0.27.1 | Fabric API's lookup and transfer APIs; `@ModifyConstant` of a class (an `instanceof`); `@ModifyVariable` at a `NEW` |
 | More Culling | 1.10.0-beta.1 | Fabric API's Indigo renderer's insides (it reaches into them); `@ModifyArg` in a lambda |
 | ImmediatelyFast | 1.18.0 | `CTOR_HEAD` |
-| JEI | 32.5.0.18 | More Fabric API events (chat messages, recipes synced); item extras Fabric API adds to the game; the mixins translate |
-| Jade | 26.4.3 | More Fabric API events (client entities, tags loaded); the lookup API; item and block extras; the mixins translate |
 | Architectury | 23.3.4 | Data attachments, biome modifications, more events; a field target without its type |
 
 As `miracle exhume` read them against 26.4.1 with OPWGB 1.6.0 (their builds for 26.4).

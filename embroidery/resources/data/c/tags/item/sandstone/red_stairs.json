@@ -1,0 +1,12 @@
+{
+  "values": [
+    {
+      "id": "minecraft:red_sandstone_stairs",
+      "required": false
+    },
+    {
+      "id": "minecraft:smooth_red_sandstone_stairs",
+      "required": false
+    }
+  ]
+}

@@ -297,6 +297,7 @@ public final class Dig {
     /** Whether {@code game} is a dedicated server's classes: the server's and not the client's. */
     public static boolean dedicatedServer(Function<String, byte[]> game) {
         return game != null && game.apply("net/minecraft/client/Minecraft") == null
+                && game.apply("net/minecraft/client/main/Main") == null
                 && game.apply("net/minecraft/server/MinecraftServer") != null;
     }
 

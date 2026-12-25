@@ -2,3 +2,5 @@
 # wideners open for its own classes): the build compiles Embroidery against these opened copies;
 # at run time Embroidery opens them by sesame (Stitches), as Fabric API would. Kind, class, member, descriptor.
 method net/minecraft/client/resources/model/geometry/QuadCollection <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+field net/minecraft/client/renderer/block/ModelBlockRenderer tintSources Ljava/util/List;
+field net/minecraft/client/renderer/block/ModelBlockRenderer computedTintValues Lit/unimi/dsi/fastutil/ints/IntList;

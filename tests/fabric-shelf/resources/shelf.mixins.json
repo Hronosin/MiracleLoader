@@ -18,7 +18,8 @@
     "LarderMixin",
     "a.LidMixin",
     "b.LidMixin",
-    "KeptMixin"
+    "KeptMixin",
+    "BareMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -213,7 +213,9 @@ final class Mixins {
         boolean limbs = cm.methods().stream().anyMatch(m -> m.flags().has(AccessFlag.ABSTRACT)
                 || !m.flags().has(AccessFlag.STATIC) && m.code().isPresent())
                 // or the mod's own interfaces to give the target (Lithium's ContainerMixin: Container becomes its inventories), since 1.40
-                || cm.interfaces().stream().anyMatch(i -> !byName(i.asInternalName()));
+                || cm.interfaces().stream().anyMatch(i -> !byName(i.asInternalName()))
+                // or nothing at all: Mixin still puts the interface on the target, and a mod casts to it (Sodium's GameRendererAccessor), since 1.42
+                || cm.methods().isEmpty();
         List<String> wrong = new ArrayList<>();
         Map<String, String> shadows = shadows(name, cm, t);
         // its handlers, named as the plan names them (a class mixin's are too): not the target's own (an overwrite's)
@@ -1834,6 +1836,8 @@ final class Mixins {
         String shift = at == null ? "" : Dig.enumValue(Dig.element(at, "shift"));
         int asked = at == null ? -1 : Dig.intValue(Dig.element(at, "ordinal"), -1);
         int opcode = at == null ? -1 : Dig.intValue(Dig.element(at, "opcode"), -1);
+        boolean beforeStore = shift.equals("BEFORE") && kind.equals("ModifyExpressionValue") && atValue.equals("FIELD")
+                && (opcode == 179 || opcode == 181);        // PUTSTATIC, PUTFIELD
         Annotation slice = slice(a, at);
         List<String> args = at == null ? List.of() : Dig.strings(Dig.element(at, "args"));
         int require = Dig.intValue(Dig.element(a, "require"), -1);
@@ -1986,7 +1990,9 @@ final class Mixins {
                         }
                         continue;
                     }
-                } else if (shift.equals("BY") && (atValue.equals("INVOKE") || atValue.equals("FIELD")) && kind.equals("Inject")) {
+                } else if (shift.equals("BY") && (atValue.equals("INVOKE") || atValue.equals("FIELD")) && kind.equals("Inject")
+                        // a field's store, shift = BEFORE (since 1.42): the value stored, the instruction before it (Sodium's VertexSortingMixin)
+                        || beforeStore) {
                     // some instructions off the call: the point RGCT names there
                     Call shifted = call(atValue, atTarget, opcode, args);
                     if (shifted == null || shifted.kind().equals("element")) {
@@ -1996,7 +2002,7 @@ final class Mixins {
                         problem(m, what + ": shift = BY needs the game's method, to count its instructions");
                         continue;
                     }
-                    int by = at == null ? 0 : Dig.intValue(Dig.element(at, "by"), 0);
+                    int by = beforeStore ? -1 : at == null ? 0 : Dig.intValue(Dig.element(at, "by"), 0);
                     points = new ArrayList<>();
                     for (int i : Frames.calls(tm, shifted.kind(), shifted.owner(), shifted.name(), shifted.desc(), ordinal)) {
                         Expressions.Point p = Expressions.shifted(tm, i, by);

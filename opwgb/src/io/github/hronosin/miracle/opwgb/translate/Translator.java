@@ -154,7 +154,8 @@ public final class Translator {
     /** Whether OPWGB's jar has a class (a stand-in): {@link Dig#STAND_INS}' word when the jar isn't in sight. */
     public static boolean standsIn(String internal) {
         ClassLoader l = standIns();
-        return l != null ? l.getResource(internal + ".class") != null : Dig.STAND_INS.contains(internal);
+        return l != null ? l.getResource(internal + ".class") != null
+                : Dig.STAND_INS.contains(internal) || internal.startsWith("org/objectweb/asm/");     // ASM: in OPWGB's jar whole, since 1.42
     }
 
     /** A class OPWGB's jar has, and the translator's own copy elsewhere (miracle.jar's, for exhume) hasn't. */

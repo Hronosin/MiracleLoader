@@ -203,6 +203,25 @@ public final class Mods {
         STAND_INS.put(standIn.toAbsolutePath().normalize(), modJar.toAbsolutePath().normalize());
     }
 
+    private static final List<String> ALONGSIDE = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /**
+     * Says what runs alongside MiracleLoader, for the title screen's version line, after
+     * MiracleLoader's version (since 1.42): a bridge names itself, as OPWGB says "FabricMC via
+     * OPWGB" when it runs a Fabric mod. Once each, in the order said; from transform() or later.
+     */
+    public static void alongside(String what) {
+        java.util.Objects.requireNonNull(what, "what");
+        if (!ALONGSIDE.contains(what)) {
+            ALONGSIDE.add(what);
+        }
+    }
+
+    /** What runs alongside MiracleLoader, as {@link #alongside(String)} was told. */
+    public static List<String> alongside() {
+        return List.copyOf(ALONGSIDE);
+    }
+
     /** Loader use only: called once RGCT is frozen, right before the first onLaunch(). */
     @Internal
     public static void launch() {

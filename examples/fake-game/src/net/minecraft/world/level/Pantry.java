@@ -99,6 +99,14 @@ public class Pantry extends Cupboard implements Labelled, Stocked {
         return out.toString();
     }
 
+    private String shelved;
+
+    /** A call's result put in a field: something for a translated mixin's value changed before the store. */
+    public String shelve(int n) {
+        this.shelved = String.valueOf(n * 3);
+        return shelved;
+    }
+
     /** A call's result, cast and kept: something for a translated mixin's {@code shift = BY}. */
     public String pail() {
         String held = (String) pick();

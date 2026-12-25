@@ -314,4 +314,11 @@ public abstract class PantryMixin extends Cupboard implements Labelled, test.she
         };
         return it.next();
     }
+
+    /** The value a field is given, changed before the store (Sodium's VertexSortingMixin, a static's). */
+    @ModifyExpressionValue(method = "shelve", at = @At(value = "FIELD", target = "Lnet/minecraft/world/level/Pantry;shelved:Ljava/lang/String;",
+            opcode = 181, shift = At.Shift.BEFORE))
+    private String pantry$shelved(String value) {
+        return value + "+";
+    }
 }
