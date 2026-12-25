@@ -1,0 +1,5 @@
+# Embroidery's list: FabricCloth it has (in part), FabricVelvet it hasn't.
+inject net/minecraft/lacuna/Cloth net/fabricmc/fabric/api/lacuna/v1/FabricCloth
+inject net/minecraft/lacuna/Velvet net/fabricmc/fabric/api/lacuna/v1/FabricVelvet
+member net/fabricmc/fabric/api/lacuna/v1/FabricCloth hem ()V
+member net/fabricmc/fabric/api/lacuna/v1/FabricVelvet nap ()V

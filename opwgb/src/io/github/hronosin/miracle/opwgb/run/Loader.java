@@ -59,7 +59,42 @@ public final class Loader implements FabricLoader {
 
     @Override
     public boolean isModLoaded(String id) {
-        return Mods.isLoaded(id) || id.equals("fabricloader") || id.equals("minecraft") || id.equals("java");
+        return Mods.isLoaded(id) || id.equals("fabricloader") || id.equals("minecraft") || id.equals("java")
+                || Whole.MODULES.contains(id);
+    }
+
+    /**
+     * Fabric API's modules Miracle Embroidery brings whole, by their ids (its
+     * META-INF/embroidery/modules.txt): mods ask whether one is there before they use it. None
+     * without Embroidery. Read once, when first asked.
+     */
+    private static final class Whole {
+        static final List<String> MODULES = read();
+
+        private static List<String> read() {
+            Optional<Path> jar = Mods.get("miracle-embroidery").map(Mods.Mod::jar);
+            if (jar.isEmpty() || jar.get() == null) {
+                return List.of();
+            }
+            Path where = jar.get();
+            try {
+                if (Files.isDirectory(where)) {
+                    return lines(where.resolve("META-INF/embroidery/modules.txt"));
+                }
+                try (FileSystem fs = FileSystems.newFileSystem(where)) {
+                    return lines(fs.getPath("META-INF/embroidery/modules.txt"));
+                }
+            } catch (IOException e) {
+                return List.of();
+            }
+        }
+
+        private static List<String> lines(Path file) throws IOException {
+            if (!Files.isRegularFile(file)) {
+                return List.of();
+            }
+            return Files.readAllLines(file).stream().map(String::trim).filter(l -> !l.isEmpty() && !l.startsWith("#")).toList();
+        }
     }
 
     @Override

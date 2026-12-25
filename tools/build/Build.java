@@ -172,6 +172,8 @@ public final class Build {
         List<String> cliSources = new ArrayList<>(sources(Paths.get("tools/cli/src")));
         cliSources.addAll(sources(Paths.get("tools/bake/src")));
         cliSources.addAll(sources(Paths.get("opwgb/src/io/github/hronosin/miracle/opwgb/read")));   // OPWGB's reader: miracle exhume
+        // and its translator: exhume says what translating finds (OPWGB's stand-ins, from opwgb.jar next to miracle.jar)
+        cliSources.addAll(sources(Paths.get("opwgb/src/io/github/hronosin/miracle/opwgb/translate")));
         javac(loaderJar.toString(), cliClasses, cliSources);
         copyTree(Paths.get("tools/cli/resources"), cliClasses);
         Path cliManifest = OUT.resolve("classes/cli-manifest.txt");

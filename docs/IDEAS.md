@@ -13,14 +13,21 @@ Scouting covered the 30 most popular Fabric mods for 26.3 and both builds of Cre
 
 Next, by priority:
 
-1. Embroidery's next rounds, module by module, each whole (its member list taken from Fabric's jar, as the lifecycle and interaction modules' are), by what the scouted jars miss (`miracle lacuna` says it member by member; the coverage lines of the self-test say how much of each module is here): item and tag extras injected into the game (`getCreatorNamespace`, `canBeEnchantedWith` with `EnchantingContext`, `getCraftingRemainder`, `FabricTooltipFlag`, `TagKey.getName`: JEI, Jade); the rest of networking (configuration and login phases, entity tracking events, `PacketContext`: Sodium, Jade); chat and recipe-sync events, the lookup and transfer APIs (Lithium, Jade, JEI), data attachments, biome modifications; the rest of the renderer (moving blocks' emitted quads, the submit API, fluid rendering: Sodium). Each comes when a mod needs it. Each round also runs on the real Fabric (the bench's `realfabric`) and must give the same output.
-2. What the scouted jars still need of the translator: `@WrapMethod` with `@Share`, calls of more than 9 values, `@Local` at a constant (Lithium's `lithiumRandomTick`).
-3. Embroidery's smaller leftovers: screens' keyboard and mouse events (`ScreenKeyboardEvents`, `ScreenMouseEvents`), the whole permission API.
-4. Fabric Language Kotlin as a library mod, so Veinminer, Zoomify and other Kotlin mods can run.
-5. Readable names in the report on obfuscated versions.
-6. Lensing's particle pipelines on 26.4: translucent particles are drawn there in stages (order-independent transparency), each stage with a pipeline of its own; Lensing needs a pipeline per stage from a mod's one shader. Until then they draw the game's way on 26.4.
-7. The other loaders' libraries after Embroidery (below).
-8. Create, the boss.
+1. Speed of translated mods: `@Overwrite`s and injections compiled into the game's class as direct calls of the graft, not through OPWGB's dispatcher and a `MethodHandle` each call. Lithium (running since 1.40) overwrites tiny hot methods, and world generation runs at half the real Fabric's pace with it; the bench's Lithium line on `replaceWithPacketData` comes back when it's fast enough.
+2. Embroidery's next rounds, module by module, each whole (its member list taken from Fabric's jar, as the lifecycle and interaction modules' are), by what the scouted jars miss (`miracle lacuna` says it member by member; the coverage lines of the self-test say how much of each module is here): item and tag extras injected into the game (`getCreatorNamespace`, `canBeEnchantedWith` with `EnchantingContext`, `getCraftingRemainder`, `FabricTooltipFlag`, `TagKey.getName`: JEI, Jade); the rest of networking (configuration and login phases, entity tracking events, `PacketContext`: Sodium, Jade); chat and recipe-sync events, the lookup and transfer APIs (Lithium, Jade, JEI), data attachments, biome modifications; the rest of the renderer (moving blocks' emitted quads, the submit API, fluid rendering: Sodium). Each comes when a mod needs it. Each round also runs on the real Fabric (the bench's `realfabric`) and must give the same output.
+3. What the scouted jars still need of the translator: `@WrapMethod` with `@Share`, calls of more than 9 values.
+4. Embroidery's smaller leftovers: screens' keyboard and mouse events (`ScreenKeyboardEvents`, `ScreenMouseEvents`), the whole permission API.
+5. Fabric Language Kotlin as a library mod, so Veinminer, Zoomify and other Kotlin mods can run.
+6. Readable names in the report on obfuscated versions.
+7. Lensing's particle pipelines on 26.4: translucent particles are drawn there in stages (order-independent transparency), each stage with a pipeline of its own; Lensing needs a pipeline per stage from a mod's one shader. Until then they draw the game's way on 26.4.
+8. The other loaders' libraries after Embroidery (below).
+9. Create, the boss.
+
+#### The whole of Fabric API, and Fabric API's ideas made easier
+
+Hronosin's proposal (2026-12-24). Architectury needs nearly all of Fabric API (87 classes of 118 the scouted mods miss, by `miracle lacuna`), so instead of module by module as mods ask, Embroidery takes Fabric API whole, each module checked against Fabric's jar and the real Fabric as the lifecycle and interaction events are. The order: what real mods need first (Lithium: lookup and transfer; Sodium: fluid rendering, the submit API, block tints; Jade and JEI: screen input events, recipe sync, packet context, item extras), then the rest, Architectury last, running whole.
+
+And the second half: Fabric API has some genuinely convenient ideas (transactions in the transfer API, the API lookup, phases of events, data attachments). Take them into MiracleToolChain and Event Horizon by the layers rule, made easier than Fabric made them: no boilerplate a library can do, MiracleLoader's names (churchly, each with its plain alias), and Fabric's own versions in Embroidery mapped onto them, as Fabric's content registries already are onto the Sacraments.
 
 #### The other loaders' libraries, in MiracleLoader's words
 

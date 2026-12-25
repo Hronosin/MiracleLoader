@@ -8,7 +8,17 @@
     "PantryMixin",
     "PantryAccess",
     "TwinMixin",
-    "LabelledMixin"
+    "LabelledMixin",
+    "TallyMixin",
+    "StockedMixin",
+    "CrockMixin",
+    "CrockAccess",
+    "CrockAccessToo",
+    "ShelfSize",
+    "LarderMixin",
+    "a.LidMixin",
+    "b.LidMixin",
+    "KeptMixin"
   ],
   "injectors": {
     "defaultRequire": 1

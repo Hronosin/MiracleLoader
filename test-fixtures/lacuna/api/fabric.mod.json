@@ -1,0 +1,2 @@
+{"schemaVersion": 1, "id": "fabric-lacuna-v1", "version": "1.0.0", "accessWidener": "fabric-lacuna-v1.classtweaker",
+ "custom": {"loom:injected_interfaces": {"net/minecraft/lacuna/Cloth": ["net/fabricmc/fabric/api/lacuna/v1/FabricCloth"]}}}

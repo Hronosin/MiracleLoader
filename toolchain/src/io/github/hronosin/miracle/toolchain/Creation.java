@@ -161,8 +161,7 @@ public class Creation {
         BLOCKS.add(s.block);
         BLOCK_MAKERS.add(p -> Spring.block(s));
         ITEMS.add(s.bucket);
-        ITEM_MAKERS.add(p -> new net.minecraft.world.item.BucketItem(s.source(),
-                p.craftRemainder(net.minecraft.world.item.Items.BUCKET).stacksTo(1)));
+        ITEM_MAKERS.add(p -> Makers.bucket(s, p));        // in Makers: Java checking a new BucketItem here would load the game's fluids with Creation
         return s;
     }
 
@@ -305,7 +304,7 @@ public class Creation {
     static synchronized Relic<Item> egg(Being<?> being) {
         Relic<Item> r = relic("Being.spawnEgg", being.path() + "_spawn_egg");
         ITEMS.add(r);
-        ITEM_MAKERS.add(p -> new SpawnEggItem(eggOf(p, being.get())));
+        ITEM_MAKERS.add(p -> Makers.spawnEgg(p, being)); // in Makers, so loading Creation loads no item class
         return r.inTab("spawn_eggs");
     }
 
@@ -484,6 +483,22 @@ public class Creation {
     static void enlistBeings(java.util.function.Function<EntityType<?>, EntityRendererProvider<?>> theirs,
                              java.util.function.BiConsumer<EntityType<?>, EntityRendererProvider<?>> add) {
         Studio.enlistInto(theirs, add);
+    }
+
+    /**
+     * Items made with the game's own classes, apart: Java checks a class's code as it loads it, and a
+     * {@code new BucketItem} returned as an {@code Item} would load both, and the fluids, with Creation,
+     * which mods name inside {@code transform()}, before the patches are in (since 1.40).
+     */
+    private static final class Makers {
+        static Item bucket(Spring s, Item.Properties p) {
+            return new net.minecraft.world.item.BucketItem(s.source(),
+                    p.craftRemainder(net.minecraft.world.item.Items.BUCKET).stacksTo(1));
+        }
+
+        static Item spawnEgg(Item.Properties p, Being<?> being) {
+            return new SpawnEggItem(eggOf(p, being.get()));
+        }
     }
 
     /**

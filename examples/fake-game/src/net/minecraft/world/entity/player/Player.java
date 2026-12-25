@@ -85,6 +85,11 @@ public class Player extends net.minecraft.world.entity.Entity {
         return new StringBuilder(getName()).reverse().toString();
     }
 
+    /** A cast: where a translated mixin's class constant can't be, as under Mixin. */
+    public String grip(Object o) {
+        return (String) o;
+    }
+
     /** A call to a method Player inherits: javac spells a method reference to it with Entity. */
     public String status() {
         return isAlive() ? "alive" : "gone";

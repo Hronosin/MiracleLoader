@@ -55,10 +55,16 @@ public final class ShelfMod implements ModInitializer {
         access.setOwner("rob");
         System.out.println("[shelfmod] accessor: weight " + access.getWeight() + ", owner " + access.callWhose()
                 + ", duck " + ((ShelfDuck) s).shelfmod$reads());
+        CrockDuck crock = (CrockDuck) new net.minecraft.world.level.Crock("fig");
+        crock.shelfmod$setSeen("ducked");
+        System.out.println("[shelfmod] crock duck: seen " + crock.shelfmod$seen() + ", copy " + crock.shelfmod$copy());
+        System.out.println("[shelfmod] sizes: crock " + ((test.shelf.mixin.CrockAccess) crock).shelfmod$size() + "/"
+                + ((test.shelf.mixin.CrockAccessToo) crock).shelfmod$size() + ", shelf " + ((test.shelf.mixin.ShelfSize) s).shelfmod$size());
         Pantry made = PantryAccess.pantry$create();
         PantryAccess.pantry$setMade(PantryAccess.pantry$made() + 40);
         System.out.println("[shelfmod] static accessors: made " + PantryAccess.pantry$made() + ", brand " + PantryAccess.pantry$brand()
                 + ", a " + made.getClass().getSimpleName());
+        System.out.println("[shelfmod] a pantry is kept: " + (((Object) made) instanceof test.shelf.Kept k ? k.shelfmod$kept() : "no"));
         try {
             // what the access widener opened: public now, and the secret no longer final
             Object brand = MethodHandles.publicLookup().findStatic(Pantry.class, "brand", MethodType.methodType(String.class)).invoke();

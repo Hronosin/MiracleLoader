@@ -188,6 +188,16 @@ public final class HookDispatch {
     }
 
     /**
+     * The bottom of the changes to a constructor's {@code this(...)} or {@code super(...)} (since
+     * 1.40): its arguments, as the changes left them, back to the constructor's code, which makes
+     * the call itself (its object, not made yet, can't be handed over). Variable arity, so it takes
+     * the call's arguments as they are.
+     */
+    public static Object[] values(Object... values) {
+        return values;
+    }
+
+    /**
      * Bootstrap for a wrapped call (since 1.14): {@code original} is the call itself, as the
      * game's code makes it; the mods' layers go around it, or around a redirect's replacement.
      */

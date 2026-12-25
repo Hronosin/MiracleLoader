@@ -36,4 +36,23 @@ final class Builders {
     static <T> ResourceKey<T> keyOf(Registry<T> registry, Identifier id) {
         return ResourceKey.create(registry.key(), id);
     }
+
+    /** Our shrines' renderers join the client's registry of them (Creation.onShrineLooks). */
+    @SuppressWarnings("unchecked")
+    static void enlistShrineLooks(Object registry) {
+        net.minecraft.core.WritableRegistry<net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider<?, ?>> r =
+                (net.minecraft.core.WritableRegistry<net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider<?, ?>>) registry;
+        Iconostasis.enlistInto(
+                (net.minecraft.world.level.block.entity.BlockEntityType<?> t) -> r.containsKey(keyOf(r, BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(t))),
+                (t, p) -> Registry.register(r, keyOf(r, BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(t)), p));
+    }
+
+    /** Our beings' renderers join the client's registry of them (Creation.onRenderers). */
+    @SuppressWarnings("unchecked")
+    static void enlistBeings(Object registry) {
+        net.minecraft.core.WritableRegistry<net.minecraft.client.renderer.entity.EntityRendererProvider<?>> r =
+                (net.minecraft.core.WritableRegistry<net.minecraft.client.renderer.entity.EntityRendererProvider<?>>) registry;
+        Creation.enlistBeings(t -> r.getValue(keyOf(r, BuiltInRegistries.ENTITY_TYPE.getKey(t))),
+                (t, p) -> Registry.register(r, keyOf(r, BuiltInRegistries.ENTITY_TYPE.getKey(t)), p));
+    }
 }

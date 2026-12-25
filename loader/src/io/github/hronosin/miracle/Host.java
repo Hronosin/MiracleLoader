@@ -37,4 +37,9 @@ interface Host {
     default String loadedDuring(String className) {
         return null;
     }
+
+    /** Every class loaded while someone was at work, with who it was (since 1.40). */
+    default java.util.Map<String, String> loadedEarly() {
+        return java.util.Map.of();
+    }
 }

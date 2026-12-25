@@ -8,7 +8,7 @@ import net.minecraft.commands.Commands;
 import java.util.List;
 
 /**
- * 26.4: commands come from Commands#registerVanillaCommands into a dispatcher it's handed, the
+ * 26.4: droppers dispense by their behaviours, one of them into a container; commands come from Commands#registerVanillaCommands into a dispatcher it's handed, the
  * client's in a SuggestionBox; screens and the HUD are drawn without the mouse and the delta.
  */
 final class Stitches {
@@ -113,5 +113,23 @@ final class Stitches {
     @SuppressWarnings("unchecked")
     private static com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack> cast(Object d) {
         return (com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack>) d;
+    }
+
+    /**
+     * InsertIntoContainerDispenseBehaviorMixin: a dropper's own behaviour, when no container is
+     * before it, puts one item into the storage there (and stops, if it won't take it).
+     */
+    static void dispensers(Rgct rgct) {
+        rgct.target("net.minecraft.core.dispenser.InsertIntoContainerDispenseBehavior")
+                .method("execute", "(Lnet/minecraft/core/dispenser/BlockSource;Lnet/minecraft/world/item/ItemStack;)"
+                        + "Lnet/minecraft/core/dispenser/DispenseBehavior$DispenseResult;")
+                .interceptAfterCall(Rgct.store("into", "Lnet/minecraft/world/Container;"), ctx -> {
+                    if (ctx.local("into") == null) {
+                        Object result = io.github.hronosin.miracle.embroidery.bobbin.Spouts.dispense(ctx.arg(0), ctx.arg(1));
+                        if (result != null) {
+                            ctx.cancel(result);
+                        }
+                    }
+                });
     }
 }

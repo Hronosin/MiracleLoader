@@ -39,7 +39,7 @@ import java.util.Map;
  */
 public final class MiracleMain {
 
-    public static final String VERSION = "1.39.1";
+    public static final String VERSION = "1.40.0";
     static final String DEFAULT_TARGET = "net.minecraft.client.main.Main";
     @SuppressWarnings("unused") // never read; it only has to be found
     private static final String GOSPEL = "Linus Torvalds loves C++. [citation needed]";
@@ -184,6 +184,7 @@ public final class MiracleMain {
         warnAboutMissingTargets(rgct, host, game);
         pin(rgct, infos, modsDir, game, client);
 
+        warnAboutEarlyLoads(host, rgct.targetedClasses());
         List<String> tooEarly = new ArrayList<>();
         for (String cls : rgct.targetedClasses()) {
             if (host.isAlreadyLoaded(cls)) {
@@ -229,6 +230,27 @@ public final class MiracleMain {
                 : modsDir.toAbsolutePath().normalize().resolveSibling("miracle.lock");
         MiracleLock.check(file, System.getProperty("miracle.lock", "update"),
                 new MiracleLock.State(game.id() + (client ? " client" : " server"), mods));
+    }
+
+    /**
+     * The game's classes loaded before the patches were in that nobody patches (since 1.40): nothing is
+     * lost now, but a mod patching one of them couldn't start next to whoever loaded it, so say who.
+     */
+    private static void warnAboutEarlyLoads(Host host, java.util.Set<String> targeted) {
+        Map<String, java.util.TreeSet<String>> byWho = new java.util.TreeMap<>();
+        host.loadedEarly().forEach((cls, who) -> {
+            if ((cls.startsWith("net.minecraft.") || cls.startsWith("com.mojang.")) && !cls.startsWith("com.mojang.logging.")   // logging: anyone who logs loads it
+                    && !targeted.contains(cls)) {
+                byWho.computeIfAbsent(who, k -> new java.util.TreeSet<>()).add(cls);
+            }
+        });
+        byWho.forEach((who, classes) -> {
+            List<String> some = classes.stream().limit(5).toList();
+            Log.warn(who + " loaded " + classes.size() + " of the game's classes before the patches were in ("
+                    + String.join(", ", some) + (classes.size() > some.size() ? ", ..." : "")
+                    + "): nobody patches them, so nothing is lost now, but a mod patching one couldn't start next to it."
+                    + " Don't touch game classes inside transform().");
+        });
     }
 
     /**

@@ -11,6 +11,8 @@ import java.util.List;
  *
  * <p>Names come from the method's local variable table: real ones on 26.x, {@code $$0},
  * {@code $$1}... on obfuscated versions, where {@link #local(Class, int)} is the way.
+ * Those the table doesn't name (a for-each loop's iterator) are {@code #slot}, {@code #5}, from
+ * the method's frames (since 1.40): by name only, {@link #local(Class, int)} doesn't count them.
  */
 public final class Here {
 
@@ -177,7 +179,7 @@ public final class Here {
         String desc = type.descriptorString();
         int seen = 0;
         for (int i = locals.params(); i < locals.names().length; i++) {
-            if (locals.descriptors()[i].equals(desc) && seen++ == n) {
+            if (locals.descriptors()[i].equals(desc) && !unnamed(i) && seen++ == n) {
                 return i;
             }
         }
@@ -185,10 +187,15 @@ public final class Here {
                 + " here, asked for number " + n + ". In scope: " + String.join(", ", localNames()));
     }
 
+    /** A local the table doesn't name ({@code #5}, since 1.40): by its name only, not counted by type. */
+    private boolean unnamed(int i) {
+        return locals.names()[i].startsWith("#");
+    }
+
     private int count(Class<?> type) {
         int c = 0;
         for (int i = locals.params(); i < locals.names().length; i++) {
-            if (locals.descriptors()[i].equals(type.descriptorString())) {
+            if (locals.descriptors()[i].equals(type.descriptorString()) && !unnamed(i)) {
                 c++;
             }
         }

@@ -33,7 +33,14 @@ final class Smite {
     }
 
     static void install(Rgct rgct) {
-        Sermons.onCommands(rgct, (dispatcher, context) -> register(dispatcher));
+        // not a lambda: linking one makes Java load the game's types its method names, before the patches are in
+        Sermons.onCommands(rgct, new Sermons.Pulpit() {
+            @Override
+            public void preach(com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack> dispatcher,
+                               net.minecraft.commands.CommandBuildContext context) {
+                register(dispatcher);
+            }
+        });
         rgct.target("net.minecraft.server.MinecraftServer")
                 .method("tickServer", "(Ljava/util/function/BooleanSupplier;)V")
                 .atReturn(self -> {
@@ -46,11 +53,18 @@ final class Smite {
     }
 
     private static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("smite")
-                .requires(Commands.hasPermission(owners()))
-                .executes(c -> smite(c, "thou hast asked for it"))
-                .then(Commands.argument("reason", StringArgumentType.greedyString())
-                        .executes(c -> smite(c, StringArgumentType.getString(c, "reason")))));
+        Altar.register(dispatcher);
+    }
+
+    /** The command itself, apart: Java checking it would load Brigadier's argument types with Smite, inside transform(). */
+    private static final class Altar {
+        static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+            dispatcher.register(Commands.literal("smite")
+                    .requires(Commands.hasPermission(owners()))
+                    .executes(c -> smite(c, "thou hast asked for it"))
+                    .then(Commands.argument("reason", StringArgumentType.greedyString())
+                            .executes(c -> smite(c, StringArgumentType.getString(c, "reason")))));
+        }
     }
 
     /** Who may smite: the owners. Where the level is changes with the version: 26.4 has a fallback. */

@@ -1,0 +1,2 @@
+id = "peek-mod"
+entrypoint = "test.peek.PeekMod"

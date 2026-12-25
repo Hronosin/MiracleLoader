@@ -27,20 +27,46 @@ final class Exhume {
         return run(args, minecraft, null, detail);
     }
 
-    /** {@code gameJar}: check against that jar's classes instead of a Minecraft version's. */
+    /**
+     * {@code gameJar}: check against that jar's classes instead of a Minecraft version's (a class
+     * path: the game's jar, then its libraries').
+     */
     static int run(List<String> args, String minecraft, String gameJar, boolean detail) throws IOException {
         if (args.isEmpty()) {
             throw new Miracle.Heresy("exhume what? miracle exhume some-fabric-mod.jar [--detail] [--minecraft 26.3]");
         }
         Function<String, byte[]> game = null;
+        List<ZipFile> zips = new ArrayList<>();
         ZipFile client = null;
         if (minecraft != null || gameJar != null) {
-            client = new ZipFile(gameJar != null ? Path.of(gameJar).toFile() : Mojang.clientJar(Mojang.version(minecraft)).toFile());
-            ZipFile zip = client;
+            // what the translator is given in the game: the game's classes, its libraries', the JDK's
+            List<Path> cp = new ArrayList<>();
+            if (gameJar != null) {
+                for (String j : gameJar.split(java.io.File.pathSeparator)) {
+                    cp.add(Path.of(j));         // the game's jar, and its libraries' if named after it
+                }
+            } else {
+                Mojang.Version v = Mojang.version(minecraft);
+                cp.add(Mojang.clientJar(v));
+                cp.addAll(Mojang.compileLibraries(v));
+            }
+            for (Path p : cp) {
+                zips.add(new ZipFile(p.toFile()));
+            }
+            client = zips.getFirst();
             game = name -> {
-                ZipEntry e = zip.getEntry(name + ".class");
-                try {
-                    return e == null ? null : zip.getInputStream(e).readAllBytes();
+                for (ZipFile zip : zips) {
+                    ZipEntry e = zip.getEntry(name + ".class");
+                    if (e != null) {
+                        try {
+                            return zip.getInputStream(e).readAllBytes();
+                        } catch (IOException ex) {
+                            return null;
+                        }
+                    }
+                }
+                try (java.io.InputStream in = ClassLoader.getPlatformClassLoader().getResourceAsStream(name + ".class")) {
+                    return in == null ? null : in.readAllBytes();
                 } catch (IOException ex) {
                     return null;
                 }
@@ -68,8 +94,8 @@ final class Exhume {
                 System.out.println("(Not checked against the game: --minecraft 26.3 would, and judge TAIL exactly.)");
             }
         } finally {
-            if (client != null) {
-                client.close();
+            for (ZipFile z : zips) {
+                z.close();
             }
         }
         return 0;
@@ -119,9 +145,9 @@ final class Exhume {
             List<String> ours = new ArrayList<>();
             List<String> notYet = new ArrayList<>();
             for (String c : jar.apis().get(k)) {
-                (Dig.STAND_INS.contains(c) ? ours : notYet).add(c.substring(c.lastIndexOf('/') + 1));
+                (Dig.standIn(c) ? ours : notYet).add(c.substring(c.lastIndexOf('/') + 1));
             }
-            jar.apis().get(k).stream().filter(c -> !Dig.STAND_INS.contains(c)).forEach(c -> unknown.add(c.replace('/', '.')));
+            jar.apis().get(k).stream().filter(c -> !Dig.standIn(c)).forEach(c -> unknown.add(c.replace('/', '.')));
             System.out.println(indent + "  " + k + ": " + v + " class(es), " + (notYet.isEmpty() ? "OPWGB's own"
                     : ours.isEmpty() ? "not in OPWGB yet" : ours.size() + " OPWGB's own, " + notYet.size() + " not yet")
                     + (detail ? ": " + String.join(", ", ours) + (notYet.isEmpty() ? "" : (ours.isEmpty() ? "" : "; not yet: ")

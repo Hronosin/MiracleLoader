@@ -82,6 +82,9 @@ final class CallScan {
             if (isLambda()) {               // the pseudo-call's type is the object made's, which strings don't say
                 return ii.name().equalsString(name) && ii.owner().asInternalName().equals(owner);
             }
+            if (isInstanceOf() || isAllocate() || isDelegate()) {    // a test of that very class, as Mixin's class constant; a new's NEW; this(...)
+                return ii.name().equalsString(name) && ii.type().equalsString(desc) && ii.owner().asInternalName().equals(owner);
+            }
             if (isCompare()) {              // the operator as named, or the one the code jumps on: its inverse
                 String site = ii.name().stringValue();
                 if (!site.startsWith(Rgct.COMPARE) || !ii.type().equalsString(desc)) {
@@ -162,6 +165,21 @@ final class CallScan {
             return name.startsWith(Rgct.CONSTANT);
         }
 
+        /** An {@code instanceof} of {@code owner} ({@link Rgct#instanceOf}): a pseudo-method {@code <instanceof> (Object)Z}. */
+        boolean isInstanceOf() {
+            return name.equals(Rgct.INSTANCEOF);
+        }
+
+        /** A new's {@code NEW} instruction ({@link Rgct#allocate}): a pseudo-method {@code <allocate>}, the constructor's descriptor. */
+        boolean isAllocate() {
+            return name.equals(Rgct.ALLOCATE);
+        }
+
+        /** A constructor's own this(...) or super(...) ({@link Rgct#constructorCall}): a pseudo-method {@code <delegate>}, the constructor's descriptor. */
+        boolean isDelegate() {
+            return name.equals(Rgct.DELEGATE);
+        }
+
         /** What the report and the lock call it; {@code #n} for one encore. */
         String label() {
             return what() + (encore >= 0 ? " #" + encore : "");
@@ -181,6 +199,15 @@ final class CallScan {
             if (isLambda()) {
                 String rest = name.substring(Rgct.LAMBDA.length());
                 return "lambda " + owner.replace('/', '.') + "::" + rest.substring(0, rest.indexOf('('));
+            }
+            if (isInstanceOf()) {
+                return "instanceof " + owner.replace('/', '.');
+            }
+            if (isDelegate()) {
+                return "this(...) or super(...) of " + owner.replace('/', '.') + desc.substring(0, desc.indexOf(')') + 1);
+            }
+            if (isAllocate()) {
+                return "allocate " + owner.replace('/', '.') + desc.substring(0, desc.indexOf(')') + 1);
             }
             if (isConstant()) {
                 String rest = name.substring(Rgct.CONSTANT.length());

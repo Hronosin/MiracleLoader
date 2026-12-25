@@ -244,6 +244,13 @@ final class SelfTest {
         lifecycle();
         behaviors();
         interaction();
+        itemsBound();
+        transactions();
+        containerStorage();
+        variants();
+        vessels();
+        lookups();
+        wholeModules();
         fabricApi();
         witness();
 
@@ -601,7 +608,8 @@ final class SelfTest {
     private static final String REFERENCE = "test-fixtures/fabric-api-members.txt";
 
     /** The modules Embroidery stands in for whole: each of their members is here. */
-    private static final Set<String> WHOLE = Set.of("fabric-lifecycle-events-v1", "fabric-events-interaction-v0");
+    private static final Set<String> WHOLE = Set.of("fabric-lifecycle-events-v1", "fabric-events-interaction-v0",
+            "fabric-api-lookup-api-v1", "fabric-transfer-api-v1");
 
     /** Public classes, or members, of ours under Fabric's api packages that Fabric API doesn't have, and why. */
     private static final Map<String, String> NOT_FABRICS = Map.of(
@@ -729,7 +737,9 @@ final class SelfTest {
         List<String> out = new ArrayList<>();
         for (MethodModel m : cm.methods()) {
             String access = m.flags().has(AccessFlag.PUBLIC) ? "" : m.flags().has(AccessFlag.PROTECTED) ? "protected " : null;
-            if (access != null && !m.flags().has(AccessFlag.SYNTHETIC) && !m.flags().has(AccessFlag.BRIDGE)
+            // a bridge is the compiler's, but it's there for mods to call, and Fabric API's reference has them
+            boolean bridge = m.flags().has(AccessFlag.BRIDGE);
+            if (access != null && (bridge || !m.flags().has(AccessFlag.SYNTHETIC))
                     && !m.methodName().equalsString("<clinit>")) {
                 out.add(internal + " " + access + (m.flags().has(AccessFlag.STATIC) ? "static " : "") + m.methodName().stringValue()
                         + m.methodType().stringValue());
@@ -1497,6 +1507,357 @@ final class SelfTest {
                 net.fabricmc.fabric.api.entity.FakePlayer.DEFAULT_UUID.toString().equals("41c82c87-7afb-4024-ba57-13d2c99cae77")
                         && throwsWith(() -> net.fabricmc.fabric.api.entity.FakePlayer.get((net.minecraft.server.level.ServerLevel) null), "Level may not be null.")
                         && throwsWith(() -> net.fabricmc.fabric.api.entity.FakePlayer.get(null, null), "Level may not be null."));
+    }
+
+    /** The items' default components, bound as a server binds them as it loads: stacks need them. */
+    private static void itemsBound() {
+        net.minecraft.core.HolderLookup.Provider world = net.minecraft.data.registries.VanillaRegistries.createWorldLookup();
+        BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(net.minecraft.data.registries.VanillaRegistries.createReloadableLookup(world))
+                .forEach(net.minecraft.core.component.DataComponentInitializers.PendingComponents::apply);
+    }
+
+    /** A storage of one item variant, up to ten: what the transactions are tried on. */
+    private static final class Ten extends net.fabricmc.fabric.api.transfer.v1.storage.base.SingleVariantStorage<
+            net.fabricmc.fabric.api.transfer.v1.item.ItemVariant> {
+        int finalCommits;
+
+        @Override
+        protected net.fabricmc.fabric.api.transfer.v1.item.ItemVariant getBlankVariant() {
+            return net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.blank();
+        }
+
+        @Override
+        protected long getCapacity(net.fabricmc.fabric.api.transfer.v1.item.ItemVariant variant) {
+            return 10;
+        }
+
+        @Override
+        protected void onFinalCommit() {
+            finalCommits++;
+        }
+    }
+
+    /** Fabric API's transactions: commit, abort, nesting, the callbacks' order, and Fabric's refusals. */
+    private static void transactions() {
+        net.fabricmc.fabric.api.transfer.v1.item.ItemVariant dirt = net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.of(Items.DIRT);
+        Ten ten = new Ten();
+        try (var tx = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            ten.insert(dirt, 4, tx);
+            tx.commit();
+        }
+        long committed = ten.getAmount();
+        try (var tx = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            ten.insert(dirt, 3, tx);
+            tx.abort();
+        }
+        try (var tx = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            ten.insert(dirt, 2, tx);
+        }
+        check("transactions: a commit keeps what was done (once told, at the end), an abort or a close undoes it",
+                committed == 4 && ten.getAmount() == 4 && ten.variant.equals(dirt) && ten.finalCommits == 1);
+
+        long inner;
+        long afterNestedAbort;
+        try (var outer = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            ten.extract(dirt, 1, outer);
+            try (var nested = outer.openNested()) {
+                ten.extract(dirt, 3, nested);
+                inner = ten.getAmount();
+            }
+            afterNestedAbort = ten.getAmount();
+            try (var nested = outer.openNested()) {
+                ten.insert(dirt, 5, nested);
+                nested.commit();
+            }
+            outer.abort();
+        }
+        check("transactions: a nested abort puts back what it did, the outer's own kept; a nested commit is undone by the outer abort",
+                inner == 0 && afterNestedAbort == 3 && ten.getAmount() == 4 && ten.finalCommits == 1);
+
+        Ten untouched = new Ten();
+        long nestedOnly;
+        try (var outer = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            try (var nested = outer.openNested()) {
+                untouched.insert(dirt, 6, nested);
+                nested.commit();
+            }
+            nestedOnly = untouched.getAmount();
+            outer.abort();
+        }
+        check("transactions: what only a nested transaction did, committed, is the outer's to keep or undo (its abort undoes it, nobody told)",
+                nestedOnly == 6 && untouched.getAmount() == 0 && untouched.variant.isBlank() && untouched.finalCommits == 0);
+
+        List<String> order = new ArrayList<>();
+        try (var outer = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            outer.addCloseCallback((t, r) -> order.add("outer a " + r));
+            outer.addOuterCloseCallback(r -> order.add("outer-close 1 " + r));
+            try (var nested = outer.openNested()) {
+                nested.addCloseCallback((t, r) -> order.add("nested a " + r));
+                nested.addCloseCallback((t, r) -> order.add("nested b " + r));
+                nested.addOuterCloseCallback(r -> order.add("outer-close 2 " + r + " " + net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.getLifecycle()));
+                nested.commit();
+            }
+            outer.addCloseCallback((t, r) -> order.add("outer b " + r + " " + t.nestingDepth()));
+            outer.commit();
+        }
+        check("transactions: close callbacks last to first, nested as they close; outer close callbacks after, last to first, while OUTER_CLOSING",
+                order.equals(List.of("nested b COMMITTED", "nested a COMMITTED", "outer b COMMITTED 0", "outer a COMMITTED",
+                        "outer-close 2 COMMITTED OUTER_CLOSING", "outer-close 1 COMMITTED")));
+
+        boolean refusals;
+        try (var outer = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            var nested = outer.openNested();
+            refusals = throwsWith(net.fabricmc.fabric.api.transfer.v1.transaction.Transaction::openOuter, "An outer transaction is already active on this thread.")
+                    && throwsWith(outer::commit, "Transaction function was called on a transaction with depth 0, but the current transaction has depth 1.")
+                    && throwsWith(() -> outer.getOpenTransaction(2), "There is no open transaction for nesting depth 2")
+                    && throwsWith(() -> outer.getOpenTransaction(-1), "Nesting depth may not be negative.")
+                    && net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.getCurrentUnsafe() == nested
+                    && net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.isOpen();
+            nested.abort();
+            refusals &= throwsWith(nested::commit, "Transaction function was called on a transaction with depth 1, but the current transaction has depth 0.")
+                    && throwsWith(() -> ten.insert(dirt, 1, null), "");
+        }
+        boolean thread = false;
+        try (var outer = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            Throwable[] seen = new Throwable[1];
+            Thread other = new Thread(() -> {
+                try {
+                    outer.openNested();
+                } catch (Throwable t) {
+                    seen[0] = t;
+                }
+            }, "another");
+            other.start();
+            try {
+                other.join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            thread = seen[0] != null && String.valueOf(seen[0].getMessage()).startsWith("Attempted to access transaction state from thread another,");
+        }
+        check("transactions: refused as Fabric refuses (a second outer, a call on one not innermost, depths out of range, another thread), in Fabric's words",
+                refusals && thread && !net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.isOpen()
+                        && net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.getLifecycle() == net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.Lifecycle.NONE);
+        List<String> thrown = new ArrayList<>();
+        try (var outer = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            outer.addCloseCallback((t, r) -> thrown.add("ran"));
+            outer.addCloseCallback((t, r) -> {
+                throw new IllegalStateException("boom");
+            });
+            outer.commit();
+        } catch (RuntimeException e) {
+            thrown.add(e.getMessage() + " / " + e.getCause().getMessage());
+        }
+        check("transactions: a callback's exception lets the others run, then is thrown, wrapped in Fabric's words",
+                thrown.equals(List.of("ran", "Encountered an exception while invoking a transaction close callback. / boom"))
+                        && !net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.isOpen());
+    }
+
+    /** A container's storage: into and out of a SimpleContainer, as much as fits, undone by an abort. */
+    private static void containerStorage() {
+        var dirt = net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.of(Items.DIRT);
+        var stone = net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.of(Items.STONE);
+        net.minecraft.world.SimpleContainer box = new net.minecraft.world.SimpleContainer(3);
+        box.setItem(1, new net.minecraft.world.item.ItemStack(Items.STONE, 60));
+        var storage = net.fabricmc.fabric.api.transfer.v1.item.ContainerStorage.of(box, null);
+        long in;
+        try (var tx = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            in = storage.insert(dirt, 100, tx);
+            tx.commit();
+        }
+        check("container storage: as much as fits goes in, each slot to its stack's size (64 + 64 of 100 into the free two)",
+                in == 100 && box.getItem(0).is(Items.DIRT) && box.getItem(0).getCount() == 64 && box.getItem(2).getCount() == 36
+                        && box.getItem(1).getCount() == 60 && storage.getSlots().size() == 3 && storage.getSlot(1).getResource().equals(stone));
+        try (var tx = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            long out = storage.extract(dirt, 70, tx);
+            long more = storage.insert(stone, 10, tx);
+            check("container storage: extract takes no more than it's asked; both go slot by slot, in order, as Fabric's combined storage",
+                    out == 70 && more == 10 && box.getItem(0).is(Items.STONE) && box.getItem(0).getCount() == 10
+                            && box.getItem(1).getCount() == 60 && box.getItem(2).getCount() == 30);
+            tx.abort();
+        }
+        check("container storage: aborted, every slot is as it was, the same stacks",
+                box.getItem(0).getCount() == 64 && box.getItem(1).getCount() == 60 && box.getItem(2).getCount() == 36 && box.getItem(2).is(Items.DIRT));
+        long moved = net.fabricmc.fabric.api.transfer.v1.storage.StorageUtil.move(storage,
+                net.fabricmc.fabric.api.transfer.v1.item.ContainerStorage.of(new net.minecraft.world.SimpleContainer(1), null),
+                v -> v.equals(stone), 5, null);
+        check("StorageUtil.move: only what the filter lets through, no more than asked",
+                moved == 5 && box.getItem(1).getCount() == 55
+                        && net.fabricmc.fabric.api.transfer.v1.item.ContainerStorage.of(box, null) == storage);
+        check("container storage: a blank or negative ask is refused as Fabric refuses it",
+                throwsWith(() -> storage.insert(net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.blank(), 1, null), "")
+                        && throwsWith(() -> net.fabricmc.fabric.api.transfer.v1.storage.StoragePreconditions.notNegative(-1),
+                                "Amount may not be negative, but it is: -1"));
+    }
+
+    /** Item and fluid variants: one per item, equal by components, what Fabric says they are. */
+    private static void variants() {
+        var dirt = net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.of(Items.DIRT);
+        net.minecraft.world.item.ItemStack named = new net.minecraft.world.item.ItemStack(Items.DIRT, 3);
+        named.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Gold"));
+        var gold = net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.of(named);
+        check("item variants: one per item without components; with them, equal by them, never to the plain one",
+                dirt == net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.of(new net.minecraft.world.item.ItemStack(Items.DIRT, 5))
+                        && gold.equals(net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.of(named.copy()))
+                        && gold.hashCode() == net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.of(named.copy()).hashCode()
+                        && !gold.equals(dirt) && gold.isOf(Items.DIRT) && gold.hasComponents() && !dirt.hasComponents()
+                        && gold.matches(named) && !dirt.matches(named) && gold.getComponents().get(DataComponents.CUSTOM_NAME) != null);
+        net.minecraft.world.item.ItemStack back = gold.toStack(7);
+        check("item variants: a stack made of one has its components and the count asked; blank is air",
+                back.getCount() == 7 && back.getHoverName().getString().equals("Gold")
+                        && net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.blank().isBlank()
+                        && net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.of(net.minecraft.world.item.ItemStack.EMPTY).isBlank()
+                        && net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.of(Items.DIRT, gold.getComponentsPatch()).equals(gold) && dirt.getItem() == Items.DIRT);
+        var water = net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant.of(net.minecraft.world.level.material.Fluids.WATER);
+        // 26.4 has no flowing fluids of their own: water flows as water
+        check("fluid variants: a flowing fluid (where the game has one) is its source's; empty is blank",
+                BuiltInRegistries.FLUID.getOptional(Identifier.withDefaultNamespace("flowing_water"))
+                        .map(f -> net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant.of(f) == water).orElse(true)
+                        && net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant.blank().isBlank()
+                        && net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant.of(net.minecraft.world.level.material.Fluids.EMPTY).isBlank()
+                        && water.isOf(net.minecraft.world.level.material.Fluids.WATER) && !water.isBlank());
+        check("fluid attributes: water's and lava's handlers as Fabric's (lava's light 15, 1300 K, 6000 thick without a level; water's 300 K, 1000)",
+                net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariantAttributes.getLuminance(
+                        net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant.of(net.minecraft.world.level.material.Fluids.LAVA)) == 15
+                        && net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariantAttributes.getTemperature(
+                        net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant.of(net.minecraft.world.level.material.Fluids.LAVA)) == 1300
+                        && net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariantAttributes.getViscosity(
+                        net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant.of(net.minecraft.world.level.material.Fluids.LAVA), null)
+                        == net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants.LAVA_VISCOSITY
+                        && net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariantAttributes.getViscosity(water, null) == 1000
+                        && net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariantAttributes.getTemperature(water) == 300
+                        && net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariantAttributes.getName(water).getString().equals("Water")
+                        && net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariantAttributes.isLighterThanAir(water) == false);
+    }
+
+    /** A context for the stack in a container's one slot: what the item becomes, it becomes there. */
+    private static net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext inSlot(net.minecraft.world.SimpleContainer c) {
+        return net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext.ofSingleSlot(
+                net.fabricmc.fabric.api.transfer.v1.item.ContainerStorage.of(c, null).getSlot(0));
+    }
+
+    /** Fabric's own registrations for the game's vessels: buckets, bottles, cauldrons, shulker boxes. */
+    private static void vessels() {
+        var water = net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant.of(net.minecraft.world.level.material.Fluids.WATER);
+        net.minecraft.world.SimpleContainer held = new net.minecraft.world.SimpleContainer(new net.minecraft.world.item.ItemStack(Items.WATER_BUCKET));
+        var full = inSlot(held).find(net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage.ITEM);
+        var view = full == null ? null : full.iterator().next();
+        boolean seen = view != null && view.getResource().equals(water) && view.getAmount() == 81000;
+        long drained;
+        try (var tx = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            drained = full == null ? -1 : full.extract(water, net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants.BUCKET, tx);
+            tx.commit();
+        }
+        check("buckets: a water bucket holds a bucket of water (81000), and drained it's an empty bucket",
+                seen && drained == 81000 && held.getItem(0).is(Items.BUCKET) && held.getItem(0).getCount() == 1);
+        long filled;
+        try (var tx = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            filled = inSlot(held).find(net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage.ITEM)
+                    .insert(net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant.of(net.minecraft.world.level.material.Fluids.LAVA), 81000, tx);
+            tx.commit();
+        }
+        check("buckets: an empty bucket takes a bucket of lava, and is a lava bucket", filled == 81000 && held.getItem(0).is(Items.LAVA_BUCKET));
+        net.minecraft.world.SimpleContainer bottle = new net.minecraft.world.SimpleContainer(new net.minecraft.world.item.ItemStack(Items.GLASS_BOTTLE));
+        long poured;
+        try (var tx = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            poured = inSlot(bottle).find(net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage.ITEM).insert(water, 81000, tx);
+            tx.commit();
+        }
+        var potion = inSlot(bottle).find(net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage.ITEM);
+        check("bottles: a glass bottle takes a third of a bucket of water (27000), and is a water bottle, holding it",
+                poured == 27000 && bottle.getItem(0).is(Items.POTION) && potion != null && potion.iterator().next().getAmount() == 27000
+                        && potion.iterator().next().getResource().equals(water));
+        var constant = net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext.withConstant(new net.minecraft.world.item.ItemStack(Items.WATER_BUCKET));
+        long fromConstant;
+        try (var tx = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            fromConstant = constant.find(net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage.ITEM).extract(water, 81000, tx);
+            tx.commit();
+        }
+        check("a constant context gives what's asked and stays as it was, as Fabric's",
+                fromConstant == 81000 && constant.getItemVariant().isOf(Items.WATER_BUCKET)
+                        && constant.getMainSlot().insert(net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.of(Items.DIRT), 1, null) == 0);
+        var cauldron = net.fabricmc.fabric.api.transfer.v1.fluid.CauldronFluidContent.getForBlock(Blocks.WATER_CAULDRON);
+        check("cauldrons: the game's three, as Fabric registers them (water in thirds, by its level); a block again is its registration",
+                cauldron.fluid == net.minecraft.world.level.material.Fluids.WATER && cauldron.amountPerLevel == 27000 && cauldron.maxLevel == 3
+                        && net.fabricmc.fabric.api.transfer.v1.fluid.CauldronFluidContent.getForFluid(net.minecraft.world.level.material.Fluids.LAVA).block == Blocks.LAVA_CAULDRON
+                        && net.fabricmc.fabric.api.transfer.v1.fluid.CauldronFluidContent.getForBlock(Blocks.CAULDRON).fluid == net.minecraft.world.level.material.Fluids.EMPTY
+                        && net.fabricmc.fabric.api.transfer.v1.fluid.CauldronFluidContent.registerCauldron(Blocks.WATER_CAULDRON,
+                                net.minecraft.world.level.material.Fluids.LAVA, 1, null) == cauldron
+                        && throwsWith(() -> net.fabricmc.fabric.api.transfer.v1.fluid.CauldronFluidContent.registerCauldron(
+                                Blocks.STONE, net.minecraft.world.level.material.Fluids.LAVA, 1, null), "Fluid already has a mapping for a different block."));
+        net.minecraft.world.SimpleContainer shulker = new net.minecraft.world.SimpleContainer(new net.minecraft.world.item.ItemStack(Items.SHULKER_BOX));
+        long packed;
+        long boxed;
+        try (var tx = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            var inside = inSlot(shulker).find(net.fabricmc.fabric.api.transfer.v1.item.ItemStorage.ITEM);
+            packed = inside.insert(net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.of(Items.DIRT), 100, tx);
+            boxed = inside.insert(net.fabricmc.fabric.api.transfer.v1.item.ItemVariant.of(Items.SHULKER_BOX), 1, tx);
+            tx.commit();
+        }
+        var contents = shulker.getItem(0).get(DataComponents.CONTAINER);
+        check("shulker boxes: items go into the box's contents, never a shulker box",
+                packed == 100 && boxed == 0 && shulker.getItem(0).is(Items.SHULKER_BOX) && contents != null
+                        && contents.nonEmptyItemCopyStream().mapToInt(net.minecraft.world.item.ItemStack::getCount).sum() == 100);
+    }
+
+    /** The lookups: one per id and classes, Fabric's refusals, the first provider kept. */
+    private static void lookups() {
+        Identifier id = Identifier.fromNamespaceAndPath("selftest", "lookup");
+        var items = net.fabricmc.fabric.api.lookup.v1.item.ItemApiLookup.get(id, String.class, Integer.class);
+        items.registerForItems((stack, n) -> "first " + n, Items.DIRT);
+        items.registerForItems((stack, n) -> "second " + n, Items.DIRT, Items.STONE);
+        items.registerFallback((stack, n) -> stack.is(Items.APPLE) ? "fallback" : null);
+        check("item lookups: the same for the same id and classes; the first provider for an item is kept; fallbacks after",
+                items == net.fabricmc.fabric.api.lookup.v1.item.ItemApiLookup.get(id, String.class, Integer.class)
+                        && "first 1".equals(items.find(new net.minecraft.world.item.ItemStack(Items.DIRT), 1))
+                        && "second 2".equals(items.find(new net.minecraft.world.item.ItemStack(Items.STONE), 2))
+                        && "fallback".equals(items.find(new net.minecraft.world.item.ItemStack(Items.APPLE), 3))
+                        && items.find(new net.minecraft.world.item.ItemStack(Items.GLASS), 4) == null
+                        && items.getId().equals(id) && items.apiClass() == String.class && items.contextClass() == Integer.class);
+        check("lookups: an id taken with other classes, a null, or nothing to register for is refused in Fabric's words",
+                throwsWith(() -> net.fabricmc.fabric.api.lookup.v1.item.ItemApiLookup.get(id, Object.class, Integer.class),
+                        "Lookup with id selftest:lookup is already registered with api class java.lang.String and context class java.lang.Integer."
+                                + " It can't be registered with api class java.lang.Object and context class java.lang.Integer.")
+                        && throwsWith(() -> items.registerForItems((s, n) -> "x"), "Must register at least one ItemLike instance with an ItemApiProvider.")
+                        && throwsWith(() -> items.registerForItems(null, Items.DIRT), "ItemApiProvider may not be null.")
+                        && throwsWith(() -> items.find(null, 1), "ItemStack may not be null.")
+                        && throwsWith(() -> items.registerSelf(Items.DIRT), "Failed to register self-implementing items."));
+        var blocks = net.fabricmc.fabric.api.lookup.v1.block.BlockApiLookup.get(id, String.class, Integer.class);
+        net.fabricmc.fabric.api.lookup.v1.block.BlockApiLookup.BlockApiProvider<String, Integer> one = (l, p, s, b, n) -> "one";
+        blocks.registerForBlocks(one, Blocks.CHEST);
+        blocks.registerForBlocks((l, p, s, b, n) -> "two", Blocks.CHEST);
+        check("block lookups: their own map, by id apart from items'; the first provider for a block kept; Fabric's refusals",
+                blocks.getProvider(Blocks.CHEST) == one && blocks.getProvider(Blocks.STONE) == null
+                        && throwsWith(() -> blocks.registerForBlocks(one), "Must register at least one Block instance with a BlockApiProvider.")
+                        && throwsWith(() -> blocks.find(null, null, null, null, 1), "Level may not be null.")
+                        && throwsWith(() -> blocks.registerForBlockEntities((b, n) -> "x"), "Must register at least one BlockEntityType instance with a BlockEntityApiProvider.")
+                        && throwsWith(() -> net.fabricmc.fabric.api.lookup.v1.block.BlockApiCache.create(blocks, null, net.minecraft.core.BlockPos.ZERO),
+                                "ServerLevel may not be null."));
+        var entities = net.fabricmc.fabric.api.lookup.v1.entity.EntityApiLookup.get(id, String.class, Integer.class);
+        net.fabricmc.fabric.api.lookup.v1.entity.EntityApiLookup.EntityApiProvider<String, Integer> pig = (e, n) -> "pig";
+        entities.registerForTypes(pig, net.minecraft.world.entity.EntityTypes.PIG);
+        entities.registerForTypes((e, n) -> "other", net.minecraft.world.entity.EntityTypes.PIG);
+        check("entity lookups: the first provider for a type kept; Fabric's refusals",
+                entities.getProvider(net.minecraft.world.entity.EntityTypes.PIG) == pig
+                        && throwsWith(() -> entities.registerForTypes(pig), "Must register at least one EntityType instance with an EntityApiProvider.")
+                        && throwsWith(() -> entities.find(null, 1), "Entity may not be null."));
+        var map = net.fabricmc.fabric.api.lookup.v1.custom.ApiProviderMap.<String, String>create();
+        check("ApiProviderMap: putIfAbsent keeps the first, nulls refused in Fabric's words",
+                map.putIfAbsent("a", "1") == null && "1".equals(map.putIfAbsent("a", "2")) && "1".equals(map.get("a"))
+                        && throwsWith(() -> map.get(null), "Key may not be null.") && throwsWith(() -> map.putIfAbsent("b", null), "Provider may not be null."));
+        var lookups = net.fabricmc.fabric.api.lookup.v1.custom.ApiLookupMap.<Object>create((i, a, c) -> i + " " + a.getSimpleName());
+        Object made = lookups.getLookup(id, String.class, Integer.class);
+        check("ApiLookupMap: one lookup per id, made once, listed; other classes refused",
+                made == lookups.getLookup(id, String.class, Integer.class) && "selftest:lookup String".equals(made)
+                        && lookups.iterator().hasNext() && throwsWith(() -> lookups.getLookup(id, Object.class, Integer.class), "is already registered"));
+    }
+
+    /** The modules Embroidery says it brings whole (FabricLoader answers isModLoaded by them) are the ones checked whole. */
+    private static void wholeModules() throws IOException {
+        Set<String> listed = new HashSet<>(resource("META-INF/embroidery/modules.txt").lines()
+                .map(String::trim).filter(l -> !l.isEmpty() && !l.startsWith("#")).toList());
+        check("the modules Embroidery says are whole (" + String.join(", ", new java.util.TreeSet<>(listed)) + ") are those checked whole",
+                listed.equals(WHOLE));
     }
 
     private static boolean throwsWith(Runnable r, String part) {

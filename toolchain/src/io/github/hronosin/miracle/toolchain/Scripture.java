@@ -112,31 +112,38 @@ public class Scripture {
     }
 
     /** The packs, with each revealed mod's pack right after vanilla's (or first), in mod order. */
-    @SuppressWarnings("unchecked")
     static List<?> withPsalms(List<?> packs) {
-        List<PackResources> mine = new ArrayList<>();
-        for (Psalm p : PSALTER) {
-            if (!p.revealed().isEmpty()) {
-                mine.add(new PathPackResources(new PackLocationInfo("miracle/" + p.modId(), Component.literal(p.modId()),
-                        PackSource.BUILT_IN, Optional.empty()), p.root().get()));
+        return Choirloft.withPsalms(packs);
+    }
+
+    /** The packs made, apart: Java checking this would load the game's chat and pack classes with Scripture, inside transform(). */
+    private static final class Choirloft {
+        @SuppressWarnings("unchecked")
+        static List<?> withPsalms(List<?> packs) {
+            List<PackResources> mine = new ArrayList<>();
+            for (Psalm p : PSALTER) {
+                if (!p.revealed().isEmpty()) {
+                    mine.add(new PathPackResources(new PackLocationInfo("miracle/" + p.modId(), Component.literal(p.modId()),
+                            PackSource.BUILT_IN, Optional.empty()), p.root().get()));
+                }
             }
-        }
-        for (Canon.Book b : Canon.BOOKS) {
-            mine.add(new PathPackResources(new PackLocationInfo(b.packId(), b.title(), PackSource.BUILT_IN, Optional.empty()), b.root()));
-        }
-        if (mine.isEmpty()) {
-            return packs;
-        }
-        List<PackResources> out = new ArrayList<>((List<PackResources>) packs);
-        int at = 0;
-        for (int i = 0; i < out.size(); i++) {
-            if ("vanilla".equals(out.get(i).packId())) {
-                at = i + 1;
-                break;
+            for (Canon.Book b : Canon.BOOKS) {
+                mine.add(new PathPackResources(new PackLocationInfo(b.packId(), b.title(), PackSource.BUILT_IN, Optional.empty()), b.root()));
             }
+            if (mine.isEmpty()) {
+                return packs;
+            }
+            List<PackResources> out = new ArrayList<>((List<PackResources>) packs);
+            int at = 0;
+            for (int i = 0; i < out.size(); i++) {
+                if ("vanilla".equals(out.get(i).packId())) {
+                    at = i + 1;
+                    break;
+                }
+            }
+            out.addAll(at, mine);
+            return out;
         }
-        out.addAll(at, mine);
-        return out;
     }
 
     /** Namespaces under data/ and assets/. */

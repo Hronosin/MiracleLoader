@@ -56,23 +56,14 @@ public final class Creation {
     static void onRenderers(Rgct rgct) {
         rgct.target("net.minecraft.client.renderer.entity.EntityRenderers")
                 .method("bootstrap", "(Lnet/minecraft/core/WritableRegistry;)V")
-                .interceptReturn(ctx -> {
-                    WritableRegistry<EntityRendererProvider<?>> r = (WritableRegistry<EntityRendererProvider<?>>) ctx.arg(0);
-                    enlistBeings(t -> r.getValue(Builders.keyOf(r, BuiltInRegistries.ENTITY_TYPE.getKey(t))),
-                            (t, p) -> Registry.register(r, Builders.keyOf(r, BuiltInRegistries.ENTITY_TYPE.getKey(t)), p));
-                });
+                .interceptReturn(ctx -> Builders.enlistBeings(ctx.arg(0)));   // in Builders: Java checking it here would load the registries with Creation
     }
 
     @SuppressWarnings("unchecked")
     static void onShrineLooks(Rgct rgct) {
         rgct.target("net.minecraft.client.renderer.blockentity.BlockEntityRenderers")
                 .method("bootstrap", "(Lnet/minecraft/core/WritableRegistry;)V")
-                .interceptReturn(ctx -> {
-                    WritableRegistry<BlockEntityRendererProvider<?, ?>> r = (WritableRegistry<BlockEntityRendererProvider<?, ?>>) ctx.arg(0);
-                    Iconostasis.enlistInto(
-                            (BlockEntityType<?> t) -> r.containsKey(Builders.keyOf(r, BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(t))),
-                            (t, p) -> Registry.register(r, Builders.keyOf(r, BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(t)), p));
-                });
+                .interceptReturn(ctx -> Builders.enlistShrineLooks(ctx.arg(0)));   // in Builders: Java checking it here would load the registries with Creation
     }
 
 }

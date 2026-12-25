@@ -1,0 +1,2 @@
+classTweaker	v1	official
+transitive-inject-interface	net/minecraft/lacuna/Velvet	net/fabricmc/fabric/api/lacuna/v1/FabricVelvet

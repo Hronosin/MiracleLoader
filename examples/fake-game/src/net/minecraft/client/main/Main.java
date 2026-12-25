@@ -47,6 +47,16 @@ public class Main {
         System.out.println("[FakeMinecraft] pantry pail=" + pantry.pail());
         System.out.println("[FakeMinecraft] pantry sort=" + pantry.sort());
         System.out.println("[FakeMinecraft] pantry loud=" + loudOf(pantry));
+        System.out.println("[FakeMinecraft] pantry sniff=" + pantry.sniff("figs") + "," + pantry.sniff(4) + " loose=" + pantry.loose(5)
+                + "/" + pantry.loose(null) + " parcel=" + pantry.parcel(3));
+        System.out.println("[FakeMinecraft] pantry tour=" + pantry.tour(java.util.List.of("hall", "attic")) + " quota=" + pantry.quota(2)
+                + " report=" + pantry.report() + " " + pantry.shelfLife() + " " + pantry.shelfTag());
+        // constructors calling one another, and a new of the same constructor
+        System.out.println("[FakeMinecraft] crock=" + new net.minecraft.world.level.Crock() + " " + new net.minecraft.world.level.Crock("fig")
+                + " copy=" + new net.minecraft.world.level.Crock("fig").copy());
+        // what a class mixin's methods are: the class's own, past an interface's default and a superclass's method
+        System.out.println("[FakeMinecraft] larder=" + new net.minecraft.world.level.Scullery().tally() + " "
+                + new net.minecraft.world.level.Buttery().tally());
         java.util.function.Function<Object, String> show = String::valueOf;     // a method reference made
         System.out.println("[FakeMinecraft] shown=" + show.apply(42));
         System.out.println("[FakeMinecraft] done");

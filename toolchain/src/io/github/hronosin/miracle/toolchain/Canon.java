@@ -79,14 +79,21 @@ public final class Canon {
     }
 
     private static void offered(java.util.function.Consumer<Pack> out) {
-        for (Offer o : OFFERS) {
-            Pack pack = Pack.readMetaAndCreate(new PackLocationInfo(o.packId(), o.title(), PackSource.BUILT_IN, Optional.empty()),
-                    new PathPackResources.PathResourcesSupplier(o.root()), PackType.CLIENT_RESOURCES,
-                    new PackSelectionConfig(false, Pack.Position.TOP, false));
-            if (pack != null) {
-                out.accept(pack);
-            } else {
-                Log.warn("MiracleToolChain: the pack " + o.packId() + " can't be offered: no pack.mcmeta it can read in " + o.root());
+        Vestry.offered(out);
+    }
+
+    /** The packs made, apart: Java checking this would load the game's pack classes with Canon, inside transform(). */
+    private static final class Vestry {
+        static void offered(java.util.function.Consumer<Pack> out) {
+            for (Offer o : OFFERS) {
+                Pack pack = Pack.readMetaAndCreate(new PackLocationInfo(o.packId(), o.title(), PackSource.BUILT_IN, Optional.empty()),
+                        new PathPackResources.PathResourcesSupplier(o.root()), PackType.CLIENT_RESOURCES,
+                        new PackSelectionConfig(false, Pack.Position.TOP, false));
+                if (pack != null) {
+                    out.accept(pack);
+                } else {
+                    Log.warn("MiracleToolChain: the pack " + o.packId() + " can't be offered: no pack.mcmeta it can read in " + o.root());
+                }
             }
         }
     }

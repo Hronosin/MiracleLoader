@@ -167,6 +167,11 @@ public final class AgentMain {
         }
 
         @Override
+        public java.util.Map<String, String> loadedEarly() {
+            return java.util.Map.copyOf(EARLY);
+        }
+
+        @Override
         public boolean isAlreadyLoaded(String className) {
             Set<String> loaded = new HashSet<>();
             for (Class<?> c : inst.getAllLoadedClasses()) {

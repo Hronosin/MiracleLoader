@@ -7,6 +7,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -66,6 +68,32 @@ public abstract class PlayerMixin implements Duck {
 
     @Inject(method = "nothingLikeThis", at = @At("HEAD"))
     private void fixture$missing(CallbackInfo ci) {
+    }
+
+    /** A class constant at a cast: Mixin refuses it (InvalidInjectionException), and so does the translator. */
+    @ModifyConstant(method = "grip", constant = @Constant(classValue = String.class))
+    private static Class<?> fixture$cast(Class<?> c) {
+        return c;
+    }
+
+    /** A local changed some instructions off a new: not yet. */
+    @ModifyVariable(method = "heal", at = @At(value = "NEW", target = "java/lang/StringBuilder", shift = At.Shift.BY, by = 2))
+    private int fixture$offNew(int x) {
+        return x;
+    }
+
+    /** A method the mixin adds: an @Inject at its head would do, one at a call in it isn't yet. */
+    public int fixture$bonus() {
+        return Integer.valueOf(1);
+    }
+
+    @Inject(method = "fixture$bonus", at = @At(value = "INVOKE", target = "Ljava/lang/Integer;valueOf(I)Ljava/lang/Integer;"))
+    private void fixture$inBonus(CallbackInfoReturnable<Integer> cir) {
+    }
+
+    /** A method a mixin adds to another class (MainMixin's, to Main): not the player's. */
+    @Inject(method = "fixture$elsewhere", at = @At("HEAD"))
+    private void fixture$notHere(CallbackInfo ci) {
     }
 
     @Inject(method = "fromAnotherVersion", at = @At("HEAD"), require = 0)

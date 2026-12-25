@@ -101,10 +101,11 @@ final class Graft {
      * A graft as registered: whose, which interface, its fields, and its default methods (name +
      * descriptor). {@code required}: abstract methods of the interfaces the graft extends, which its
      * defaults or the class implement (only as it is, for translators: {@link #read(String, Class, boolean)}).
+     * {@code owned}: the defaults marked {@link Own}, which the class makes its own methods (as it is only).
      */
-    record Patch(String modId, String iface, List<Slot> slots, Set<String> defaults, Set<String> required) {
+    record Patch(String modId, String iface, List<Slot> slots, Set<String> defaults, Set<String> required, Set<String> owned) {
         Patch(String modId, String iface, List<Slot> slots, Set<String> defaults) {
-            this(modId, iface, slots, defaults, Set.of());
+            this(modId, iface, slots, defaults, Set.of(), Set.of());
         }
 
         String simpleName() {
@@ -112,7 +113,9 @@ final class Graft {
         }
 
         String what() {
-            return simpleName() + (slots.isEmpty() ? "" : ": " + String.join(", ", slots.stream().map(Slot::toString).toList()));
+            List<String> parts = new ArrayList<>(slots.stream().map(Slot::toString).toList());
+            owned.stream().sorted().forEach(o -> parts.add("own " + o));
+            return simpleName() + (parts.isEmpty() ? "" : ": " + String.join(", ", parts));
         }
 
         long fields() {
@@ -187,6 +190,7 @@ final class Graft {
         Map<String, String> limbFields = new LinkedHashMap<>();     // accessor name -> "Owner#field"
         List<Slot> limbMethods = new ArrayList<>();
         Set<String> defaults = new LinkedHashSet<>();
+        Set<String> owned = new LinkedHashSet<>();                  // defaults that become the class's own (@Own)
         Map<String, String> eggs = new LinkedHashMap<>();           // field's accessor name -> the egg: "name()T"
         Set<String> henshin = new LinkedHashSet<>();                // accessor names whose setter transforms its field
         Map<String, String> nomina = new LinkedHashMap<>();         // accessor name -> the field's own name
@@ -200,6 +204,13 @@ final class Graft {
             String desc = mm.methodType().stringValue();
             if (!flags.has(AccessFlag.ABSTRACT)) {
                 defaults.add(name + desc);
+                if (has(mm, OWN)) {
+                    if (strict) {
+                        throw new IllegalArgumentException(who + ": " + name + desc + " says @Own, which is for a translated mod's"
+                                + " graft (graftAsIs): a mod's own graft's default methods are the interface's");
+                    }
+                    owned.add(name + desc);
+                }
                 String egg = value(mm, ABOVO, "value");
                 if (egg != null) {
                     if (type.parameterCount() != 0 || type.returnType().equals(ConstantDescs.CD_void)) {
@@ -323,7 +334,8 @@ final class Graft {
             slots.set(at, slots.get(at).withHenshin());
         }
         required.removeAll(defaults);
-        return new Patch(modId, m.thisClass().asInternalName(), List.copyOf(slots), Set.copyOf(defaults), Set.copyOf(required));
+        return new Patch(modId, m.thisClass().asInternalName(), List.copyOf(slots), Set.copyOf(defaults), Set.copyOf(required),
+                Set.copyOf(owned));
     }
 
     /** The abstract methods ({@code name + descriptor}) of every interface {@code iface} extends, however far up. */
@@ -402,6 +414,7 @@ final class Graft {
     private static final String ABOVO = "L" + AbOvo.class.getName().replace('.', '/') + ";";
     private static final String HENSHIN = "L" + Henshin.class.getName().replace('.', '/') + ";";
     private static final String NOMEN = "L" + Nomen.class.getName().replace('.', '/') + ";";
+    private static final String OWN = "L" + Own.class.getName().replace('.', '/') + ";";
 
     private static java.util.Optional<Annotation> annotation(MethodModel mm, String type) {
         return mm.findAttribute(Attributes.runtimeVisibleAnnotations()).flatMap(a -> a.annotations().stream()
@@ -449,12 +462,14 @@ final class Graft {
                 if (element instanceof AccessFlags flags && !checked) {
                     checked = true;
                     if (flags.has(AccessFlag.INTERFACE)) {
-                        // onto an interface (since 1.29.1): one with default methods only, the graft its superinterface
+                        // onto an interface (since 1.29.1): one with default methods only, the graft its superinterface;
+                        // and limbs to its methods (since 1.40), which an interface's default methods can call
                         onInterface = true;
                         for (Patch g : grafts) {
-                            if (!g.slots().isEmpty()) {
+                            if (g.slots().stream().anyMatch(x -> !x.method() || x.up())) {
                                 throw new IllegalStateException("RGCT: " + g.modId() + " grafts onto " + className
-                                        + ", an interface: a graft onto an interface has default methods only, no fields or limbs");
+                                        + ", an interface: a graft onto an interface has default methods and limbs to its methods"
+                                        + " only, no fields");
                             }
                         }
                     }
@@ -521,6 +536,9 @@ final class Graft {
                     }
                     builder.withInterfaceSymbols(all);
                 }
+                if (!onInterface) {
+                    owned(builder);
+                }
                 // the names fields take: the class's own, then every graft field's accessors' name
                 java.util.Set<String> taken = new java.util.HashSet<>();
                 fields.keySet().forEach(k -> taken.add(k.substring(0, k.indexOf(':'))));
@@ -531,8 +549,12 @@ final class Graft {
                         }
                     }
                 }
+                java.util.Set<Slot> limbs = new java.util.HashSet<>();     // one limb in two grafts: made once (since 1.40)
                 for (Patch g : grafts) {
                     for (Slot s : g.slots()) {
+                        if ((s.method() || s.isLimb()) && !limbs.add(s)) {
+                            continue;
+                        }
                         if (s.method()) {
                             limbMethod(builder, g, s);
                             continue;
@@ -584,6 +606,45 @@ final class Graft {
                         }
                     }
                 }
+            }
+
+            /**
+             * The defaults marked {@link Own}: each the class's own method, calling the graft's
+             * ({@code Graft.super.name(...)}), as Mixin merges a mixin's method into the class. It
+             * overrides a superclass's, and beats every interface's default of the name; a subclass's
+             * still overrides it. The class's own declaration, if it has one, stays (it's the class's).
+             */
+            private void owned(ClassBuilder builder) {
+                Map<String, Patch> whose = new LinkedHashMap<>();
+                for (Patch g : grafts) {
+                    for (String sig : g.owned()) {
+                        if (methods.containsKey(sig)) {
+                            continue;
+                        }
+                        Patch before = whose.put(sig, g);
+                        if (before != null) {
+                            Log.warn("RGCT: " + before.modId() + "'s graft " + before.simpleName() + " and " + g.modId() + "'s "
+                                    + g.simpleName() + " both make " + sig + " " + className + "'s own: the later one's is,"
+                                    + " as the later mixin's is under Mixin.");
+                        }
+                    }
+                }
+                whose.forEach((sig, g) -> {
+                    String name = sig.substring(0, sig.indexOf('('));
+                    MethodTypeDesc type = MethodTypeDesc.ofDescriptor(sig.substring(sig.indexOf('(')));
+                    ClassDesc iface = ClassDesc.ofInternalName(g.iface());
+                    builder.withMethodBody(name, type, ClassFile.ACC_PUBLIC, cb -> {
+                        cb.aload(0);
+                        int slot = 1;
+                        for (ClassDesc p : type.parameterList()) {
+                            TypeKind k = TypeKind.from(p);
+                            cb.loadLocal(k, slot);
+                            slot += k.slotSize();
+                        }
+                        cb.invokespecial(iface, name, type, true);
+                        cb.return_(TypeKind.from(type.returnType()));
+                    });
+                });
             }
 
             /** Whether a limb's setter with {@link Henshin} reaches for this field ({@code name:desc}): it loses final. */
@@ -689,7 +750,10 @@ final class Graft {
                         slot += k.slotSize();
                     }
                     if (isStatic) {
-                        cb.invokestatic(self, s.member(), type);
+                        cb.invoke(java.lang.classfile.Opcode.INVOKESTATIC, self, s.member(), type, onInterface);
+                    } else if (onInterface) {
+                        // the interface's own method, private ones too: from within it, an interface call
+                        cb.invoke(java.lang.classfile.Opcode.INVOKEINTERFACE, self, s.member(), type, true);
                     } else if (f.has(AccessFlag.PRIVATE)) {
                         cb.invokespecial(self, s.member(), type);
                     } else {

@@ -4,7 +4,7 @@ package net.minecraft.world.level;
  * A pantry: locals for OPWGB's translations of {@code @Local}, {@code @ModifyVariable} and old-style
  * local capture to read and set; private statics and a secret for its sesames to open.
  */
-public class Pantry extends Cupboard implements Labelled {
+public class Pantry extends Cupboard implements Labelled, Stocked {
     private static int made;
     private final String secret;
     private int jars = 7;
@@ -107,6 +107,45 @@ public class Pantry extends Cupboard implements Labelled {
 
     private Object pick() {
         return "pail";
+    }
+
+    /** What's in stock: {@link Stocked}'s abstract method. */
+    @Override
+    public int stock() {
+        return 3;
+    }
+
+    /** A for-each loop, whose iterator javac keeps without a name: something for a translated mixin's local capture. */
+    public String tour(java.util.List<String> rooms) {
+        StringBuilder sb = new StringBuilder();
+        for (String room : rooms) {
+            sb.append(room);
+        }
+        return sb.toString();
+    }
+
+    /** A constant next to a local: something for a translated {@code @ModifyExpressionValue} with a {@code @Local}. */
+    public int quota(int n) {
+        int extra = n * 3;
+        return 7 + extra;
+    }
+
+    /** A type test and a class literal: something for a translated mixin's class constants. */
+    public String sniff(Object o) {
+        String kind = o instanceof Integer ? "int" : "other";
+        return kind + "/" + Number.class.getSimpleName();
+    }
+
+    /** Another type test: something for a class constant's handler that gives a class. */
+    public boolean loose(Object o) {
+        return o instanceof Long;
+    }
+
+    /** A local the new is made of: something for a translated mixin's {@code @ModifyVariable} at a {@code NEW}. */
+    public String parcel(int n) {
+        int weight = n * 2;
+        StringBuilder sb = new StringBuilder("w" + weight);
+        return sb + "/" + weight;
     }
 
     /** An override: something for a translated mixin's super call to get past. */

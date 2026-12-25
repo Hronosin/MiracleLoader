@@ -121,7 +121,7 @@ public final class Nested {
         if (UNBORROWED.contains(id)) {
             return false;
         }
-        ClassLoader own = Nested.class.getClassLoader();
+        ClassLoader own = Translator.standIns() != null ? Translator.standIns() : Nested.class.getClassLoader();
         if (own.getResource(Translator.EMBROIDERY_MARK) == null) {
             return false;
         }

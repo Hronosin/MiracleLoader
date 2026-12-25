@@ -89,8 +89,17 @@ final class Foreign {
         List<Path> out = new ArrayList<>();
         List<String> refused = new ArrayList<>();
         Set<String> keep = new HashSet<>(Set.of("nested"));
-        URL[] translator = embroidery == null ? new URL[]{opwgb.toUri().toURL()}
-                : new URL[]{opwgb.toUri().toURL(), embroidery.toUri().toURL()};
+        List<URL> urls = new ArrayList<>(List.of(opwgb.toUri().toURL()));
+        if (embroidery != null) {
+            urls.add(embroidery.toUri().toURL());
+        }
+        // and the loader's own RGCT, a copy of its own: the translator puts the plan it writes to it, as the game
+        // will (since 1.40), so what RGCT refuses is refused when translating
+        java.security.CodeSource own = Foreign.class.getProtectionDomain().getCodeSource();
+        if (own != null) {
+            urls.add(own.getLocation());
+        }
+        URL[] translator = urls.toArray(URL[]::new);
         List<Path> modules = new ArrayList<>();            // Fabric API's own modules, borrowed (since 1.29.1)
         try (URLClassLoader unpacking = new URLClassLoader(translator, ClassLoader.getPlatformClassLoader())) {
             // jar-in-jar: what the mods carry inside, let out; Fabric mods among them translated too

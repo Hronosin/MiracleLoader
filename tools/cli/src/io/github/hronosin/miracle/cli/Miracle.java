@@ -14,7 +14,7 @@ import java.util.List;
  */
 public final class Miracle {
 
-    static final String VERSION = "1.39.1";
+    static final String VERSION = "1.40.0";
 
     /** A user error: printed without a stack trace. */
     static final class Heresy extends RuntimeException {
@@ -244,10 +244,14 @@ public final class Miracle {
                       --game client.jar   the same, against any jar of game classes
                   miracle lacuna <fabric mod jar|folder>...  (gap)  the Fabric API they use that Miracle Embroidery
                                          hasn't got: classes and members, by package, and which mods want them
-                                         (jars inside them too). Exit code 1 when something is missing, 2 when
-                                         it couldn't look
+                                         (jars inside them too), the methods Fabric API injects into the game's
+                                         classes as well. Exit code 1 when something is missing, 2 when it
+                                         couldn't look
                       --detail            which of each mod's classes use it
                       --embroidery JAR    against that jar (default: miracle-embroidery.jar next to miracle.jar)
+                      --minecraft 26.4.1  walk the game's classes too: injected methods called through a
+                                         subclass, what Embroidery's classes inherit from the game's
+                      --game client.jar   the same, against any jar of game classes
                   miracle scriptorium             (ide)     project files for IntelliJ IDEA, VS Code and Eclipse:
                                                             the class path, sources, fallback modules, run configurations
                       --idea | --vscode | --eclipse   only those

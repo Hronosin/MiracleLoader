@@ -103,6 +103,97 @@ public final class Rgct {
         return new Call(owner, "<new>", descriptor, false);
     }
 
+    /** A new's own {@code NEW} instruction ({@link #allocate}): {@code <allocate>}, the constructor's descriptor. */
+    static final String ALLOCATE = "<allocate>";
+
+    /**
+     * The same {@code new} as {@link #construct}, as a point for the hooks at a call (since 1.40):
+     * {@code atCall} and {@code interceptCall} run before its {@code NEW} instruction, the
+     * constructor's arguments not made yet, so a local set there is what they're made of;
+     * {@code afterCall} and {@code interceptAfterCall} after the constructor's call, the object made.
+     * Mixin's {@code @At("NEW")} is that point. Each new counts for {@code encore} in the code's
+     * order of its {@code NEW}s. Not wrapped, redirected or changed: {@link #construct} is.
+     *
+     * <pre>{@code
+     * .interceptCall(Rgct.allocate("net.minecraft.network.protocol.game.ClientboundExplodePacket",
+     *         "(Lnet/minecraft/world/phys/Vec3;FILjava/util/Optional;Ljava/util/Optional;Lnet/minecraft/util/random/WeightedList;)V"),
+     *     ctx -> ctx.setLocal("blockCount", 0))
+     * }</pre>
+     */
+    public static Call allocate(String owner, String descriptor) {
+        if (descriptor == null || !descriptor.startsWith("(") || !descriptor.endsWith(")V")) {
+            throw new IllegalArgumentException("a constructor's descriptor takes its arguments and returns nothing,"
+                    + " like \"(Ljava/lang/String;)V\", not " + descriptor);
+        }
+        return new Call(owner, ALLOCATE, descriptor, false);
+    }
+
+    /** A constructor's own {@code this(...)} or {@code super(...)} ({@link #constructorCall}): {@code <delegate>}, its descriptor. */
+    static final String DELEGATE = "<delegate>";
+
+    /**
+     * The patched constructor's own call of {@code this(...)} or {@code super(...)}, as a call to
+     * hook (since 1.40): {@code owner} is the class whose constructor it calls (the class itself or
+     * its superclass), {@code descriptor} that constructor's, ending in {@code V}. Not a
+     * {@code new}'s constructor call: that's {@link #construct}. Before it runs the object isn't
+     * made yet, so it takes what can be done without it: {@code modifyArg} changes an argument on
+     * its way in; {@code atCall} and {@code interceptCall} run right before it ({@code self} null),
+     * {@code afterCall} and {@code interceptAfterCall} right after it, the object made
+     * ({@code self} it). Not wrapped, redirected or replaced. Mixin's {@code @At("INVOKE")} at a
+     * constructor's {@code <init>}, when it is this call.
+     *
+     * <pre>{@code
+     * rgct.target("net.minecraft.nbt.CompoundTag").method("<init>", "()V")
+     *     .modifyArg(Rgct.constructorCall("net.minecraft.nbt.CompoundTag", "(Ljava/util/Map;)V"), 0,
+     *                (java.util.Map<String, Object> m) -> new it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap<>())
+     * }</pre>
+     */
+    public static Call constructorCall(String owner, String descriptor) {
+        if (descriptor == null || !descriptor.startsWith("(") || !descriptor.endsWith(")V")) {
+            throw new IllegalArgumentException("a constructor's descriptor takes its arguments and returns nothing,"
+                    + " like \"(Ljava/lang/String;)V\", not " + descriptor);
+        }
+        return new Call(owner, DELEGATE, descriptor, false);
+    }
+
+    /** A type test ({@link #instanceOf}): {@code <instanceof>}, the class its owner. */
+    static final String INSTANCEOF = "<instanceof>";
+
+    /**
+     * An {@code instanceof} of a class in the patched method's code, as a call to hook (since
+     * 1.40): it acts as a static call {@code boolean test(Object o)}, {@code o instanceof C}, so
+     * {@code modifyResult} changes the outcome, {@code wrap} gets the object and the test as
+     * {@code original}, {@code redirect} replaces it. Only a test of that very class counts (not
+     * of a subclass), each for {@code encore}. Mixin's {@code @ModifyConstant} with
+     * {@code @Constant(classValue = C.class)} at an {@code instanceof}.
+     *
+     * <pre>{@code
+     * .wrap(Rgct.instanceOf("net.minecraft.world.entity.LivingEntity"),
+     *       (Object o, Redirect.Call1<Object, Boolean> original) -> o != null && original.call(o))
+     * }</pre>
+     *
+     * @param className the class tested for (binary name, with dots)
+     */
+    public static Call instanceOf(String className) {
+        return new Call(className, INSTANCEOF, "(Ljava/lang/Object;)Z", false);
+    }
+
+    /**
+     * A class literal the patched method's code loads ({@code Foo.class}, an {@code ldc}), as a
+     * call to hook (since 1.40), as {@link #constant(int)} is for numbers: a static call
+     * {@code Class<?> get()}, for {@code modifyResult}, {@code wrap} and {@code encore}. Named by
+     * strings, so naming it loads nothing. Mixin's {@code @ModifyConstant} with
+     * {@code @Constant(classValue = C.class)} at a class literal.
+     *
+     * @param className the class (binary name, with dots)
+     */
+    public static Call classLiteral(String className) {
+        if (className == null || className.isBlank()) {
+            throw new IllegalArgumentException("a class literal names its class");
+        }
+        return constantCall("Ljava/lang/Class;", className.replace('.', '/'));
+    }
+
     /**
      * A read of a field inside the patched method, as a call to hook (since 1.18): Mixin's
      * {@code @At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;noJumpDelay:I",
@@ -514,7 +605,8 @@ public final class Rgct {
                 throw new IllegalArgumentException("a call needs its class and its name");
             }
             if (name.equals("<init>") || name.equals("<clinit>")) {
-                throw new IllegalArgumentException(name + " isn't a call to redirect: for a new, use Foo::new");
+                throw new IllegalArgumentException(name + " isn't a call to redirect: for a new, use Foo::new"
+                        + " (or Rgct.construct); for a constructor's this(...) or super(...), Rgct.constructorCall");
             }
             if (descriptor == null || !descriptor.startsWith("(")) {
                 throw new IllegalArgumentException("the call " + owner + "." + name + " needs its descriptor, e.g. \"(I)V\"");

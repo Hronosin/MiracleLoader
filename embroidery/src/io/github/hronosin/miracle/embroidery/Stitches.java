@@ -12,6 +12,8 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import io.github.hronosin.miracle.embroidery.applique.Applique;
+import io.github.hronosin.miracle.embroidery.bobbin.Quirks;
+import io.github.hronosin.miracle.embroidery.bobbin.Spouts;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
@@ -108,6 +110,7 @@ final class Stitches {
         networking(rgct, p, client, done);
         commands(rgct, p, client, done);
         contents(rgct, p, done);
+        transfer(rgct, p, done);
         if (p.names("resource/v1/ResourceLoader")) {
             if (client) {
                 rgct.target("net.minecraft.server.packs.resources.ReloadableResourceManager")
@@ -151,9 +154,100 @@ final class Stitches {
             done.add("default item components");
         }
         if (p.names("item/v1/BlockTransformerEvents")) {
-            Vicar.transformers(rgct, Sampler::transformers);
+            Vicar.transformers(rgct, (key, transforms, source, lookup) -> Sampler.transformers(key, transforms, source, lookup));
             done.add("block transformer events");
         }
+    }
+
+    /**
+     * Fabric API's transfer module (since 0.15): the game's containers held quiet while a storage
+     * sets them, hoppers, droppers and crafters moving into (and out of) any storage, and the
+     * fluids' sounds asked of their attribute handlers. Each where Fabric's mixin is.
+     */
+    private static void transfer(Rgct rgct, Pattern p, List<String> done) {
+        if (!p.namesUnder("transfer/v1")) {
+            return;
+        }
+        String set = "(ILnet/minecraft/world/item/ItemStack;)V";
+        String be = "net.minecraft.world.level.block.entity.";
+        // SimpleContainerMixin, BaseContainerBlockEntityMixin, ListBackedContainerMixin: setItem's setChanged, held back
+        for (String owner : new String[]{"net.minecraft.world.SimpleContainer", be + "BaseContainerBlockEntity", be + "ListBackedContainer"}) {
+            rgct.target(owner).method("setItem", set)
+                    .redirectVoid(Rgct.call(owner, "setChanged", "()V"), (Object container) -> Spouts.changed(container));
+        }
+        // AbstractFurnaceBlockEntityMixin, ChiseledBookShelfBlockEntityMixin, JukeboxBlockEntityMixin: at the head, set plainly
+        rgct.target(be + "AbstractFurnaceBlockEntity").method("setItem", set)
+                .interceptHead(ctx -> {
+                    if (Quirks.furnaceSet(ctx.self(), (Integer) ctx.arg(0), ctx.arg(1))) {
+                        ctx.cancel();
+                    }
+                });
+        rgct.target(be + "ChiseledBookShelfBlockEntity").method("setItem", set)
+                .interceptHead(ctx -> {
+                    if (Quirks.bookshelfSet(ctx.self(), (Integer) ctx.arg(0), ctx.arg(1))) {
+                        ctx.cancel();
+                    }
+                });
+        rgct.target(be + "JukeboxBlockEntity").method("setTheItem", "(Lnet/minecraft/world/item/ItemStack;)V")
+                .interceptHead(ctx -> {
+                    if (Quirks.jukeboxSet(ctx.self(), ctx.arg(0))) {
+                        ctx.cancel();
+                    }
+                });
+        // FluidMixin: the pickup sound, if the fluid's handler has one; BucketItemMixin: the emptying sound, at its store
+        rgct.target("net.minecraft.world.level.material.Fluid").method("getPickupSound", "()Ljava/util/Optional;")
+                .interceptHead(ctx -> {
+                    Object sound = Spouts.pickupSound(ctx.self());
+                    if (sound != null) {
+                        ctx.cancel(sound);
+                    }
+                });
+        rgct.target("net.minecraft.world.item.BucketItem")
+                .method("playEmptySound", "(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;)V")
+                .interceptAfterCall(Rgct.store("soundEvent", "Lnet/minecraft/sounds/SoundEvent;"),
+                        ctx -> ctx.setLocal("soundEvent", Spouts.emptySound(ctx.self(), ctx.local("soundEvent"))));
+        // HopperBlockEntityMixin: with no container found, the storage there
+        String container = "Lnet/minecraft/world/Container;";
+        rgct.target(be + "HopperBlockEntity")
+                .method("ejectItems", "(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;L" + (be + "HopperBlockEntity").replace('.', '/') + ";)Z")
+                .interceptAfterCall(Rgct.store("container", container), ctx -> {
+                    if (ctx.local("container") == null) {
+                        Boolean moved = Spouts.hopperOut(ctx.arg(0), ctx.arg(1), ctx.arg(2));
+                        if (moved != null) {
+                            ctx.cancel(moved);
+                        }
+                    }
+                })
+                .and()
+                .method("suckInItems", "(Lnet/minecraft/world/level/Level;L" + (be + "Hopper").replace('.', '/') + ";)Z")
+                .interceptAfterCall(Rgct.store("container", container), ctx -> {
+                    if (ctx.local("container") == null) {
+                        Boolean moved = Spouts.hopperIn(ctx.arg(0), ctx.arg(1));
+                        if (moved != null) {
+                            ctx.cancel(moved);
+                        }
+                    }
+                });
+        // CrafterBlockMixin: at each isEmpty, what's left goes into the storage there, if no container is
+        rgct.target("net.minecraft.world.level.block.CrafterBlock")
+                .method("dispenseItem", "(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;L" + (be + "CrafterBlockEntity").replace('.', '/')
+                        + ";Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/item/crafting/RecipeHolder;)V")
+                .interceptCall(Rgct.call("net.minecraft.world.item.ItemStack", "isEmpty", "()Z"),
+                        ctx -> Spouts.crafter(ctx.arg(0), ctx.arg(1), ctx.arg(3), ctx.local("direction"), ctx.local("into"), ctx.local("remaining")));
+        dispensers(rgct);
+        done.add("transfer (containers, hoppers, droppers, crafters, fluid sounds)");
+    }
+
+    /** DropperBlockMixin, as Fabric had it while droppers dispensed by themselves (26.3): the storage before it, when no container is. */
+    static void dispensers(Rgct rgct) {
+        rgct.target("net.minecraft.world.level.block.DropperBlock")
+                .method("dispenseFrom", "(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)V")
+                .interceptAfterCall(Rgct.store("into", "Lnet/minecraft/world/Container;"), ctx -> {
+                    if (Spouts.dropper(ctx.arg(0), ctx.arg(2), ctx.local("blockEntity"), (Integer) ctx.local("slot"),
+                            ctx.local("direction"), ctx.local("into"))) {
+                        ctx.cancel();
+                    }
+                });
     }
 
     private static void lifecycle(Rgct rgct, Pattern p, List<String> done) {
@@ -165,7 +259,8 @@ final class Stitches {
                             ctx -> ServerLifecycleEvents.SERVER_STARTING.invoker().onServerStarting((MinecraftServer) ctx.self()));
             any = true;
         }
-        if (p.names(c, "SERVER_STARTED")) {
+        // Fabric's entity lookups check, once the server has started, that entities registered to find themselves do
+        if (p.names(c, "SERVER_STARTED") || p.names("lookup/v1/entity/EntityApiLookup")) {
             // as Fabric: once initServer is done (a dedicated server's "Done" said), before the status is first built
             rgct.target(SERVER).method("runServer", "()V")
                     .interceptCall(Rgct.call(SERVER, "buildServerStatus", "()Lnet/minecraft/network/protocol/status/ServerStatus;"), 0,
@@ -284,7 +379,7 @@ final class Stitches {
         List<String> did = new ArrayList<>();
         if (p.names(c, "START_DATA_PACK_RELOAD")) {
             rgct.target(SERVER).method("reloadResources", "(Ljava/util/Collection;)Ljava/util/concurrent/CompletableFuture;")
-                    .atHead(Selvage::startReload);
+                    .atHead(server -> Selvage.startReload(server));
             did.add("reloads");
         }
         if (p.names(c, "END_DATA_PACK_RELOAD")) {
@@ -321,7 +416,7 @@ final class Stitches {
             rgct.target(rsr).method("<init>")
                     .interceptReturn(ctx -> Selvage.resources(ctx.self(), ctx.arg(0)));
             rgct.target(rsr).method("updateComponentsAndStaticRegistryTags", "()V")
-                    .atReturn(Selvage::serverTags);
+                    .atReturn(resources -> Selvage.serverTags(resources));
             if (client) {
                 rgct.target("net.minecraft.client.multiplayer.ClientPacketListener")
                         .method("handleUpdateTags", "(Lnet/minecraft/network/protocol/common/ClientboundUpdateTagsPacket;)V")
@@ -416,9 +511,11 @@ final class Stitches {
     private static void levels(Rgct rgct, Pattern p, boolean client, List<String> did) {
         String le = "event/lifecycle/v1/ServerLevelEvents";
         String ce = "event/lifecycle/v1/ServerChunkEvents";
-        boolean blockEntities = p.names("event/lifecycle/v1/ServerBlockEntityEvents")
+        // a BlockApiCache forgets what it found when a block entity comes or goes, as Fabric's does
+        boolean caches = p.names("lookup/v1/block/BlockApiCache");
+        boolean blockEntities = p.names("event/lifecycle/v1/ServerBlockEntityEvents") || caches
                 || client && p.names("client/event/lifecycle/v1/ClientBlockEntityEvents");
-        boolean chunks = p.names(ce) || p.names("event/lifecycle/v1/ServerBlockEntityEvents");
+        boolean chunks = p.names(ce) || p.names("event/lifecycle/v1/ServerBlockEntityEvents") || caches;
         boolean statuses = p.names(ce, "FULL_CHUNK_STATUS_CHANGE");
         if (p.names(le) || chunks || p.names("event/lifecycle/v1/ServerEntityEvents", "ENTITY_UNLOAD")) {
             rgct.target(SERVER).method("createLevels", "()V")
@@ -505,7 +602,7 @@ final class Stitches {
             rgct.target("net.minecraft.client.multiplayer.ClientLevel").method("<init>")
                     .interceptHead(ctx -> Selvage.levelGoing(ctx.arg(0)));
             rgct.target("net.minecraft.client.multiplayer.ClientPacketListener").method("clearLevel", "()V")
-                    .atHead(Selvage::levelGoing);
+                    .atHead(listener -> Selvage.levelGoing(listener));
         }
         if (p.names(ce, "ENTITY_LOAD") || p.names(ce, "ENTITY_UNLOAD")) {
             did.add("client entities");
@@ -712,7 +809,10 @@ final class Stitches {
                     .wrap(Rgct.call(item, "use", "(" + LEVEL_D + PLAYER_D + HAND_D + ")" + RESULT_D),
                             (Object i, Object level, Object player, Object hand, Redirect.Call4<Object, Object, Object, Object, Object> original) -> {
                                 Object r = Grips.itemUsed(level, player, hand);
-                                return r != null ? r : original.call(i, level, player, hand);
+                                if (r != null) {          // not ?: : the 26.4 bake types that join as InteractionResult, and Java would load it to check
+                                    return r;
+                                }
+                                return original.call(i, level, player, hand);
                             });
             done.add("items used (theirs)");
         }
@@ -721,7 +821,10 @@ final class Stitches {
                     .wrap(Rgct.call(item, "useOn", "(Lnet/minecraft/world/item/context/UseOnContext;)" + RESULT_D),
                             (Object i, Object context, Redirect.Call2<Object, Object, Object> original) -> {
                                 Object r = Grips.itemUsedOn(context);
-                                return r != null ? r : original.call(i, context);
+                                if (r != null) {          // not ?: : the 26.4 bake types that join as InteractionResult, and Java would load it to check
+                                    return r;
+                                }
+                                return original.call(i, context);
                             });
             done.add("items used on (theirs)");
         }

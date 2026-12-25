@@ -73,6 +73,33 @@ expect_code() {
     fi
 }
 
+# agree <name> <exhume's word> <the translator's word>: what exhume says isn't yet is what translating
+# refuses, each way round (exhume translates too); Fabric API's aside, said in its own lines
+agree() {
+    local name="$1" ex="$2" tr="$3" line reason
+    while IFS= read -r line; do
+        reason="${line#"${line%%[![:space:]]*}"}"
+        case "$reason" in *"Fabric API"*) continue ;; esac
+        [[ "$reason" =~ ^[A-Za-z0-9_\$]+:\ (.*)$ ]] && reason="${BASH_REMATCH[1]}"
+        [[ "$reason" == @* ]] && reason="${reason#*: }"
+        if grep -qF -- "$reason" <<< "$ex"; then pass=$((pass + 1)); else
+            fail=$((fail + 1)); echo "FAIL [$name]: the translator refuses, and exhume doesn't say: $reason"
+        fi
+    done < <(grep '^      [^ ]' <<< "$tr")
+    while IFS= read -r line; do
+        if [[ "$line" == *"]: "* ]]; then reason="${line#*]: }"; else reason="${line#*NOT   }"; reason="${reason#*: }"; fi
+        if grep -qF -- "$reason" <<< "$tr"; then pass=$((pass + 1)); else
+            fail=$((fail + 1)); echo "FAIL [$name]: exhume says not yet, and the translator doesn't: $reason"
+        fi
+    done < <(grep '^    NOT   ' <<< "$ex")
+    # and its verdict: "translates" only when translating finds nothing in the way
+    if grep -q "verdict: translates" <<< "$ex" && grep -q "can't come back yet" <<< "$tr"; then
+        fail=$((fail + 1)); echo "FAIL [$name]: exhume says it translates, and the translator refuses it"
+    else
+        pass=$((pass + 1))
+    fi
+}
+
 M=build/mods
 T=build/test-mods
 
@@ -90,6 +117,7 @@ expect vanilla "[FakeMinecraft] pantry tins=1|23"
 expect vanilla "[FakeMinecraft] pantry pail=pail!"
 expect vanilla "[FakeMinecraft] pantry sort=jjjjjjj"
 expect vanilla "[FakeMinecraft] pantry loud=-"
+expect vanilla "[FakeMinecraft] larder=-1/19 cupboard -1/19 buttery"
 expect vanilla "[FakeMinecraft] done"
 expect vanilla "[FakeMinecraft] shelf=apple,cake weight=10 label=shelf of alex sound=creak biggest=7 shout=ALEX"
 expect vanilla "Cool :D"                                              # the last word of a good ending
@@ -101,6 +129,7 @@ run_with hello "$M/hello-mod.jar"
 expect_code hello 0
 expect_not hello "Gameplay:"                                         # only looks
 expect hello "[hello-mod] launched. Miracles are real."
+expect_not hello "of the game's classes before the patches were in"     # a mod that keeps the rule: no word
 expect hello "[hello-mod] hop, bytecode patch for Steve"
 expect hello "[hello-mod] constructor head, self=null"
 expect hello "[hello-mod] constructor done, self is a Player: true"
@@ -148,6 +177,13 @@ run_with eager "$T/eager-mod.jar"
 expect_code eager 1
 expect eager "net.minecraft.world.entity.player.Player (patched by eager-mod; loaded by eager-mod's transform())"
 expect_not eager "[FakeMinecraft] starting"
+
+# --- mod reads a game class nobody patches inside transform() -> starts, and the loader says who (1.40) ---
+run_with peek "$T/peek-mod.jar"
+expect_code peek 0
+expect peek "[peek-mod] peeking early: cupboard"
+expect peek "peek-mod's transform() loaded 1 of the game's classes before the patches were in (net.minecraft.world.level.Cupboard): nobody patches them, so nothing is lost now, but a mod patching one couldn't start next to it."
+expect peek "[FakeMinecraft] starting"
 
 # --- two mods with the same id ---------------------------------------------------------------
 cp "$M/hello-mod.jar" build/hello-copy.jar
@@ -947,7 +983,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.39.1 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.40.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1239,7 +1275,7 @@ FIX="$ROOT/build/test-mods/fabric-fixture.jar"
 out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$FIX" 2>&1)"; code=$?
 expect_code exhume 0
 expect exhume "fixture 1.0.0 (fabric-fixture.jar), for Minecraft 26.3"
-expect exhume "3 mixin(s): 17 translate, 2 with a caveat, 2 not yet"
+expect exhume "7 mixin(s): 18 translate, 2 with a caveat, 12 not yet"
 expect exhume "ok    @Shadow field health: limb (field)"
 expect exhume "ok    @Shadow field ticks: the target's static field, reached directly (opened by sesame if need be)"
 expect exhume "ok    @Inject@HEAD cancellable fixture\$jump [jumpFromGround]: interceptHead"
@@ -1251,6 +1287,11 @@ expect exhume "NOT   @ModifyVariable@JUMP fixture\$var [heal]: a local changed a
 expect exhume "NOT   @Inject@HEAD fixture\$missing [nothingLikeThis]: the game's net.minecraft.world.entity.player.Player has no nothingLikeThis"
 expect exhume "ok*   @Inject@HEAD fixture\$optional [fromAnotherVersion]: optional (require = 0)"
 expect exhume "ok    implements [test/fabric/Duck]: graft: the target implements test.fabric.Duck"
+expect exhume "NOT   @ModifyConstant fixture\$cast [grip]: the class constant java.lang.String is a cast's there, which Mixin's @ModifyConstant refuses too (InvalidInjectionException)"
+expect exhume "NOT   @ModifyVariable@NEW fixture\$offNew [heal]: a local changed some instructions off a new (shift BY)"
+expect exhume "ok    method fixture\$bonus: graft method"                                        # a method the mixin adds:
+expect exhume "NOT   @Inject@INVOKE fixture\$inBonus [fixture\$bonus]: an injection into fixture\$bonus, which a mixin adds: only an @Inject at HEAD, RETURN or TAIL, without locals, yet"
+expect exhume "NOT   @Inject@HEAD fixture\$notHere [fixture\$elsewhere]: the game's net.minecraft.world.entity.player.Player has no fixture\$elsewhere: another version's mixin?"   # added to Main, not to the player
 expect exhume "test.fabric.mixin.MainMixin (client) -> net.minecraft.client.main.Main"
 expect exhume "ok    mixin config plugin test.fabric.mixin.Plugin: run when the mod loads, choosing which mixins apply"
 expect exhume "Mixin itself: 1 class(es), OPWGB's own: IMixinConfigPlugin"
@@ -1258,19 +1299,44 @@ expect exhume "ok    access widener fixture.accesswidener: sesame: the game's cl
 expect exhume "Fabric API: event 1: Miracle Embroidery's"
 expect exhume "needs mods: sodium"
 expect exhume "verdict: not yet: the translator, RGCT or OPWGB's stand-ins need what's above"
+# what translating refuses, exhume says too (the translator's own problems, put where they are)
+expect exhume "NOT   @Inject@INVOKE +@Local fixture\$noSuchLocal [heal]: @Local int #4: not one such there. In scope: amount: int, before: int, after: int, note: String"
+expect exhume "NOT   @Inject@INVOKE +locals fixture\$tour [tour]: captures local 1 as String, where the game has #3: Iterator"   # the loop's iterator, unnamed: #slot
+expect exhume "NOT   @ModifyConstant +@Local fixture\$quota [quota]: @Local at a constant"
+expect exhume "NOT   @Shadow method restock: abstract method restock without @Accessor or @Invoker"     # an interface mixin's shadow the target hasn't
+# what RGCT refuses of the plan, put to it when translating (since 1.40): said here, not when the game starts
+expect exhume "NOT   @ModifyArg@INVOKE fixture\$notStatic [<init>()V]: before the constructor's net.minecraft.world.level.Crock this(...) or super(...) the object isn't made yet, so the handler must be static"
+expect exhume "NOT   @WrapMethod fixture\$wholeCrock [<init>(Ljava/lang/String;)V]: RGCT refuses what it became: mod 'fixture', wrapMethod of net.minecraft.world.level.Crock#<init>: a constructor or a static initializer can't be wrapped whole"
+EX_FIXTURE="$out"
+out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$ROOT/build/test-mods/fabric-shelf.jar" 2>&1)"; code=$?
+expect exhume-shelf "18 mixin(s): 108 translate, 3 with a caveat, 0 not yet"
+expect exhume-shelf "ok    @ModifyArg@INVOKE damson [<init>()V]: modifyArg(Rgct.constructorCall(\"net.minecraft.world.level.Crock\", \"(Ljava/lang/String;I)V\") or a new's Rgct.construct("
+expect exhume-shelf "Mixin itself: 5 class(es), OPWGB's own"                                    # opwgb.jar's, not a list of them
+expect exhume-shelf "verdict: translates, and needs nothing but OPWGB"
+expect exhume-shelf "ok    @Inject@INVOKE +locals pantry\$touring [tour]: interceptCall("
+expect exhume-shelf "ok    @ModifyExpressionValue@CONSTANT +@Local pantry\$quota [quota]: modifyResult(Rgct.constant(7:I)), locals by name"
+expect exhume-shelf "ok    @Shadow method lambda\$report\$0: limb (method)"
+expect exhume-shelf "ok    method label: graft method, and the class's own (@Own), as Mixin merges it: it overrides what the target inherits"
+EX_SHELF="$out"
 out="$("$JAVA" -jar "$ROOT/build/miracle.jar" opwgb "$ROOT/build/fake-minecraft.jar" 2>&1)"; code=$?
 expect exhume-not-fabric "has no fabric.mod.json: not a Fabric mod"
 
 # --- lacuna: the Fabric API that mods use and Miracle Embroidery hasn't got ---------------------------------
 # A made-up Fabric API module (api/: what the mods compile against) and an Embroidery with less of it;
 # lacunamod uses what's there and what isn't, and carries lacunanest, which uses a missing field.
+# A made-up game (game/: Cloth, Velvet) that the module injects interfaces into (FabricCloth by its
+# fabric.mod.json, FabricVelvet by its class tweaker); loom/ is the game as Loom shows it to mods.
 LAC="$ROOT/build/lacuna" && LSRC="$ROOT/test-fixtures/lacuna"
-rm -rf "$LAC" && mkdir -p "$LAC"
+rm -rf "$LAC" && mkdir -p "$LAC/the-game"
+"$JAVAC_BIN" -d "$LAC/game" $(find "$LSRC/game" -name '*.java') > /dev/null
+"$JARTOOL" cfM "$LAC/the-game/game.jar" -C "$LAC/game" .
 for part in api embroidery; do
-    "$JAVAC_BIN" -d "$LAC/$part" $(find "$LSRC/$part" -name '*.java') > /dev/null
+    "$JAVAC_BIN" -d "$LAC/$part" -cp "$LAC/game" $(find "$LSRC/$part" -name '*.java') > /dev/null
 done
+cp -r "$LSRC/embroidery/META-INF" "$LAC/embroidery/"
+"$JAVAC_BIN" -d "$LAC/loom" -cp "$LAC/api" $(find "$LSRC/loom" -name '*.java') > /dev/null
 for part in nest mod clean; do
-    "$JAVAC_BIN" -d "$LAC/$part" -cp "$LAC/api" $(find "$LSRC/$part" -name '*.java') > /dev/null
+    "$JAVAC_BIN" -d "$LAC/$part" -cp "$LAC/loom:$LAC/api" $(find "$LSRC/$part" -name '*.java') > /dev/null
     cp "$LSRC/$part/fabric.mod.json" "$LAC/$part/"
 done
 mkdir -p "$LAC/mod/META-INF/jars"
@@ -1278,24 +1344,53 @@ mkdir -p "$LAC/mod/META-INF/jars"
 "$JARTOOL" cfM "$LAC/lacunamod.jar" -C "$LAC/mod" .
 "$JARTOOL" cfM "$LAC/lacunaclean.jar" -C "$LAC/clean" .
 "$JARTOOL" cfM "$LAC/embroidery.jar" -C "$LAC/embroidery" .
-printf '{"schemaVersion": 1, "id": "fabric-lacuna-v1", "version": "1.0.0"}' > "$LAC/api/fabric.mod.json"
+cp "$LSRC/api/fabric.mod.json" "$LSRC/api/fabric-lacuna-v1.classtweaker" "$LAC/api/"
 "$JARTOOL" cfM "$LAC/fabric-lacuna-v1.jar" -C "$LAC/api" .
 gap() { out="$("$JAVA" -jar "$ROOT/build/miracle.jar" "$@" 2>&1)"; code=$?; }
 gap lacuna --embroidery "$LAC/embroidery.jar" "$LAC/lacunamod.jar" "$LAC/lacunaclean.jar" "$LAC/fabric-lacuna-v1.jar"
 expect_code lacuna 1
 expect lacuna "Skipped: fabric-lacuna-v1.jar (Fabric API's own)"
-expect lacuna "lacuna/v1: 2 class(es) and 2 member(s) missing"
+expect lacuna "lacuna/v1: 2 class(es) and 5 member(s) missing"
 expect lacuna "  class  net.fabricmc.fabric.api.lacuna.v1.Seam  (lacunamod)"                 # named only by a lambda
 expect lacuna "  class  net.fabricmc.fabric.api.lacuna.v1.Unstitched  (lacunamod)"
 expect lacuna "  field  net.fabricmc.fabric.api.lacuna.v1.Needle.fray:I  (lacunanest (in lacunamod))"
 expect lacuna "  method net.fabricmc.fabric.api.lacuna.v1.Needle.tear()V  (lacunamod)"
-expect lacuna "2 mod(s): 2 class(es) of Fabric API missing, and 2 member(s) missing of 1 class(es) Embroidery has; 1 mod(s) need nothing more"
+expect lacuna "  method net.minecraft.lacuna.Cloth.pleat(I)I (FabricCloth, injected)  (lacunamod)"      # through the game's class
+expect lacuna "  method net.minecraft.lacuna.Cloth.tuck()V (FabricCloth, injected)  (lacunamod)"       # through the mod's own subclass
+expect lacuna "  method net.minecraft.lacuna.Velvet.nap()V (FabricVelvet, injected)  (lacunamod)"     # the class tweaker's; Embroidery hasn't it
+expect lacuna "2 mod(s): 2 class(es) of Fabric API missing, and 2 member(s) missing of 1 class(es) Embroidery has, and 3 method(s) missing that Fabric API injects into 2 game class(es); 1 mod(s) need nothing more"
+expect lacuna "(Not checked against the game: Fabric API's injected methods are matched on the class named"
 expect_not lacuna "knot"                                                                   # an interface's default is there
 expect_not lacuna "toString"                                                               # and Object's methods
 expect_not lacuna "sew"
 expect_not lacuna "eye"
+expect_not lacuna "hem"                                                                    # Embroidery injects it
+expect_not lacuna "weft"                                                                   # the game's own
+expect_not lacuna "fold"                                                                   # through Velvet: unseen without the game
+expect_not lacuna "drape"                                                                  # Embroidery's Spool's game supertype: trusted
 code="$(grep -c '^  ' <<< "$out")"
-expect_code lacuna-lines 4                                                                 # those four, nothing else
+expect_code lacuna-lines 7                                                                 # those seven, nothing else
+# with the game: Velvet's supertype walked to Cloth, and Embroidery's Spool's (Cloth, with what Embroidery injects)
+gap lacuna --embroidery "$LAC/embroidery.jar" --game "$LAC/the-game/game.jar" "$LAC/lacunamod.jar" "$LAC/fabric-lacuna-v1.jar"
+expect_code lacuna-game 1
+expect lacuna-game "lacuna/v1: 2 class(es) and 7 member(s) missing"
+expect lacuna-game "  method net.fabricmc.fabric.api.lacuna.v1.Spool.drape()V  (lacunamod)"
+expect lacuna-game "  method net.minecraft.lacuna.Cloth.fold()V (FabricCloth, injected)  (lacunamod)"         # through Velvet
+expect lacuna-game "  method net.minecraft.lacuna.Cloth.pleat(I)I (FabricCloth, injected)  (lacunamod)"
+expect lacuna-game "  method net.minecraft.lacuna.Cloth.tuck()V (FabricCloth, injected)  (lacunamod)"
+expect lacuna-game "  method net.minecraft.lacuna.Velvet.nap()V (FabricVelvet, injected)  (lacunamod)"
+expect lacuna-game "1 mod(s): 2 class(es) of Fabric API missing, and 3 member(s) missing of 2 class(es) Embroidery has, and 4 method(s) missing that Fabric API injects into 2 game class(es); 0 mod(s) need nothing more"
+expect_not lacuna-game "hem"                                                               # through Velvet and Spool too
+expect_not lacuna-game "weft"
+expect_not lacuna-game "Not checked against the game"
+code="$(grep -c '^  ' <<< "$out")"
+expect_code lacuna-game-lines 9
+gap lacuna --embroidery "$LAC/embroidery.jar" --game "$LAC/the-game/game.jar" "$LAC/lacunaclean.jar"
+expect_code lacuna-game-clean 0
+# without the module named, the shipped table alone: it knows nothing of the made-up game
+gap lacuna --embroidery "$LAC/embroidery.jar" "$LAC/lacunamod.jar"
+expect_not lacuna-no-module ", injected)"
+expect lacuna-no-module "2 member(s) missing of 1 class(es) Embroidery has; 0 mod(s) need nothing more"
 gap gap --detail --embroidery "$LAC/embroidery.jar" "$LAC"
 expect_code lacuna-detail 1
 expect lacuna-detail "         lacunamod: test.lacuna.Tailor"
@@ -1315,7 +1410,7 @@ expect lacuna-help "miracle lacuna <fabric mod jar|folder>...  (gap)"
 gap lacuna --embroidery "$LAC/embroidery.jar"
 expect_code lacuna-usage 2
 expect lacuna-usage "HERESY: lacuna in what? Name Fabric mods' jars, or a folder of them"
-expect lacuna-usage "usage: miracle lacuna [--detail] [--embroidery miracle-embroidery.jar] <fabric mod jar or folder>..."
+expect lacuna-usage "usage: miracle lacuna [--detail] [--embroidery miracle-embroidery.jar] [--minecraft 26.4.1 | --game client.jar] <fabric mod jar or folder>..."
 gap lacuna --bogus "$LAC/lacunamod.jar"
 expect_code lacuna-option 2
 expect lacuna-option "HERESY: lacuna doesn't know --bogus"
@@ -1328,6 +1423,15 @@ expect lacuna-missing "HERESY: $LAC/nothing-here.jar isn't there"
 gap lacuna --embroidery "$LAC/no-embroidery.jar" "$LAC/lacunamod.jar"
 expect_code lacuna-no-embroidery 2
 expect lacuna-no-embroidery "HERESY: Miracle Embroidery isn't at $LAC/no-embroidery.jar"
+gap lacuna --embroidery "$LAC/embroidery.jar" --game "$LAC/no-game.jar" "$LAC/lacunamod.jar"
+expect_code lacuna-no-game 2
+expect lacuna-no-game "HERESY: the game isn't at $LAC/no-game.jar"
+gap lacuna --embroidery "$LAC/embroidery.jar" --game "$LAC/the-game/game.jar" --minecraft 26.4.1 "$LAC/lacunamod.jar"
+expect_code lacuna-two-games 2
+expect lacuna-two-games "HERESY: --minecraft or --game: one game, not two"
+gap lacuna "$LAC/lacunamod.jar" --game
+expect_code lacuna-game-no-jar 2
+expect lacuna-game-no-jar "HERESY: --game needs a jar"
 
 # --- OPWGB: Fabric mods, translated once and run through RGCT -----------------------------------------------
 run_with opwgb-shelf "$ROOT/build/opwgb.jar" "$T/fabric-shelf.jar"
@@ -1335,7 +1439,7 @@ expect_code opwgb-shelf 0
 expect opwgb-shelf "OPWGB: translating fabric-shelf.jar (once; then it waits in"
 expect opwgb-shelf "Shelf Mod (shelfmod 2.0.0)"
 expect opwgb-shelf "[shelfmod] plugin loaded for test.shelf.off: shelf true, lithium false"     # a config plugin, asking Mixin's service
-expect opwgb-shelf "[OPWGB] shelfmod: 8 mixin(s) applied, 1 left out by the mod's own config (OffMixin), 8 thing(s) of the game opened for it (its access widener, what its mixins reach)"
+expect opwgb-shelf "[OPWGB] shelfmod: 18 mixin(s) applied, 1 left out by the mod's own config (OffMixin), 9 thing(s) of the game opened for it (its access widener, what its mixins reach)"
 expect opwgb-shelf "harvest net.minecraft.world.level.Shelf.items[]:Ljava/lang/String;"         # @At(args = "array=get")
 expect opwgb-shelf "limb owner String (henshin!)"                                               # @Accessor @Mutable
 expect opwgb-shelf "field\$ShelfMixin\$reads int (ab ovo)"                                                  # @Unique with a first value
@@ -1368,7 +1472,35 @@ expect opwgb-shelf "[FakeMinecraft] pantry crate=list made"                     
 expect opwgb-shelf "[FakeMinecraft] pantry tins=1|t230"                                          # slices: a call and a constant, only in their part of the method
 expect opwgb-shelf "[FakeMinecraft] pantry pail=pail picked"                                     # shift = BY: 3 past the call, after the store, the local read
 expect opwgb-shelf "[FakeMinecraft] pantry sort=labelled jjjjj"                                  # comparisons changed: != null (jumped on ==), a loop's <
+expect opwgb-shelf "[FakeMinecraft] larder=64/164 larder:cupboard 64/164 buttery"     # the class's own (@Own): past an interface's default (Level.getMinY)
+expect opwgb-shelf "own floor()I, own label()Ljava/lang/String;]"                                # and a superclass's (rideTick), a subclass's still its own; top an overwrite, not calling itself
 expect opwgb-shelf "[FakeMinecraft] pantry loud=FANCY PLAIN"                                    # a mixin into the game's interface: the graft its superinterface
+# class constants: an instanceof the handler's test (boolean, or a class the object is tested against, null no instance), a
+# class literal changed; a local changed before the new it's made into; injections into what a mixin adds, its own and another's
+expect opwgb-shelf "[FakeMinecraft] pantry sniff=int/Integer tally 1!,other/Integer tally 2! loose=true/false parcel=[w106/106]"
+# Lithium's last: a capture past a for-each's unnamed iterator (#3, from the frames), a @Local at a constant,
+# an interface mixin's shadows (an abstract method, a lambda's private one) called from its overwrite
+expect opwgb-shelf "[FakeMinecraft] pantry tour=<4>hall[5>attic quota=613 report=audited stock 6/3 life 20 #4plain5!"
+# a constructor's this(...) at INVOKE, as Mixin takes it (Lithium's CompoundTagMixin, EntityCollisionContextMixin): its
+# arguments changed (plum 1 -> damson 10), an injection after it (sealed), and the same constructor's call by a new (copy: 3 -> 6)
+expect opwgb-shelf "[FakeMinecraft] crock=damson/10/- fig/3/sealed:3 copy=fig+/6/-"
+expect opwgb-shelf "[shelfmod] crock duck: seen ducked, copy fig+/6/-"        # a duck answered by a class mixin's @Accessor, @Invoker
+expect opwgb-shelf "[shelfmod] a pantry is kept: kept"                       # a mixin with only an interface of the mod's
+expect opwgb-shelf "[shelfmod] sizes: crock 3/3, shelf 5"                      # one accessor in two accessor mixins; its name on two classes
+expect opwgb-shelf "field\$a_LidMixin\$shelf\$lids int"                                 # two mixins of one simple name, a field of one
+expect opwgb-shelf "field\$b_LidMixin\$shelf\$lids int"                                 # name each: two fields, the package tells them
+expect opwgb-shelf "<init>()V                    modifyArg 0       <- shelfmod  [this(...) or super(...) of net.minecraft.world.level.Crock(Ljava/lang/String;I)]"
+expect opwgb-shelf "<init>()V                    modifyArg 1       <- shelfmod  [this(...) or super(...) of net.minecraft.world.level.Crock(Ljava/lang/String;I)]"
+expect opwgb-shelf "<init>(Ljava/lang/String;)V  intercept@AFTER_CALL this(...) or super(...) of net.minecraft.world.level.Crock(Ljava/lang/String;I) <- shelfmod"
+expect opwgb-shelf "copy()Lnet/minecraft/world/level/Crock; modifyArg 1       <- shelfmod  [new net.minecraft.world.level.Crock(Ljava/lang/String;I)]"
+expect opwgb-shelf "<graft>                      graft             <- shelfmod  [+ StockedMixin: limb stock()I, limb lambda\$report\$0(I)Ljava/lang/String;]"
+expect_not opwgb-shelf "has a default method report"                                          # the overwrite's handler: its own name
+agree agree-shelf "$EX_SHELF" "$out"
+expect opwgb-shelf "sniff(Ljava/lang/Object;)Ljava/lang/String; wrap              <- shelfmod  [instanceof java.lang.Integer #0]"
+expect opwgb-shelf "sniff(Ljava/lang/Object;)Ljava/lang/String; modifyResult      <- shelfmod  [constant java/lang/Number:Ljava/lang/Class; #0]"
+expect opwgb-shelf "parcel(I)Ljava/lang/String;  intercept@CALL allocate java.lang.StringBuilder(Ljava/lang/String;) <- shelfmod"
+expect opwgb-shelf "shelfmod\$TallyMixin\$tally()Ljava/lang/String; intercept@HEAD    <- shelfmod"
+expect opwgb-shelf "shelfmod\$TallyMixin\$tally()Ljava/lang/String; intercept@RETURN  <- shelfmod"
 expect opwgb-shelf "shelf(I)Ljava/lang/String;   intercept@CALL load of room #0 <- shelfmod"
 expect opwgb-shelf "shelf(I)Ljava/lang/String;   intercept@AFTER_CALL store to room #0 <- shelfmod"     # the store, as RGCT names it
 expect opwgb-shelf "stock(I)Ljava/lang/String;   intercept@AFTER_CALL store to total #1 <- shelfmod"    # INVOKE_ASSIGN: the second store to total
@@ -1428,6 +1560,16 @@ expect opwgb-refused "fabric-fixture.jar, for:"
 expect opwgb-refused "it needs Fabric API (event), which is Miracle Embroidery's to bring: put miracle-embroidery.jar into mods/ too"
 expect opwgb-refused "PlayerMixin: @ModifyVariable@JUMP fixture\$var: a local changed at @At(\"JUMP\")"
 expect opwgb-refused "PlayerMixin: @Inject fixture\$noSuchLocal: @Local int #4: not one such there. In scope: amount: int, before: int, after: int, note: String"
+expect opwgb-refused "PlayerMixin: @ModifyConstant fixture\$cast: the class constant java.lang.String is a cast's there, which Mixin's @ModifyConstant refuses too (InvalidInjectionException)"
+expect opwgb-refused "PlayerMixin: @Inject@HEAD fixture\$notHere: the game's net.minecraft.world.entity.player.Player has no fixture\$elsewhere: another version's mixin?"
+expect_not opwgb-refused "PlayerMixin: @Inject fixture\$inBonus"                                 # said once, by the reader
+expect_not opwgb-refused "PlayerMixin: @ModifyVariable fixture\$offNew"
+expect opwgb-refused "PantryMixin: @Inject fixture\$tour: captures local 1 as String, where the game has #3: Iterator"
+expect opwgb-refused "PantryMixin: @ModifyConstant +@Local fixture\$quota: @Local at a constant"
+expect opwgb-refused "StockedMixin: abstract method restock without @Accessor or @Invoker"
+expect opwgb-refused "CrockArgMixin: @ModifyArg fixture\$notStatic: before the constructor's net.minecraft.world.level.Crock this(...) or super(...) the object isn't made yet, so the handler must be static, as Mixin says too (InvalidInjectionException)"
+expect opwgb-refused "CrockMixin: @WrapMethod fixture\$wholeCrock: RGCT refuses what it became: mod 'fixture', wrapMethod of net.minecraft.world.level.Crock#<init>: a constructor or a static initializer can't be wrapped whole"
+agree agree-fixture "$EX_FIXTURE" "$out"
 expect_not opwgb-refused "access widener"
 expect_not opwgb-refused "PlayerMixin: @Inject fixture\$missing: the game's"                    # said once, by the reader                                                     # opened by sesame now
 rerun opwgb-refused
@@ -1696,10 +1838,11 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    Event and EventFactory: nothing more, nothing less (42 members)"
     expect embroidery-selftest "ok    interaction events: nothing more, nothing less (58 members)"
     # every stand-in against Fabric API's jar (test-fixtures/fabric-api-members.txt), and how much of each module is here
-    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1's reference read: 17 modules, 440 classes, 1431 members"
-    expect embroidery-selftest "ok    every public class of ours under net/fabricmc/fabric/api/ is Fabric API's (195 classes, 2 classes or members known otherwise)"
-    expect embroidery-selftest "ok    every public or protected member of theirs is Fabric API's own, signature and all (697 members)"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1's reference read: 19 modules, 496 classes, 1821 members"
+    expect embroidery-selftest "ok    every public class of ours under net/fabricmc/fabric/api/ is Fabric API's (251 classes, 2 classes or members known otherwise)"
+    expect embroidery-selftest "ok    every public or protected member of theirs is Fabric API's own, signature and all (1124 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-api-base: 60 of 82 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-api-lookup-api-v1: whole (50 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-block-api-v1: 6 of 33 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-block-getter-api-v2: 4 of 4 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-command-api-v2: 18 of 22 members"
@@ -1712,10 +1855,23 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-model-loading-api-v1: 48 of 104 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-networking-api-v1: 68 of 210 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-permission-api-v1: 2 of 57 members"
-    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-renderer-api-v1: 172 of 252 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-renderer-api-v1: 209 of 252 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-rendering-v1: 35 of 189 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-resource-loader-v1: 36 of 49 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-screen-api-v1: 21 of 63 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-transfer-api-v1: whole (340 members)"
+    # lookup and transfer (since Embroidery 0.15): transactions, containers, variants, vessels, lookups, as Fabric's
+    expect embroidery-selftest "ok    transactions: a commit keeps what was done (once told, at the end), an abort or a close undoes it"
+    expect embroidery-selftest "ok    transactions: what only a nested transaction did, committed, is the outer's to keep or undo (its abort undoes it, nobody told)"
+    expect embroidery-selftest "ok    transactions: close callbacks last to first, nested as they close; outer close callbacks after, last to first, while OUTER_CLOSING"
+    expect embroidery-selftest "ok    container storage: aborted, every slot is as it was, the same stacks"
+    expect embroidery-selftest "ok    container storage: extract takes no more than it's asked; both go slot by slot, in order, as Fabric's combined storage"
+    expect embroidery-selftest "ok    item variants: one per item without components; with them, equal by them, never to the plain one"
+    expect embroidery-selftest "ok    buckets: a water bucket holds a bucket of water (81000), and drained it's an empty bucket"
+    expect embroidery-selftest "ok    shulker boxes: items go into the box's contents, never a shulker box"
+    expect embroidery-selftest "ok    item lookups: the same for the same id and classes; the first provider for an item is kept; fallbacks after"
+    expect embroidery-selftest "ok    lookups: an id taken with other classes, a null, or nothing to register for is refused in Fabric's words"
+    expect embroidery-selftest "ok    the modules Embroidery says are whole (fabric-api-lookup-api-v1, fabric-events-interaction-v0, fabric-lifecycle-events-v1, fabric-transfer-api-v1) are those checked whole"
     expect embroidery-selftest "ok    ADD_SUPPRESSED: an answer that decides early still throws what was kept, the rest not asked"
     expect embroidery-selftest "ok    CHAIN: each listener given what the one before returned, in the parameter of the return type; the value itself if nobody listens"
     expect embroidery-selftest "ok    exceptions: SUPPRESS skips the listener, SUPPRESS_AND_LOG too, ADD_SUPPRESSED throws the first when all are done with the rest added, PROPAGATE at once, and an Error always goes on"

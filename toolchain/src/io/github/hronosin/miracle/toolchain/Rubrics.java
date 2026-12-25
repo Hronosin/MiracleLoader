@@ -210,7 +210,7 @@ final class Rubrics {
                         ctx.setReturnValue(r);
                     }
                 });
-        Creation.afterFreeze(rgct, Sacraments::registered);
+        Creation.afterFreeze(rgct, () -> Sacraments.registered());     // a lambda: naming the method would load Sacraments, and with it the game's classes, before the patches are in
     }
 
     /** What a tool does to a block; an axe's in the order of the game's (strip, scrape, wax off). */

@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReceiver;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.ModifyArgs;
@@ -239,8 +240,78 @@ public abstract class PantryMixin extends Cupboard implements Labelled, test.she
         return k -> "<" + name.apply(k) + ">";
     }
 
+    /** A class constant at an instanceof (Lithium's case): the handler's test instead, given the object and the class. */
+    @ModifyConstant(method = "sniff", constant = @Constant(classValue = Integer.class, ordinal = 0))
+    private boolean pantry$isText(Object o, Class<?> tested) {
+        return o instanceof String && tested == Integer.class;
+    }
+
+    /** A class literal: changed, as Mixin changes it. */
+    @ModifyConstant(method = "sniff", constant = @Constant(classValue = Number.class))
+    private static Class<?> pantry$exactly(Class<?> number) {
+        return Integer.class;
+    }
+
+    /** A class constant's handler giving a class: the object tested against that one, as Mixin does (null isn't one). */
+    @ModifyConstant(method = "loose", constant = @Constant(classValue = Long.class))
+    private static Class<?> pantry$anyNumber(Object o, Class<?> tested) {
+        return Number.class;
+    }
+
+    /** A local changed before the new it's made into (Lithium's case): Mixin's NEW, before the constructor's arguments. */
+    @ModifyVariable(method = "parcel", at = @At(value = "NEW", target = "java/lang/StringBuilder"), name = "weight")
+    private int pantry$heavier(int weight) {
+        return weight + 100;
+    }
+
+    /** Into a method another mixin adds (TallyMixin's): Mixin merges them all before it injects. */
+    @Inject(method = "tally", at = @At("RETURN"), cancellable = true)
+    private void pantry$tallied(CallbackInfoReturnable<String> cir) {
+        cir.setReturnValue(cir.getReturnValue() + "!");
+    }
+
+    /**
+     * Old-style local capture past a local the table doesn't name (Lithium's BrainMixin): a for-each
+     * loop's iterator, which Mixin sees from the frames, as RGCT does now (#slot).
+     */
+    @Inject(method = "tour", at = @At(value = "INVOKE", target = "Ljava/lang/StringBuilder;append(Ljava/lang/String;)Ljava/lang/StringBuilder;"),
+            locals = LocalCapture.CAPTURE_FAILHARD)
+    private void pantry$touring(java.util.List<String> rooms, CallbackInfoReturnable<String> cir, StringBuilder sb,
+                                java.util.Iterator<?> it, String room) {
+        sb.append(it.hasNext() ? "<" : "[").append(room.length()).append(">");
+    }
+
+    /** A constant changed with a local in sight (Lithium's lithiumRandomTick): @Local at a constant. */
+    @ModifyExpressionValue(method = "quota", at = @At(value = "CONSTANT", args = "intValue=7"))
+    private int pantry$quota(int seven, @Local(name = "extra") int extra) {
+        return seven + extra * 100;
+    }
+
     /** Static code reaching an instance's inherited members, through the mixin's type. */
     private static String doorsOf(Pantry p) {
         return ((PantryMixin) (Object) p).doors + " doors";
+    }
+
+    /**
+     * An anonymous class made in a handler (Lithium's EntitySectionStorageMixin's iterator): javac gives it
+     * the mixin's object, which is the game's object now, so it takes the graft's type.
+     */
+    @ModifyReturnValue(method = "parcel", at = @At("RETURN"))
+    private String pantry$wrapped(String original) {
+        java.util.Iterator<String> it = new java.util.Iterator<>() {
+            private boolean done;
+
+            @Override
+            public boolean hasNext() {
+                return !done;
+            }
+
+            @Override
+            public String next() {
+                done = true;
+                return "[" + original + "]";
+            }
+        };
+        return it.next();
     }
 }

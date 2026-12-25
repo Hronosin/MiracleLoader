@@ -80,6 +80,11 @@ final class MiracleClassLoader extends URLClassLoader implements Host {
         return early.get(className);
     }
 
+    @Override
+    public java.util.Map<String, String> loadedEarly() {
+        return java.util.Map.copyOf(early);
+    }
+
     private static boolean parentFirst(String name) {
         for (String p : PARENT_FIRST) {
             if (name.startsWith(p)) {

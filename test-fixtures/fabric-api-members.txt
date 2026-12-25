@@ -93,6 +93,69 @@ net/fabricmc/fabric/api/util/TriState static of(Ljava/lang/Boolean;)Lnet/fabricm
 net/fabricmc/fabric/api/util/TriState static of(Z)Lnet/fabricmc/fabric/api/util/TriState;
 net/fabricmc/fabric/api/util/TriState static valueOf(Ljava/lang/String;)Lnet/fabricmc/fabric/api/util/TriState;
 net/fabricmc/fabric/api/util/TriState static values()[Lnet/fabricmc/fabric/api/util/TriState;
+== fabric-api-lookup-api-v1 2.0.32+d014d2f6ed (Fabric API 0.170.0+26.4.1)
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiCache class
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiCache find(Ljava/lang/Object;)Ljava/lang/Object;
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiCache find(Lnet/minecraft/world/level/block/state/BlockState;Ljava/lang/Object;)Ljava/lang/Object;
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiCache getBlockEntity()Lnet/minecraft/world/level/block/entity/BlockEntity;
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiCache getLevel()Lnet/minecraft/server/level/ServerLevel;
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiCache getLookup()Lnet/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup;
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiCache getPos()Lnet/minecraft/core/BlockPos;
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiCache static create(Lnet/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup;Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;)Lnet/fabricmc/fabric/api/lookup/v1/block/BlockApiCache;
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup apiClass()Ljava/lang/Class;
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup class
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup contextClass()Ljava/lang/Class;
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup find(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Ljava/lang/Object;)Ljava/lang/Object;
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup find(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/entity/BlockEntity;Ljava/lang/Object;)Ljava/lang/Object;
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup getId()Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup getProvider(Lnet/minecraft/world/level/block/Block;)Lnet/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup$BlockApiProvider;
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup registerFallback(Lnet/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup$BlockApiProvider;)V
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup registerForBlockEntities(Lnet/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup$BlockEntityApiProvider;[Lnet/minecraft/world/level/block/entity/BlockEntityType;)V
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup registerForBlockEntity(Ljava/util/function/BiFunction;Lnet/minecraft/world/level/block/entity/BlockEntityType;)V
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup registerForBlocks(Lnet/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup$BlockApiProvider;[Lnet/minecraft/world/level/block/Block;)V
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup registerSelf([Lnet/minecraft/world/level/block/entity/BlockEntityType;)V
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup static get(Lnet/minecraft/resources/Identifier;Ljava/lang/Class;Ljava/lang/Class;)Lnet/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup;
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup$BlockApiProvider class
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup$BlockApiProvider find(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/entity/BlockEntity;Ljava/lang/Object;)Ljava/lang/Object;
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup$BlockEntityApiProvider class
+net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup$BlockEntityApiProvider find(Lnet/minecraft/world/level/block/entity/BlockEntity;Ljava/lang/Object;)Ljava/lang/Object;
+net/fabricmc/fabric/api/lookup/v1/custom/ApiLookupMap class
+net/fabricmc/fabric/api/lookup/v1/custom/ApiLookupMap getLookup(Lnet/minecraft/resources/Identifier;Ljava/lang/Class;Ljava/lang/Class;)Ljava/lang/Object;
+net/fabricmc/fabric/api/lookup/v1/custom/ApiLookupMap static create(Lnet/fabricmc/fabric/api/lookup/v1/custom/ApiLookupMap$LookupConstructor;)Lnet/fabricmc/fabric/api/lookup/v1/custom/ApiLookupMap;
+net/fabricmc/fabric/api/lookup/v1/custom/ApiLookupMap static create(Lnet/fabricmc/fabric/api/lookup/v1/custom/ApiLookupMap$LookupFactory;)Lnet/fabricmc/fabric/api/lookup/v1/custom/ApiLookupMap;
+net/fabricmc/fabric/api/lookup/v1/custom/ApiLookupMap$LookupConstructor class
+net/fabricmc/fabric/api/lookup/v1/custom/ApiLookupMap$LookupConstructor get(Lnet/minecraft/resources/Identifier;Ljava/lang/Class;Ljava/lang/Class;)Ljava/lang/Object;
+net/fabricmc/fabric/api/lookup/v1/custom/ApiLookupMap$LookupFactory class
+net/fabricmc/fabric/api/lookup/v1/custom/ApiLookupMap$LookupFactory get(Ljava/lang/Class;Ljava/lang/Class;)Ljava/lang/Object;
+net/fabricmc/fabric/api/lookup/v1/custom/ApiProviderMap class
+net/fabricmc/fabric/api/lookup/v1/custom/ApiProviderMap get(Ljava/lang/Object;)Ljava/lang/Object;
+net/fabricmc/fabric/api/lookup/v1/custom/ApiProviderMap putIfAbsent(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+net/fabricmc/fabric/api/lookup/v1/custom/ApiProviderMap static create()Lnet/fabricmc/fabric/api/lookup/v1/custom/ApiProviderMap;
+net/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup apiClass()Ljava/lang/Class;
+net/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup class
+net/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup contextClass()Ljava/lang/Class;
+net/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup find(Lnet/minecraft/world/entity/Entity;Ljava/lang/Object;)Ljava/lang/Object;
+net/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup getId()Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup getProvider(Lnet/minecraft/world/entity/EntityType;)Lnet/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup$EntityApiProvider;
+net/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup registerFallback(Lnet/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup$EntityApiProvider;)V
+net/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup registerForType(Ljava/util/function/BiFunction;Lnet/minecraft/world/entity/EntityType;)V
+net/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup registerForTypes(Lnet/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup$EntityApiProvider;[Lnet/minecraft/world/entity/EntityType;)V
+net/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup registerSelf([Lnet/minecraft/world/entity/EntityType;)V
+net/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup static get(Lnet/minecraft/resources/Identifier;Ljava/lang/Class;Ljava/lang/Class;)Lnet/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup;
+net/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup$EntityApiProvider class
+net/fabricmc/fabric/api/lookup/v1/entity/EntityApiLookup$EntityApiProvider find(Lnet/minecraft/world/entity/Entity;Ljava/lang/Object;)Ljava/lang/Object;
+net/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup apiClass()Ljava/lang/Class;
+net/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup class
+net/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup contextClass()Ljava/lang/Class;
+net/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup find(Lnet/minecraft/world/item/ItemStack;Ljava/lang/Object;)Ljava/lang/Object;
+net/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup getId()Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup getProvider(Lnet/minecraft/world/item/Item;)Lnet/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup$ItemApiProvider;
+net/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup registerFallback(Lnet/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup$ItemApiProvider;)V
+net/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup registerForItems(Lnet/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup$ItemApiProvider;[Lnet/minecraft/world/level/ItemLike;)V
+net/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup registerSelf([Lnet/minecraft/world/level/ItemLike;)V
+net/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup static get(Lnet/minecraft/resources/Identifier;Ljava/lang/Class;Ljava/lang/Class;)Lnet/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup;
+net/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup$ItemApiProvider class
+net/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup$ItemApiProvider find(Lnet/minecraft/world/item/ItemStack;Ljava/lang/Object;)Ljava/lang/Object;
 == fabric-block-api-v1 3.2.1+d014d2f6ed (Fabric API 0.170.0+26.4.1)
 net/fabricmc/fabric/api/block/v1/BlockFunctionalityTags class
 net/fabricmc/fabric/api/block/v1/BlockFunctionalityTags static field CAN_CLIMB_TRAPDOOR_ABOVE Lnet/minecraft/tags/TagKey;
@@ -1889,3 +1952,388 @@ net/fabricmc/fabric/api/client/screen/v1/Screens class
 net/fabricmc/fabric/api/client/screen/v1/Screens static getFont(Lnet/minecraft/client/gui/screens/Screen;)Lnet/minecraft/client/gui/Font;
 net/fabricmc/fabric/api/client/screen/v1/Screens static getMinecraft(Lnet/minecraft/client/gui/screens/Screen;)Lnet/minecraft/client/Minecraft;
 net/fabricmc/fabric/api/client/screen/v1/Screens static getWidgets(Lnet/minecraft/client/gui/screens/Screen;)Ljava/util/List;
+== fabric-transfer-api-v1 8.0.41+d014d2f6ed (Fabric API 0.170.0+26.4.1)
+net/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRenderHandler appendTooltip(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;Ljava/util/List;Lnet/minecraft/world/item/TooltipFlag;)V
+net/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRenderHandler class
+net/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRenderHandler getColor(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;)I
+net/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRendering class
+net/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRendering static getColor(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)I
+net/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRendering static getColor(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;)I
+net/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRendering static getHandler(Lnet/minecraft/world/level/material/Fluid;)Lnet/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRenderHandler;
+net/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRendering static getHandlerOrDefault(Lnet/minecraft/world/level/material/Fluid;)Lnet/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRenderHandler;
+net/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRendering static getTooltip(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)Ljava/util/List;
+net/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRendering static getTooltip(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;Lnet/minecraft/world/item/TooltipFlag;)Ljava/util/List;
+net/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRendering static getTooltip(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;Z)Ljava/util/List;
+net/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRendering static getTooltip(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;ZLnet/minecraft/world/item/TooltipFlag;)Ljava/util/List;
+net/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRendering static register(Lnet/minecraft/world/level/material/Fluid;Lnet/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRenderHandler;)V
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext class
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext exchange(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext extract(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext find(Lnet/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup;)Ljava/lang/Object;
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext getAdditionalSlots()Ljava/util/List;
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext getAmount()J
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext getItemVariant()Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext getMainSlot()Lnet/fabricmc/fabric/api/transfer/v1/storage/base/SingleSlotStorage;
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext insert(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext insertOverflow(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext static forCreativeInteraction(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/ItemStack;)Lnet/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext;
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext static forPlayerInteraction(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext;
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext static ofPlayerCursor(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/inventory/AbstractContainerMenu;)Lnet/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext;
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext static ofPlayerHand(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext;
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext static ofPlayerSlot(Lnet/minecraft/world/entity/player/Player;Lnet/fabricmc/fabric/api/transfer/v1/storage/base/SingleSlotStorage;)Lnet/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext;
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext static ofSingleSlot(Lnet/fabricmc/fabric/api/transfer/v1/storage/base/SingleSlotStorage;)Lnet/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext;
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext static withConstant(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;J)Lnet/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext;
+net/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext static withConstant(Lnet/minecraft/world/item/ItemStack;)Lnet/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext;
+net/fabricmc/fabric/api/transfer/v1/fluid/CauldronFluidContent class
+net/fabricmc/fabric/api/transfer/v1/fluid/CauldronFluidContent currentLevel(Lnet/minecraft/world/level/block/state/BlockState;)I
+net/fabricmc/fabric/api/transfer/v1/fluid/CauldronFluidContent field amountPerLevel J
+net/fabricmc/fabric/api/transfer/v1/fluid/CauldronFluidContent field block Lnet/minecraft/world/level/block/Block;
+net/fabricmc/fabric/api/transfer/v1/fluid/CauldronFluidContent field fluid Lnet/minecraft/world/level/material/Fluid;
+net/fabricmc/fabric/api/transfer/v1/fluid/CauldronFluidContent field levelProperty Lnet/minecraft/world/level/block/state/properties/IntegerProperty;
+net/fabricmc/fabric/api/transfer/v1/fluid/CauldronFluidContent field maxLevel I
+net/fabricmc/fabric/api/transfer/v1/fluid/CauldronFluidContent static getForBlock(Lnet/minecraft/world/level/block/Block;)Lnet/fabricmc/fabric/api/transfer/v1/fluid/CauldronFluidContent;
+net/fabricmc/fabric/api/transfer/v1/fluid/CauldronFluidContent static getForFluid(Lnet/minecraft/world/level/material/Fluid;)Lnet/fabricmc/fabric/api/transfer/v1/fluid/CauldronFluidContent;
+net/fabricmc/fabric/api/transfer/v1/fluid/CauldronFluidContent static registerCauldron(Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/material/Fluid;JLnet/minecraft/world/level/block/state/properties/IntegerProperty;)Lnet/fabricmc/fabric/api/transfer/v1/fluid/CauldronFluidContent;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidConstants class
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidConstants static field BLOCK J
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidConstants static field BOTTLE J
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidConstants static field BOWL J
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidConstants static field BUCKET J
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidConstants static field DROPLET J
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidConstants static field INGOT J
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidConstants static field LAVA_TEMPERATURE I
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidConstants static field LAVA_VISCOSITY I
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidConstants static field LAVA_VISCOSITY_NETHER I
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidConstants static field NUGGET J
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidConstants static field VISCOSITY_RATIO I
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidConstants static field WATER_TEMPERATURE I
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidConstants static field WATER_VISCOSITY I
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidConstants static fromBucketFraction(JJ)J
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidStorage class
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidStorage static combinedItemApiProvider(Lnet/minecraft/world/item/Item;)Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidStorage static field GENERAL_COMBINED_PROVIDER Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidStorage static field ITEM Lnet/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidStorage static field SIDED Lnet/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidStorage$CombinedItemApiProvider class
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidStorage$CombinedItemApiProvider find(Lnet/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext;)Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidStorageUtil class
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidStorageUtil static interactWithFluidStorage(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Z
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant class
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant getFluid()Lnet/minecraft/world/level/material/Fluid;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant static blank()Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant static field CODEC Lcom/mojang/serialization/Codec;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant static field PACKET_CODEC Lnet/minecraft/network/codec/StreamCodec;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant static of(Lnet/minecraft/world/level/material/Fluid;)Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant static of(Lnet/minecraft/world/level/material/Fluid;Lnet/minecraft/core/component/DataComponentPatch;)Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant typeHolder()Lnet/minecraft/core/Holder;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant withComponents(Lnet/minecraft/core/component/DataComponentPatch;)Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant withComponents(Lnet/minecraft/core/component/DataComponentPatch;)Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributeHandler class
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributeHandler getAssociatedColor(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)I
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributeHandler getColoredName(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)Lnet/minecraft/network/chat/Component;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributeHandler getEmptySound(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)Ljava/util/Optional;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributeHandler getFillSound(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)Ljava/util/Optional;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributeHandler getLightEmission(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)I
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributeHandler getName(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)Lnet/minecraft/network/chat/Component;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributeHandler getTemperature(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)I
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributeHandler getViscosity(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;Lnet/minecraft/world/level/Level;)I
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributeHandler isLighterThanAir(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)Z
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributes class
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributes static enableColoredVanillaFluidNames()V
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributes static getAssociatedColor(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)I
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributes static getColoredName(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)Lnet/minecraft/network/chat/Component;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributes static getEmptySound(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)Lnet/minecraft/sounds/SoundEvent;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributes static getFillSound(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)Lnet/minecraft/sounds/SoundEvent;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributes static getHandler(Lnet/minecraft/world/level/material/Fluid;)Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributeHandler;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributes static getHandlerOrDefault(Lnet/minecraft/world/level/material/Fluid;)Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributeHandler;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributes static getLuminance(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)I
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributes static getName(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)Lnet/minecraft/network/chat/Component;
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributes static getTemperature(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)I
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributes static getViscosity(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;Lnet/minecraft/world/level/Level;)I
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributes static isLighterThanAir(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;)Z
+net/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributes static register(Lnet/minecraft/world/level/material/Fluid;Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariantAttributeHandler;)V
+net/fabricmc/fabric/api/transfer/v1/fluid/base/EmptyItemFluidStorage <init>(Lnet/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext;Ljava/util/function/Function;Lnet/minecraft/world/level/material/Fluid;J)V
+net/fabricmc/fabric/api/transfer/v1/fluid/base/EmptyItemFluidStorage <init>(Lnet/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext;Lnet/minecraft/world/item/Item;Lnet/minecraft/world/level/material/Fluid;J)V
+net/fabricmc/fabric/api/transfer/v1/fluid/base/EmptyItemFluidStorage class
+net/fabricmc/fabric/api/transfer/v1/fluid/base/EmptyItemFluidStorage insert(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/fluid/base/EmptyItemFluidStorage insert(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/fluid/base/EmptyItemFluidStorage iterator()Ljava/util/Iterator;
+net/fabricmc/fabric/api/transfer/v1/fluid/base/EmptyItemFluidStorage toString()Ljava/lang/String;
+net/fabricmc/fabric/api/transfer/v1/fluid/base/FullItemFluidStorage <init>(Lnet/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext;Ljava/util/function/Function;Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;J)V
+net/fabricmc/fabric/api/transfer/v1/fluid/base/FullItemFluidStorage <init>(Lnet/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext;Lnet/minecraft/world/item/Item;Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;J)V
+net/fabricmc/fabric/api/transfer/v1/fluid/base/FullItemFluidStorage class
+net/fabricmc/fabric/api/transfer/v1/fluid/base/FullItemFluidStorage extract(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/fluid/base/FullItemFluidStorage extract(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/fluid/base/FullItemFluidStorage getAmount()J
+net/fabricmc/fabric/api/transfer/v1/fluid/base/FullItemFluidStorage getCapacity()J
+net/fabricmc/fabric/api/transfer/v1/fluid/base/FullItemFluidStorage getResource()Ljava/lang/Object;
+net/fabricmc/fabric/api/transfer/v1/fluid/base/FullItemFluidStorage getResource()Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;
+net/fabricmc/fabric/api/transfer/v1/fluid/base/FullItemFluidStorage isResourceBlank()Z
+net/fabricmc/fabric/api/transfer/v1/fluid/base/FullItemFluidStorage toString()Ljava/lang/String;
+net/fabricmc/fabric/api/transfer/v1/fluid/base/SingleFluidStorage <init>()V
+net/fabricmc/fabric/api/transfer/v1/fluid/base/SingleFluidStorage class
+net/fabricmc/fabric/api/transfer/v1/fluid/base/SingleFluidStorage protected getBlankVariant()Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;
+net/fabricmc/fabric/api/transfer/v1/fluid/base/SingleFluidStorage protected getBlankVariant()Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;
+net/fabricmc/fabric/api/transfer/v1/fluid/base/SingleFluidStorage readValue(Lnet/minecraft/world/level/storage/ValueInput;)V
+net/fabricmc/fabric/api/transfer/v1/fluid/base/SingleFluidStorage static withFixedCapacity(JLjava/lang/Runnable;)Lnet/fabricmc/fabric/api/transfer/v1/fluid/base/SingleFluidStorage;
+net/fabricmc/fabric/api/transfer/v1/fluid/base/SingleFluidStorage writeValue(Lnet/minecraft/world/level/storage/ValueOutput;)V
+net/fabricmc/fabric/api/transfer/v1/item/ContainerStorage class
+net/fabricmc/fabric/api/transfer/v1/item/ContainerStorage getSlot(I)Lnet/fabricmc/fabric/api/transfer/v1/storage/base/SingleSlotStorage;
+net/fabricmc/fabric/api/transfer/v1/item/ContainerStorage getSlotCount()I
+net/fabricmc/fabric/api/transfer/v1/item/ContainerStorage getSlots()Ljava/util/List;
+net/fabricmc/fabric/api/transfer/v1/item/ContainerStorage static of(Lnet/minecraft/world/Container;Lnet/minecraft/core/Direction;)Lnet/fabricmc/fabric/api/transfer/v1/item/ContainerStorage;
+net/fabricmc/fabric/api/transfer/v1/item/ItemStorage class
+net/fabricmc/fabric/api/transfer/v1/item/ItemStorage static field ITEM Lnet/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup;
+net/fabricmc/fabric/api/transfer/v1/item/ItemStorage static field SIDED Lnet/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup;
+net/fabricmc/fabric/api/transfer/v1/item/ItemVariant class
+net/fabricmc/fabric/api/transfer/v1/item/ItemVariant getItem()Lnet/minecraft/world/item/Item;
+net/fabricmc/fabric/api/transfer/v1/item/ItemVariant matches(Lnet/minecraft/world/item/ItemStack;)Z
+net/fabricmc/fabric/api/transfer/v1/item/ItemVariant static blank()Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;
+net/fabricmc/fabric/api/transfer/v1/item/ItemVariant static field CODEC Lcom/mojang/serialization/Codec;
+net/fabricmc/fabric/api/transfer/v1/item/ItemVariant static field PACKET_CODEC Lnet/minecraft/network/codec/StreamCodec;
+net/fabricmc/fabric/api/transfer/v1/item/ItemVariant static of(Lnet/minecraft/world/item/ItemStack;)Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;
+net/fabricmc/fabric/api/transfer/v1/item/ItemVariant static of(Lnet/minecraft/world/level/ItemLike;)Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;
+net/fabricmc/fabric/api/transfer/v1/item/ItemVariant static of(Lnet/minecraft/world/level/ItemLike;Lnet/minecraft/core/component/DataComponentPatch;)Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;
+net/fabricmc/fabric/api/transfer/v1/item/ItemVariant toStack()Lnet/minecraft/world/item/ItemStack;
+net/fabricmc/fabric/api/transfer/v1/item/ItemVariant toStack(I)Lnet/minecraft/world/item/ItemStack;
+net/fabricmc/fabric/api/transfer/v1/item/ItemVariant typeHolder()Lnet/minecraft/core/Holder;
+net/fabricmc/fabric/api/transfer/v1/item/ItemVariant withComponents(Lnet/minecraft/core/component/DataComponentPatch;)Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;
+net/fabricmc/fabric/api/transfer/v1/item/ItemVariant withComponents(Lnet/minecraft/core/component/DataComponentPatch;)Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;
+net/fabricmc/fabric/api/transfer/v1/item/PlayerInventoryStorage class
+net/fabricmc/fabric/api/transfer/v1/item/PlayerInventoryStorage drop(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)V
+net/fabricmc/fabric/api/transfer/v1/item/PlayerInventoryStorage drop(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;JZLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)V
+net/fabricmc/fabric/api/transfer/v1/item/PlayerInventoryStorage drop(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;JZZLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)V
+net/fabricmc/fabric/api/transfer/v1/item/PlayerInventoryStorage getHandSlot(Lnet/minecraft/world/InteractionHand;)Lnet/fabricmc/fabric/api/transfer/v1/storage/base/SingleSlotStorage;
+net/fabricmc/fabric/api/transfer/v1/item/PlayerInventoryStorage insert(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/item/PlayerInventoryStorage insert(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/item/PlayerInventoryStorage offer(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/item/PlayerInventoryStorage offerOrDrop(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)V
+net/fabricmc/fabric/api/transfer/v1/item/PlayerInventoryStorage static getCursorStorage(Lnet/minecraft/world/inventory/AbstractContainerMenu;)Lnet/fabricmc/fabric/api/transfer/v1/storage/base/SingleSlotStorage;
+net/fabricmc/fabric/api/transfer/v1/item/PlayerInventoryStorage static of(Lnet/minecraft/world/entity/player/Inventory;)Lnet/fabricmc/fabric/api/transfer/v1/item/PlayerInventoryStorage;
+net/fabricmc/fabric/api/transfer/v1/item/PlayerInventoryStorage static of(Lnet/minecraft/world/entity/player/Player;)Lnet/fabricmc/fabric/api/transfer/v1/item/PlayerInventoryStorage;
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleItemStorage <init>()V
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleItemStorage class
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleItemStorage protected getBlankVariant()Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleItemStorage protected getBlankVariant()Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleItemStorage readValue(Lnet/minecraft/world/level/storage/ValueInput;)V
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleItemStorage writeValue(Lnet/minecraft/world/level/storage/ValueOutput;)V
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage <init>()V
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage class
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage extract(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage extract(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage getAmount()J
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage getCapacity()J
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage getResource()Ljava/lang/Object;
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage getResource()Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage insert(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage insert(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage isResourceBlank()Z
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage protected canExtract(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;)Z
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage protected canInsert(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;)Z
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage protected createSnapshot()Ljava/lang/Object;
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage protected createSnapshot()Lnet/minecraft/world/item/ItemStack;
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage protected getCapacity(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;)I
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage protected getStack()Lnet/minecraft/world/item/ItemStack;
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage protected readSnapshot(Ljava/lang/Object;)V
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage protected readSnapshot(Lnet/minecraft/world/item/ItemStack;)V
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage protected setStack(Lnet/minecraft/world/item/ItemStack;)V
+net/fabricmc/fabric/api/transfer/v1/item/base/SingleStackStorage toString()Ljava/lang/String;
+net/fabricmc/fabric/api/transfer/v1/storage/SlottedStorage class
+net/fabricmc/fabric/api/transfer/v1/storage/SlottedStorage getSlot(I)Lnet/fabricmc/fabric/api/transfer/v1/storage/base/SingleSlotStorage;
+net/fabricmc/fabric/api/transfer/v1/storage/SlottedStorage getSlotCount()I
+net/fabricmc/fabric/api/transfer/v1/storage/SlottedStorage getSlots()Ljava/util/List;
+net/fabricmc/fabric/api/transfer/v1/storage/Storage class
+net/fabricmc/fabric/api/transfer/v1/storage/Storage extract(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/Storage getVersion()J
+net/fabricmc/fabric/api/transfer/v1/storage/Storage insert(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/Storage iterator()Ljava/util/Iterator;
+net/fabricmc/fabric/api/transfer/v1/storage/Storage nonEmptyIterator()Ljava/util/Iterator;
+net/fabricmc/fabric/api/transfer/v1/storage/Storage nonEmptyViews()Ljava/lang/Iterable;
+net/fabricmc/fabric/api/transfer/v1/storage/Storage static asClass()Ljava/lang/Class;
+net/fabricmc/fabric/api/transfer/v1/storage/Storage static empty()Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;
+net/fabricmc/fabric/api/transfer/v1/storage/Storage supportsExtraction()Z
+net/fabricmc/fabric/api/transfer/v1/storage/Storage supportsInsertion()Z
+net/fabricmc/fabric/api/transfer/v1/storage/StoragePreconditions class
+net/fabricmc/fabric/api/transfer/v1/storage/StoragePreconditions static notBlank(Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;)V
+net/fabricmc/fabric/api/transfer/v1/storage/StoragePreconditions static notBlankNotNegative(Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;J)V
+net/fabricmc/fabric/api/transfer/v1/storage/StoragePreconditions static notNegative(J)V
+net/fabricmc/fabric/api/transfer/v1/storage/StorageUtil class
+net/fabricmc/fabric/api/transfer/v1/storage/StorageUtil static extractAny(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)Lnet/fabricmc/fabric/api/transfer/v1/storage/base/ResourceAmount;
+net/fabricmc/fabric/api/transfer/v1/storage/StorageUtil static findExtractableContent(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;Ljava/util/function/Predicate;Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)Lnet/fabricmc/fabric/api/transfer/v1/storage/base/ResourceAmount;
+net/fabricmc/fabric/api/transfer/v1/storage/StorageUtil static findExtractableContent(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)Lnet/fabricmc/fabric/api/transfer/v1/storage/base/ResourceAmount;
+net/fabricmc/fabric/api/transfer/v1/storage/StorageUtil static findExtractableResource(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;Ljava/util/function/Predicate;Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)Ljava/lang/Object;
+net/fabricmc/fabric/api/transfer/v1/storage/StorageUtil static findExtractableResource(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)Ljava/lang/Object;
+net/fabricmc/fabric/api/transfer/v1/storage/StorageUtil static findStoredResource(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;)Ljava/lang/Object;
+net/fabricmc/fabric/api/transfer/v1/storage/StorageUtil static findStoredResource(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;Ljava/util/function/Predicate;)Ljava/lang/Object;
+net/fabricmc/fabric/api/transfer/v1/storage/StorageUtil static getRedstoneSignal(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;)I
+net/fabricmc/fabric/api/transfer/v1/storage/StorageUtil static insertStacking(Ljava/util/List;Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/StorageUtil static move(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;Ljava/util/function/Predicate;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/StorageUtil static simulateExtract(Ljava/lang/Object;Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/StorageUtil static simulateExtract(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/StorageUtil static simulateExtract(Lnet/fabricmc/fabric/api/transfer/v1/storage/StorageView;Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/StorageUtil static simulateInsert(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/StorageUtil static tryInsertStacking(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/StorageView class
+net/fabricmc/fabric/api/transfer/v1/storage/StorageView extract(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/StorageView getAmount()J
+net/fabricmc/fabric/api/transfer/v1/storage/StorageView getCapacity()J
+net/fabricmc/fabric/api/transfer/v1/storage/StorageView getResource()Ljava/lang/Object;
+net/fabricmc/fabric/api/transfer/v1/storage/StorageView getUnderlyingView()Lnet/fabricmc/fabric/api/transfer/v1/storage/StorageView;
+net/fabricmc/fabric/api/transfer/v1/storage/StorageView isResourceBlank()Z
+net/fabricmc/fabric/api/transfer/v1/storage/TransferVariant class
+net/fabricmc/fabric/api/transfer/v1/storage/TransferVariant componentsMatch(Lnet/minecraft/core/component/DataComponentPatch;)Z
+net/fabricmc/fabric/api/transfer/v1/storage/TransferVariant getComponents()Lnet/minecraft/core/component/DataComponentMap;
+net/fabricmc/fabric/api/transfer/v1/storage/TransferVariant getComponentsPatch()Lnet/minecraft/core/component/DataComponentPatch;
+net/fabricmc/fabric/api/transfer/v1/storage/TransferVariant getObject()Ljava/lang/Object;
+net/fabricmc/fabric/api/transfer/v1/storage/TransferVariant hasComponents()Z
+net/fabricmc/fabric/api/transfer/v1/storage/TransferVariant isBlank()Z
+net/fabricmc/fabric/api/transfer/v1/storage/TransferVariant isOf(Ljava/lang/Object;)Z
+net/fabricmc/fabric/api/transfer/v1/storage/TransferVariant withComponents(Lnet/minecraft/core/component/DataComponentPatch;)Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;
+net/fabricmc/fabric/api/transfer/v1/storage/base/BlankVariantView <init>(Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;J)V
+net/fabricmc/fabric/api/transfer/v1/storage/base/BlankVariantView class
+net/fabricmc/fabric/api/transfer/v1/storage/base/BlankVariantView extract(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/BlankVariantView extract(Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/BlankVariantView getAmount()J
+net/fabricmc/fabric/api/transfer/v1/storage/base/BlankVariantView getCapacity()J
+net/fabricmc/fabric/api/transfer/v1/storage/base/BlankVariantView getResource()Ljava/lang/Object;
+net/fabricmc/fabric/api/transfer/v1/storage/base/BlankVariantView getResource()Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;
+net/fabricmc/fabric/api/transfer/v1/storage/base/BlankVariantView isResourceBlank()Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/CombinedSlottedStorage <init>(Ljava/util/List;)V
+net/fabricmc/fabric/api/transfer/v1/storage/base/CombinedSlottedStorage class
+net/fabricmc/fabric/api/transfer/v1/storage/base/CombinedSlottedStorage getSlot(I)Lnet/fabricmc/fabric/api/transfer/v1/storage/base/SingleSlotStorage;
+net/fabricmc/fabric/api/transfer/v1/storage/base/CombinedSlottedStorage getSlotCount()I
+net/fabricmc/fabric/api/transfer/v1/storage/base/CombinedSlottedStorage toString()Ljava/lang/String;
+net/fabricmc/fabric/api/transfer/v1/storage/base/CombinedStorage <init>(Ljava/util/List;)V
+net/fabricmc/fabric/api/transfer/v1/storage/base/CombinedStorage class
+net/fabricmc/fabric/api/transfer/v1/storage/base/CombinedStorage extract(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/CombinedStorage field parts Ljava/util/List;
+net/fabricmc/fabric/api/transfer/v1/storage/base/CombinedStorage insert(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/CombinedStorage iterator()Ljava/util/Iterator;
+net/fabricmc/fabric/api/transfer/v1/storage/base/CombinedStorage supportsExtraction()Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/CombinedStorage supportsInsertion()Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/CombinedStorage toString()Ljava/lang/String;
+net/fabricmc/fabric/api/transfer/v1/storage/base/ExtractionOnlyStorage class
+net/fabricmc/fabric/api/transfer/v1/storage/base/ExtractionOnlyStorage insert(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/ExtractionOnlyStorage supportsInsertion()Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage <init>(Ljava/util/function/Supplier;)V
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage <init>(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;)V
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage class
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage extract(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage getVersion()J
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage insert(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage iterator()Ljava/util/Iterator;
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage protected canExtract(Ljava/lang/Object;)Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage protected canInsert(Ljava/lang/Object;)Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage protected field backingStorage Ljava/util/function/Supplier;
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage static extractOnlyOf(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;)Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage static insertOnlyOf(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;)Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage static of(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;ZZ)Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage static readOnlyOf(Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;)Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage supportsExtraction()Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage supportsInsertion()Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/FilteringStorage toString()Ljava/lang/String;
+net/fabricmc/fabric/api/transfer/v1/storage/base/InsertionOnlyStorage class
+net/fabricmc/fabric/api/transfer/v1/storage/base/InsertionOnlyStorage extract(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/InsertionOnlyStorage iterator()Ljava/util/Iterator;
+net/fabricmc/fabric/api/transfer/v1/storage/base/InsertionOnlyStorage supportsExtraction()Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/ResourceAmount <init>(Ljava/lang/Object;J)V
+net/fabricmc/fabric/api/transfer/v1/storage/base/ResourceAmount amount()J
+net/fabricmc/fabric/api/transfer/v1/storage/base/ResourceAmount class
+net/fabricmc/fabric/api/transfer/v1/storage/base/ResourceAmount equals(Ljava/lang/Object;)Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/ResourceAmount hashCode()I
+net/fabricmc/fabric/api/transfer/v1/storage/base/ResourceAmount resource()Ljava/lang/Object;
+net/fabricmc/fabric/api/transfer/v1/storage/base/ResourceAmount toString()Ljava/lang/String;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SidedStorageBlockEntity class
+net/fabricmc/fabric/api/transfer/v1/storage/base/SidedStorageBlockEntity getFluidStorage(Lnet/minecraft/core/Direction;)Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SidedStorageBlockEntity getItemStorage(Lnet/minecraft/core/Direction;)Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleSlotStorage class
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleSlotStorage getSlot(I)Lnet/fabricmc/fabric/api/transfer/v1/storage/base/SingleSlotStorage;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleSlotStorage getSlotCount()I
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleSlotStorage iterator()Ljava/util/Iterator;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage <init>(Lnet/fabricmc/fabric/api/transfer/v1/context/ContainerItemContext;)V
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage class
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage extract(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage extract(Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage getAmount()J
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage getCapacity()J
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage getResource()Ljava/lang/Object;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage getResource()Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage insert(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage insert(Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage isResourceBlank()Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage protected canExtract(Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;)Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage protected canInsert(Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;)Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage protected getAmount(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage protected getBlankResource()Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage protected getCapacity(Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage protected getResource(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;)Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage protected getUpdatedVariant(Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;J)Lnet/fabricmc/fabric/api/transfer/v1/item/ItemVariant;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage supportsExtraction()Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage supportsInsertion()Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantItemStorage toString()Ljava/lang/String;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage <init>()V
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage class
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage extract(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage extract(Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage field amount J
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage field variant Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage getAmount()J
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage getCapacity()J
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage getResource()Ljava/lang/Object;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage getResource()Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage insert(Ljava/lang/Object;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage insert(Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;JLnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage isResourceBlank()Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage protected canExtract(Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;)Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage protected canInsert(Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;)Z
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage protected createSnapshot()Ljava/lang/Object;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage protected createSnapshot()Lnet/fabricmc/fabric/api/transfer/v1/storage/base/ResourceAmount;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage protected getBlankVariant()Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage protected getCapacity(Lnet/fabricmc/fabric/api/transfer/v1/storage/TransferVariant;)J
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage protected readSnapshot(Ljava/lang/Object;)V
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage protected readSnapshot(Lnet/fabricmc/fabric/api/transfer/v1/storage/base/ResourceAmount;)V
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage static readValue(Lnet/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage;Lcom/mojang/serialization/Codec;Ljava/util/function/Supplier;Lnet/minecraft/world/level/storage/ValueInput;)V
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage static writeValue(Lnet/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage;Lcom/mojang/serialization/Codec;Lnet/minecraft/world/level/storage/ValueOutput;)V
+net/fabricmc/fabric/api/transfer/v1/storage/base/SingleVariantStorage toString()Ljava/lang/String;
+net/fabricmc/fabric/api/transfer/v1/transaction/Transaction abort()V
+net/fabricmc/fabric/api/transfer/v1/transaction/Transaction class
+net/fabricmc/fabric/api/transfer/v1/transaction/Transaction close()V
+net/fabricmc/fabric/api/transfer/v1/transaction/Transaction commit()V
+net/fabricmc/fabric/api/transfer/v1/transaction/Transaction static getCurrentUnsafe()Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;
+net/fabricmc/fabric/api/transfer/v1/transaction/Transaction static getLifecycle()Lnet/fabricmc/fabric/api/transfer/v1/transaction/Transaction$Lifecycle;
+net/fabricmc/fabric/api/transfer/v1/transaction/Transaction static isOpen()Z
+net/fabricmc/fabric/api/transfer/v1/transaction/Transaction static openNested(Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)Lnet/fabricmc/fabric/api/transfer/v1/transaction/Transaction;
+net/fabricmc/fabric/api/transfer/v1/transaction/Transaction static openOuter()Lnet/fabricmc/fabric/api/transfer/v1/transaction/Transaction;
+net/fabricmc/fabric/api/transfer/v1/transaction/Transaction$Lifecycle class
+net/fabricmc/fabric/api/transfer/v1/transaction/Transaction$Lifecycle static field CLOSING Lnet/fabricmc/fabric/api/transfer/v1/transaction/Transaction$Lifecycle;
+net/fabricmc/fabric/api/transfer/v1/transaction/Transaction$Lifecycle static field NONE Lnet/fabricmc/fabric/api/transfer/v1/transaction/Transaction$Lifecycle;
+net/fabricmc/fabric/api/transfer/v1/transaction/Transaction$Lifecycle static field OPEN Lnet/fabricmc/fabric/api/transfer/v1/transaction/Transaction$Lifecycle;
+net/fabricmc/fabric/api/transfer/v1/transaction/Transaction$Lifecycle static field OUTER_CLOSING Lnet/fabricmc/fabric/api/transfer/v1/transaction/Transaction$Lifecycle;
+net/fabricmc/fabric/api/transfer/v1/transaction/Transaction$Lifecycle static valueOf(Ljava/lang/String;)Lnet/fabricmc/fabric/api/transfer/v1/transaction/Transaction$Lifecycle;
+net/fabricmc/fabric/api/transfer/v1/transaction/Transaction$Lifecycle static values()[Lnet/fabricmc/fabric/api/transfer/v1/transaction/Transaction$Lifecycle;
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext addCloseCallback(Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$CloseCallback;)V
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext addOuterCloseCallback(Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$OuterCloseCallback;)V
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext class
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext getOpenTransaction(I)Lnet/fabricmc/fabric/api/transfer/v1/transaction/Transaction;
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext nestingDepth()I
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext openNested()Lnet/fabricmc/fabric/api/transfer/v1/transaction/Transaction;
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$CloseCallback class
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$CloseCallback onClose(Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$Result;)V
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$OuterCloseCallback afterOuterClose(Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$Result;)V
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$OuterCloseCallback class
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$Result class
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$Result static field ABORTED Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$Result;
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$Result static field COMMITTED Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$Result;
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$Result static valueOf(Ljava/lang/String;)Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$Result;
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$Result static values()[Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$Result;
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$Result wasAborted()Z
+net/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$Result wasCommitted()Z
+net/fabricmc/fabric/api/transfer/v1/transaction/base/SnapshotParticipant <init>()V
+net/fabricmc/fabric/api/transfer/v1/transaction/base/SnapshotParticipant afterOuterClose(Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$Result;)V
+net/fabricmc/fabric/api/transfer/v1/transaction/base/SnapshotParticipant class
+net/fabricmc/fabric/api/transfer/v1/transaction/base/SnapshotParticipant onClose(Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext$Result;)V
+net/fabricmc/fabric/api/transfer/v1/transaction/base/SnapshotParticipant protected createSnapshot()Ljava/lang/Object;
+net/fabricmc/fabric/api/transfer/v1/transaction/base/SnapshotParticipant protected onFinalCommit()V
+net/fabricmc/fabric/api/transfer/v1/transaction/base/SnapshotParticipant protected readSnapshot(Ljava/lang/Object;)V
+net/fabricmc/fabric/api/transfer/v1/transaction/base/SnapshotParticipant protected releaseSnapshot(Ljava/lang/Object;)V
+net/fabricmc/fabric/api/transfer/v1/transaction/base/SnapshotParticipant updateSnapshots(Lnet/fabricmc/fabric/api/transfer/v1/transaction/TransactionContext;)V

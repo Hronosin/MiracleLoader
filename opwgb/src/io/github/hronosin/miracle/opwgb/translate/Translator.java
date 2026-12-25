@@ -75,6 +75,135 @@ public final class Translator {
     }
 
     public static Result translate(String file, byte[] bytes, Function<String, byte[]> game) throws IOException {
+        return translate(file, bytes, game, null, null);
+    }
+
+    /**
+     * The reader's word on a jar, made the translator's: each of the translator's own problems put
+     * where it is (the mixin's item it's about turned "not yet", or a new item), so that what exhume
+     * says can't drift from what translating finds. What Fabric API and the stand-ins lack stays
+     * the reader's to say (its API lines). Nested jars are each agreed on by {@link Dig#jar}.
+     */
+    public static Dig.Jar agree(Dig.Jar read, String file, byte[] bytes, Function<String, byte[]> game) throws IOException {
+        if (standIns() == null) {
+            return read;                        // without OPWGB's stand-ins, translating would find what isn't so
+        }
+        List<Mixins.Problem> own = new ArrayList<>();
+        translate(file, bytes, game, read, own);
+        if (own.isEmpty()) {
+            return read;
+        }
+        List<Dig.Item> issues = new ArrayList<>(read.issues());
+        List<Dig.Mixin> mixins = new ArrayList<>();
+        for (Dig.Mixin m : read.mixins()) {
+            String internal = m.name().replace('.', '/');
+            List<Dig.Item> items = new ArrayList<>(m.items());
+            for (Mixins.Problem p : own) {
+                if (internal.equals(p.mixin())) {
+                    place(items, p.text());
+                }
+            }
+            mixins.add(new Dig.Mixin(m.name(), m.side(), m.targets(), m.accessor(), List.copyOf(items)));
+        }
+        for (Mixins.Problem p : own) {
+            if (p.mixin() == null || read.mixins().stream().noneMatch(m -> m.name().replace('.', '/').equals(p.mixin()))) {
+                Dig.Item i = new Dig.Item("translating", p.mixin() == null ? "" : p.mixin().replace('/', '.'), "", Dig.Verdict.NEEDS, p.text());
+                if (!issues.contains(i)) {
+                    issues.add(i);
+                }
+            }
+        }
+        return new Dig.Jar(read.file(), read.id(), read.version(), read.minecraft(), read.depends(), read.entrypoints(), read.configs(),
+                List.copyOf(mixins), read.apis(), read.accessWidener(), read.intermediary(), List.copyOf(issues), read.nested());
+    }
+
+    /**
+     * A translator's problem put on the item it's about: "@Kind handler: why" on the handler's items,
+     * "abstract method name ..." and "static name ..." on the method's; those not yet already keep
+     * the reader's why. None: a new item.
+     */
+    private static void place(List<Dig.Item> items, String text) {
+        String head = text.startsWith("@") && text.contains(": ") ? text.substring(0, text.indexOf(": ")) : text;
+        String why = head.equals(text) ? text : text.substring(head.length() + 2);
+        java.util.regex.Matcher method = java.util.regex.Pattern.compile("^(?:abstract method|static) (\\S+) ").matcher(text);
+        String name = text.startsWith("@") ? head.substring(head.indexOf(' ') + 1).strip() : method.find() ? method.group(1) : null;
+        boolean placed = false;
+        for (int k = 0; k < items.size(); k++) {
+            Dig.Item i = items.get(k);
+            boolean kind = text.startsWith("@") ? kind(text, head, i.what()) : i.what().endsWith("method");
+            if (name != null && kind && name.equals(i.member())) {
+                placed = true;
+                if (i.verdict() != Dig.Verdict.NEEDS) {
+                    items.set(k, new Dig.Item(i.what(), i.member(), i.target(), Dig.Verdict.NEEDS, why));
+                }
+            }
+        }
+        if (!placed) {
+            items.add(new Dig.Item("translating", "", "", Dig.Verdict.NEEDS, text));
+        }
+    }
+
+    /**
+     * Whether a mod (nested or not) is translated, as the loader goes: not Fabric Loader, MixinExtras
+     * or Fabric API's modules that Miracle Embroidery stands in for (only those it leaves to Fabric API).
+     */
+    public static boolean translated(String id, byte[] bytes) throws IOException {
+        return !Nested.provided(id) || Nested.fabricApiModule(id) && Nested.borrowed(id, bytes);
+    }
+
+    /** Whether OPWGB's jar has a class (a stand-in): {@link Dig#STAND_INS}' word when the jar isn't in sight. */
+    public static boolean standsIn(String internal) {
+        ClassLoader l = standIns();
+        return l != null ? l.getResource(internal + ".class") != null : Dig.STAND_INS.contains(internal);
+    }
+
+    /** A class OPWGB's jar has, and the translator's own copy elsewhere (miracle.jar's, for exhume) hasn't. */
+    private static final String OPWGB_MARK = "io/github/hronosin/miracle/opwgb/run/Translated.class";
+    private static volatile Object standIns;
+
+    /**
+     * Where the stand-ins are, that translating checks a mod against: the translator's own class
+     * loader, in OPWGB's jar; elsewhere (exhume, in miracle.jar) OPWGB's and Miracle Embroidery's
+     * jars next to the one it's loaded from. Null when there are none to be found.
+     */
+    static ClassLoader standIns() {
+        Object s = standIns;
+        if (s == null) {
+            ClassLoader own = Translator.class.getClassLoader();
+            s = own.getResource(OPWGB_MARK) != null ? own : Boolean.FALSE;
+            try {
+                if (s == Boolean.FALSE && Translator.class.getProtectionDomain().getCodeSource() != null) {
+                    Path self = Path.of(Translator.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+                    Path opwgb = self.resolveSibling("opwgb.jar");
+                    Path embroidery = self.resolveSibling("miracle-embroidery.jar");
+                    if (Files.isRegularFile(opwgb)) {
+                        List<java.net.URL> urls = new ArrayList<>(List.of(opwgb.toUri().toURL()));
+                        if (Files.isRegularFile(embroidery)) {
+                            urls.add(embroidery.toUri().toURL());
+                        }
+                        s = new java.net.URLClassLoader(urls.toArray(java.net.URL[]::new), ClassLoader.getPlatformClassLoader());
+                    }
+                }
+            } catch (java.net.URISyntaxException | IOException | RuntimeException e) {
+                // nowhere to look: no stand-ins
+            }
+            standIns = s;
+        }
+        return s instanceof ClassLoader l ? l : null;
+    }
+
+    /** Whether the item is of the problem's kind: "@Inject x" is an "@Inject@HEAD ..." item's. */
+    private static boolean kind(String text, String head, String what) {
+        if (head.indexOf(' ') < 0) {
+            return true;
+        }
+        String k = head.substring(0, head.indexOf(' '));
+        k = k.indexOf('@', 1) > 0 ? k.substring(0, k.indexOf('@', 1)) : k;
+        return what.equals(k) || what.startsWith(k + "@") || what.startsWith(k + " ");
+    }
+
+    static Result translate(String file, byte[] bytes, Function<String, byte[]> game, Dig.Jar read, List<Mixins.Problem> located)
+            throws IOException {
         Map<String, byte[]> entries = new LinkedHashMap<>();
         try (ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(bytes))) {
             for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
@@ -107,7 +236,7 @@ public final class Translator {
         }
 
         // what the reader says is missing
-        Dig.Jar dug = Dig.jar(file, bytes, game);
+        Dig.Jar dug = read != null ? read : Dig.read(file, bytes, game);
         for (Dig.Item i : dug.issues()) {
             if (i.verdict() == Dig.Verdict.NEEDS) {
                 problems.add(i.what() + " " + i.member() + ": " + i.rgct());
@@ -126,7 +255,7 @@ public final class Translator {
         Set<String> fabricApi = new TreeSet<>();
         Set<String> fabricApiMissing = new TreeSet<>();
         Set<String> missing = new TreeSet<>();
-        ClassLoader own = Translator.class.getClassLoader();
+        ClassLoader own = standIns() != null ? standIns() : Translator.class.getClassLoader();
         boolean embroidery = own.getResource(EMBROIDERY_MARK) != null;
         dug.apis().forEach((who, classes) -> {
             boolean api = who.startsWith("Fabric API");
@@ -153,6 +282,9 @@ public final class Translator {
             if (!members.isEmpty()) {
                 problems.add("it calls " + String.join(", ", members) + ", which " + (fabricApi.isEmpty() ? "OPWGB" : "OPWGB and Miracle Embroidery")
                         + " don't stand in for yet");
+                if (located != null) {
+                    located.add(new Mixins.Problem(null, problems.getLast()));
+                }
             }
         }
         if (embroidery) {
@@ -229,6 +361,13 @@ public final class Translator {
             }
         }
         Mixins mixins = new Mixins(new Game(entries, game), id, grafts);
+        mixins.mixinNames(todo.stream().filter(t -> t[0].equals("mixin")).map(t -> (String) t[1]).toList());
+        for (Object[] t : todo) {
+            // what each class mixin adds to its targets, first: another's injection may go into it, as under Mixin
+            if (t[0].equals("mixin") && !((Dig.Mixin) t[4]).accessor()) {
+                mixins.grafting((String) t[1], (byte[]) t[2], ((Dig.Mixin) t[4]).targets());
+            }
+        }
         for (Object[] t : todo) {
             if (t[0].equals("config")) {
                 mixins.plan.add(String.join("\t", "config", (String) t[1], (String) t[2], t[3] == null ? "-" : (String) t[3]));
@@ -247,8 +386,21 @@ public final class Translator {
             }
         });
         problems.addAll(mixins.problems);
+        if (located != null) {
+            located.addAll(mixins.located);
+        }
         plan.addAll(mixins.opens);
         plan.addAll(mixins.plan);
+        // the plan put to a scratch RGCT, as the game will put it: what RGCT refuses is a problem now, not in the game
+        Map<String, byte[]> classes = new LinkedHashMap<>(entries);
+        classes.putAll(mixins.classes);
+        for (Mixins.Problem p : Install.problems(Install.check(id, plan, classes))) {
+            String m = p.mixin() == null ? "" : p.mixin().substring(p.mixin().lastIndexOf('/') + 1) + ": ";
+            problems.add(m + p.text());
+            if (located != null) {
+                located.add(p);
+            }
+        }
         if (!problems.isEmpty()) {
             return new Result(id, name, version, entries, problems.stream().distinct().toList());
         }

@@ -70,6 +70,22 @@ final class Handler {
         }
     }
 
+    private volatile Class<?> type;
+
+    /** A class by its binary name, as the handler's class loader sees it: found once, kept (one per handler). */
+    Class<?> type(String binary) {
+        Class<?> t = type;
+        if (t == null) {
+            try {
+                t = Class.forName(binary, false, loader);
+            } catch (ClassNotFoundException e) {
+                throw new IllegalStateException("OPWGB: " + where + ": can't find " + binary, e);
+            }
+            type = t;
+        }
+        return t;
+    }
+
     @Override
     public String toString() {
         return owner + "." + name + desc;

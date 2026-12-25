@@ -1,0 +1,7 @@
+# Fabric API's modules Miracle Embroidery brings whole: every public member, with Fabric's behaviour.
+# FabricLoader.isModLoaded answers true for these ids while Embroidery is loaded (mods ask, as Lithium
+# asks for fabric-transfer-api-v1 before it lets hoppers move into any storage).
+fabric-lifecycle-events-v1
+fabric-events-interaction-v0
+fabric-api-lookup-api-v1
+fabric-transfer-api-v1

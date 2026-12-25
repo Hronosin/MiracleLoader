@@ -59,12 +59,23 @@ public class Sermons {
 
     /** Tells whoever ran the command something, in white. Not broadcast to operators. */
     public static void reply(CommandSourceStack source, String message) {
-        source.sendSuccess(() -> Component.literal(message), false);
+        Lectern.reply(source, message);
     }
 
     /** Tells whoever ran the command that it didn't work out, in red. */
     public static void rebuke(CommandSourceStack source, String message) {
-        source.sendFailure(Component.literal(message));
+        Lectern.rebuke(source, message);
+    }
+
+    /** What reads as a word, apart: Java checking it would load the game's chat classes with Sermons, inside transform(). */
+    private static final class Lectern {
+        static void reply(CommandSourceStack source, String message) {
+            source.sendSuccess(() -> Component.literal(message), false);
+        }
+
+        static void rebuke(CommandSourceStack source, String message) {
+            source.sendFailure(Component.literal(message));
+        }
     }
 
     /** Startup: every command tree the game builds gets this mod's sermons. */
