@@ -670,6 +670,10 @@ final class Mixins {
 
     void classMixin(String name, byte[] bytes, String side, List<String> targets, int defaultRequire) {
         ClassModel cm = ClassFile.of().parse(bytes);
+        if (io.github.hronosin.miracle.opwgb.read.EnumMixin.is(cm)) {
+            enumMixin(name, cm, side, targets);
+            return;
+        }
         String baseTag = tagOf(name);
         tag = baseTag;
         targetCount = targets.size();
@@ -734,6 +738,98 @@ final class Mixins {
                 soleGraft.put(name, grafts.getFirst());
             }
         }
+    }
+
+    // --- an enum mixin (since OPWGB 1.11) -----------------------------------------------------------
+
+    /**
+     * An enum mixin: each constant an {@code enum} plan line (RGCT's {@code enumConstant} on the
+     * target), its other arguments made by a static method {@code <prefix>enum$<NAME>} the mixin
+     * class becomes a holder of (nothing else is left of it: under Mixin it was merged away).
+     */
+    private void enumMixin(String name, ClassModel cm, String side, List<String> targets) {
+        io.github.hronosin.miracle.opwgb.read.EnumMixin.Result r = io.github.hronosin.miracle.opwgb.read.EnumMixin.read(cm);
+        if (r.problem() != null) {
+            problem(name, "an enum mixin: " + r.problem());
+            return;
+        }
+        if (targets.size() != 1) {
+            problem(name, "an enum mixin of " + targets.size() + " targets: not yet");
+            return;
+        }
+        String t = targets.getFirst();
+        if (game.known()) {
+            Optional<ClassModel> tm = game.get(t);
+            if (tm.isEmpty()) {
+                if (t.startsWith("net/minecraft/") || t.startsWith("com/mojang/")) {
+                    problem(name, "the game has no " + dots(t));
+                }
+                return;                 // another mod's enum: it stays out
+            }
+            if (!tm.get().flags().has(AccessFlag.ENUM)) {
+                problem(name, "an enum mixin into " + dots(t) + ", which isn't an enum");
+                return;
+            }
+            for (io.github.hronosin.miracle.opwgb.read.EnumMixin.Constant c : r.constants()) {
+                if (game.method(t, "<init>", c.constructor()).isEmpty()) {
+                    problem(name, "constant " + c.name() + " is made with a constructor " + c.constructor() + " the game's "
+                            + dots(t) + " hasn't got");
+                    return;
+                }
+            }
+        }
+        List<String> lines = new ArrayList<>();
+        lines.add(String.join("\t", "mixin", dots(name), side, dots(t), "-"));
+        byte[] holder = cf.build(ClassDesc.ofInternalName(name), cb -> {
+            cb.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL | ClassFile.ACC_SUPER);
+            cb.withSuperclass(ConstantDescs.CD_Object);
+            for (io.github.hronosin.miracle.opwgb.read.EnumMixin.Constant c : r.constants()) {
+                String method = prefix + "enum$" + c.name();
+                lines.add(String.join("\t", "enum", dots(t), c.name(), c.constructor(), dots(name), method));
+                MethodTypeDesc ctor = MethodTypeDesc.ofDescriptor(c.constructor());
+                cb.withMethodBody(method, MethodTypeDesc.of(ConstantDescs.CD_Object.arrayType()),
+                        ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC, b -> enumArguments(b, c, ctor));
+            }
+        });
+        classes.put(name + ".class", holder);
+        reaches(holder);
+        plan.addAll(lines);
+    }
+
+    /** The constant's arguments after its name and ordinal, as the mixin made them, boxed into one array. */
+    private static void enumArguments(CodeBuilder b, io.github.hronosin.miracle.opwgb.read.EnumMixin.Constant c, MethodTypeDesc ctor) {
+        c.arguments().forEach(b::with);
+        int n = ctor.parameterCount() - 2;
+        int[] slots = new int[n];
+        for (int i = 0; i < n; i++) {
+            slots[i] = b.allocateLocal(TypeKind.from(ctor.parameterType(i + 2)));
+        }
+        for (int i = n - 1; i >= 0; i--) {
+            b.storeLocal(TypeKind.from(ctor.parameterType(i + 2)), slots[i]);
+        }
+        b.loadConstant(n);
+        b.anewarray(ConstantDescs.CD_Object);
+        for (int i = 0; i < n; i++) {
+            ClassDesc type = ctor.parameterType(i + 2);
+            b.dup();
+            b.loadConstant(i);
+            b.loadLocal(TypeKind.from(type), slots[i]);
+            if (type.isPrimitive()) {
+                ClassDesc box = switch (type.descriptorString()) {
+                    case "Z" -> ConstantDescs.CD_Boolean;
+                    case "C" -> ConstantDescs.CD_Character;
+                    case "B" -> ConstantDescs.CD_Byte;
+                    case "S" -> ConstantDescs.CD_Short;
+                    case "I" -> ConstantDescs.CD_Integer;
+                    case "J" -> ConstantDescs.CD_Long;
+                    case "F" -> ConstantDescs.CD_Float;
+                    default -> ConstantDescs.CD_Double;
+                };
+                b.invokestatic(box, "valueOf", MethodTypeDesc.of(box, type));
+            }
+            b.aastore();
+        }
+        b.areturn();
     }
 
     private Parts parts(String name, ClassModel cm) {
@@ -1444,8 +1540,10 @@ final class Mixins {
                 pending = null;
                 continue;
             }
-            if (e instanceof LoadInstruction || e instanceof StoreInstruction || e instanceof BranchInstruction
-                    || e instanceof ReturnInstruction || e instanceof ThrowInstruction) {
+            // the object itself (an inner class made with it, say) is the egg's own: it hatches on the object
+            boolean self = e instanceof LoadInstruction li && li.slot() == 0 && li.typeKind() == TypeKind.REFERENCE;
+            if (!self && (e instanceof LoadInstruction || e instanceof StoreInstruction || e instanceof BranchInstruction
+                    || e instanceof ReturnInstruction || e instanceof ThrowInstruction)) {
                 problem(m, "its constructor gives a field a first value worked out from other things: not yet");
                 return out;
             }
@@ -1686,11 +1784,12 @@ final class Mixins {
         }
         List<Sel> out = new ArrayList<>();
         if (name.isEmpty()) {
-            // "*": every method with code, as Mixin takes it: constructors and the static initializer aside
+            // "*": every method with code, constructors and the static initializer included, as Mixin's
+            // TargetSelectors takes them (since 1.43; before, they were left out); the injection drops
+            // the static ones for a handler that isn't
             game.get(t).ifPresent(c -> c.methods().forEach(mm -> {
-                String n = mm.methodName().stringValue();
-                if (!n.equals("<init>") && !n.equals("<clinit>") && mm.code().isPresent()) {
-                    out.add(new Sel(n, mm.methodType().stringValue()));
+                if (mm.code().isPresent()) {
+                    out.add(new Sel(mm.methodName().stringValue(), mm.methodType().stringValue()));
                 }
             }));
             return out;
@@ -1866,6 +1965,11 @@ final class Mixins {
                 continue;
             }
             List<Sel> found = select(t, sel);
+            if (every && self.equals("1")) {
+                // Mixin's TargetSelectors: a handler that isn't static takes none of the static methods "*" matches
+                found = found.stream().filter(x -> game.method(t, x.name(), x.desc())
+                        .map(gm -> !gm.flags().has(AccessFlag.STATIC)).orElse(true)).toList();
+            }
             if (every) {
                 // every method that has what the injection is at: Mixin's require counts them all
                 String av = atValue;
@@ -2089,6 +2193,19 @@ final class Mixins {
                                 call = asCall(pt);
                                 yield pt.after() ? "aftercall" : "call";
                             }
+                            case "CTOR_HEAD" -> {
+                                // Mixin's ConstructorHead (since 1.43): a method's head, a constructor's after its super(...) or this(...)
+                                if (!inject || !s.name().equals("<init>")) {
+                                    yield inject ? "head" : null;       // the reader said why, of a local
+                                }
+                                Init made = ctorHead(m, what, t, tm, args, require);
+                                if (made == null) {
+                                    yield null;
+                                }
+                                call = made.call();
+                                atNth = made.nth();
+                                yield "aftercall";
+                            }
                             default -> null;
                         };
                         if (where == null) {
@@ -2107,6 +2224,9 @@ final class Mixins {
                                         + " which Mixin refuses too (an @Inject in a constructor goes after it, unless unsafe)");
                                 continue;
                             }
+                        }
+                        if (pt == null) {
+                            call = asMade(tm, call, opcode);
                         }
                         List<Integer> spots = pt != null ? List.of(pt.index() + (pt.after() && pt.kind().equals("store") ? 1 : 0))
                                 : spots(tm, where, call, atNth);
@@ -2171,8 +2291,11 @@ final class Mixins {
                                 call == null ? "-" : call.desc(), String.valueOf(atNth), locals));
                     }
                     case "ModifyReturnValue" -> {
-                        if (params != 1) {
-                            problem(m, what + ": takes " + params + " values, not the one returned");
+                        // the value returned, then the method's first arguments if it takes them (Mixin's
+                        // Injector.validateParams: captureTargetArgs, a prefix of the target's)
+                        if (params < 1 || params - 1 > targetParams) {
+                            problem(m, what + ": takes " + params + " values, not the one returned and some of the method's "
+                                    + targetParams + " arguments");
                             continue;
                         }
                         String locals = resolve(m, what, tm, spots(tm, "return", null, -1), sugar);
@@ -2231,10 +2354,6 @@ final class Mixins {
                         }
                         boolean isStatic = tm != null ? tm.flags().has(AccessFlag.STATIC) : self.equals("0");
                         int n = td.parameterCount() + (isStatic ? 0 : 1);
-                        if (n > 9) {
-                            problem(m, what + ": a method of " + n + " values (RGCT's wraps go to 9)");
-                            continue;
-                        }
                         lines.add(String.join("\t", "wrap", s.name(), s.desc(), "method", "-", "-", "-", "-", "-1", String.valueOf(n),
                                 td.returnType().equals(ConstantDescs.CD_void) ? "1" : "0", isStatic ? "0" : "1",
                                 owner, hname, hdesc, self, "-"));
@@ -2251,6 +2370,9 @@ final class Mixins {
                             }
                             call = init.call();
                             atNth = init.nth();
+                        }
+                        if (pt == null) {
+                            call = asMade(tm, call, opcode);
                         }
                         if (call.kind().equals("store") || call.kind().equals("lambda") && !kind.equals("ModifyExpressionValue")) {
                             problem(m, what + ": the expression comes to " + (call.kind().equals("store") ? "a store to a local"
@@ -2316,10 +2438,6 @@ final class Mixins {
                         if (extra < 0 || extra > targetParams) {
                             problem(m, what + ": takes " + params + " values, which doesn't fit the call's " + n + " and the method's "
                                     + targetParams);
-                            continue;
-                        }
-                        if (n > 9) {
-                            problem(m, what + ": a call of " + n + " values (RGCT's wraps go to 9)");
                             continue;
                         }
                         int index = -1;
@@ -2676,6 +2794,74 @@ final class Mixins {
         return null;
     }
 
+    /**
+     * Where Mixin's {@code @At("CTOR_HEAD")} lands in a constructor (since 1.43), as its
+     * ConstructorHead finds it: {@code enforce=POST_DELEGATE}, right after the constructor's own
+     * super(...) or this(...); the default, right after the last constructor call of the class or
+     * its superclass in the constructor (Mixin's initialiser point: that's super(...) or this(...)
+     * unless the body makes one of them with a new), else after super(...)/this(...), else the head.
+     * Mixin's further step, after the stores to fields a mixin initialises, is moot here: such
+     * fields are eggs, hatched at their first read. {@code enforce=PRE_BODY} (after the field
+     * initialisers, by line numbers): not yet. Null, said, when it can't tell.
+     */
+    private Init ctorHead(String m, String what, String t, MethodModel tm, List<String> args, int require) {
+        String enforce = "DEFAULT";
+        for (String arg : args) {
+            if (arg.startsWith("enforce=")) {
+                enforce = arg.substring("enforce=".length());
+            }
+        }
+        if (!List.of("DEFAULT", "POST_DELEGATE").contains(enforce)) {
+            problem(m, what + ": @At(\"CTOR_HEAD\") with enforce=" + enforce);
+            return null;
+        }
+        if (tm == null || tm.code().isEmpty()) {
+            problem(m, what + ": CTOR_HEAD needs the game's constructor, to find its super(...) or this(...)");
+            return null;
+        }
+        String up = game.superOf(t);
+        List<CodeElement> code = tm.code().orElseThrow().elementList();
+        java.util.ArrayDeque<String> made = new java.util.ArrayDeque<>();
+        int delegate = -1;
+        int last = -1;
+        boolean lastOfNew = false;
+        for (int i = 0; i < code.size(); i++) {
+            CodeElement e = code.get(i);
+            if (e instanceof java.lang.classfile.instruction.NewObjectInstruction n) {
+                made.push(n.className().asInternalName());
+            } else if (e instanceof InvokeInstruction ii && ii.opcode() == java.lang.classfile.Opcode.INVOKESPECIAL
+                    && ii.name().equalsString("<init>")) {
+                String o = ii.owner().asInternalName();
+                boolean ofNew = !made.isEmpty() && made.peek().equals(o);
+                if (ofNew) {
+                    made.pop();
+                } else if (delegate < 0) {
+                    delegate = i;
+                }
+                if (o.equals(t) || o.equals(up)) {
+                    last = i;
+                    lastOfNew = ofNew;
+                }
+            }
+        }
+        if (enforce.equals("POST_DELEGATE") || last < 0) {
+            if (delegate < 0) {
+                if (enforce.equals("POST_DELEGATE") && require > 0) {
+                    problem(m, what + ": the game's " + dots(t) + " constructor calls no super(...) or this(...)");
+                }
+                return null;        // DEFAULT without one: the head, which a constructor of a class file never is without one
+            }
+            last = delegate;
+            lastOfNew = false;
+        }
+        InvokeInstruction at = (InvokeInstruction) code.get(last);
+        String o = at.owner().asInternalName();
+        String d = at.type().stringValue();
+        String kind = lastOfNew ? "new" : "delegate";
+        int nth = Frames.calls(tm, kind, o, "<init>", d, -1).indexOf(last);
+        return new Init(new Call(kind, o, "<init>", d, MethodTypeDesc.ofDescriptor(d).parameterCount(), !lastOfNew), nth);
+    }
+
     /** Where an injection lands in {@code tm}: indexes of its code elements. Null without the game. */
     private static List<Integer> spots(MethodModel tm, String where, Call call, int ordinal) {
         if (tm == null || tm.code().isEmpty()) {
@@ -2744,6 +2930,51 @@ final class Mixins {
             }
         }
         return agreed == null ? "-" : agreed;
+    }
+
+    /**
+     * The call as the game's method makes it. One it makes only as a {@code super} call (an
+     * {@code invokespecial} that isn't a constructor): Mixin's {@code @At("INVOKE")} takes any
+     * opcode, RGCT names a super call apart ({@code Rgct.superCall}), so it's that kind; one made
+     * both ways stays a plain call. And a field read with no opcode said, only written there: a write.
+     */
+    private static Call asMade(MethodModel tm, Call call, int opcode) {
+        if (call == null || tm == null || tm.code().isEmpty()) {
+            return call;
+        }
+        if (call.kind().equals("harvest") && opcode < 0) {
+            // @At("FIELD") without an opcode is any access (Mixin's BeforeFieldAccess): a field the
+            // method only writes is a write there
+            boolean reads = false;
+            boolean writes = false;
+            for (CodeElement e : tm.code().get()) {
+                if (e instanceof FieldInstruction fi && fi.owner().asInternalName().equals(call.owner())
+                        && fi.name().equalsString(call.name())) {
+                    if (fi.opcode() == Opcode.GETFIELD || fi.opcode() == Opcode.GETSTATIC) {
+                        reads = true;
+                    } else {
+                        writes = true;
+                    }
+                }
+            }
+            return writes && !reads ? new Call("sow", call.owner(), call.name(), call.desc(), call.values() + 1, true) : call;
+        }
+        if (!call.kind().equals("call") || call.name().equals("<init>")) {
+            return call;
+        }
+        boolean special = false;
+        boolean other = false;
+        for (CodeElement e : tm.code().get()) {
+            if (e instanceof InvokeInstruction ii && ii.owner().asInternalName().equals(call.owner())
+                    && ii.name().equalsString(call.name()) && ii.type().equalsString(call.desc())) {
+                if (ii.opcode() == Opcode.INVOKESPECIAL) {
+                    special = true;
+                } else {
+                    other = true;
+                }
+            }
+        }
+        return special && !other ? new Call("super", call.owner(), call.name(), call.desc(), call.values(), call.isVoid()) : call;
     }
 
     /** A call (or field access) as an injection's {@code @At} names it. */

@@ -54,7 +54,14 @@ public final class Scenes {
     }
 
     static void extract(int when, Object screen, Object graphics, Object x, Object y, Object delta) {
-        Scenes s = peek(screen);
+        if (when == 4) {
+            // the screen's own drawing's foreground: a container screen's is told inside its drawing (Fabric's too)
+            if (screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen) {
+                return;
+            }
+            when = 2;
+        }
+        Scenes s = screen == null ? null : peek(screen);
         if (s == null) {
             return;
         }

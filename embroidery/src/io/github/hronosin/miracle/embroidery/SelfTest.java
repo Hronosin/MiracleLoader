@@ -254,6 +254,8 @@ final class SelfTest {
         vessels();
         lookups();
         screenInput();
+        screenDrawing();
+        screenWidgets();
         messages();
         recipeSync();
         dyes();
@@ -807,6 +809,317 @@ final class SelfTest {
         calls.clear();
         Scenes.keyPressed(other, null, (sc, e) -> false);
         check("another screen's events are its own", calls.equals(List.of("other's")));
+    }
+
+    /** A listener of any of the screen events, whatever its shape in this game: it says its name, and whose screen it heard. */
+    private static <T> T heard(Class<T> type, List<String> calls, String name, Object screen) {
+        return type.cast(java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, m, args) -> {
+            if (m.getDeclaringClass() == Object.class) {
+                return switch (m.getName()) {
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    default -> name;
+                };
+            }
+            calls.add(name + (args[0] == screen ? "" : " (another screen's)"));
+            return null;
+        }));
+    }
+
+    /** A frame as the Gui draws its screen: around it before and after, inside it the background's and the foreground's. */
+    private static void frame(Object screen) {
+        Scenes.extract(0, screen, null, 1, 2, 0.5f);
+        Scenes.extract(1, screen, null, 1, 2, 0.5f);
+        Scenes.extract(4, screen, null, 1, 2, 0.5f);
+        Scenes.extract(3, screen, null, 1, 2, 0.5f);
+    }
+
+    /**
+     * ScreenEvents' drawing: each moment its own event, the screen's own, made anew as it's initialized;
+     * and where Stitches puts them in the game's code (as Fabric API's mixins do, read from its jar):
+     * before and after around the Gui's drawing of its screen, not the loading overlay's; after the
+     * background and the foreground inside the screen's drawing; the foreground again in a container
+     * screen's (after its contents) and a recipe book screen's (after the book).
+     */
+    private static void screenDrawing() throws IOException {
+        var events = net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.class;
+        check("a null screen has no screen events, nor widgets, font or game (Fabric's message)",
+                throwsWith(() -> net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.beforeExtract(null), "Screen cannot be null")
+                        && throwsWith(() -> net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterExtract(null), "Screen cannot be null")
+                        && throwsWith(() -> net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.remove(null), "Screen cannot be null")
+                        && throwsWith(() -> net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterTick(null), "Screen cannot be null")
+                        && throwsWith(() -> net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(null), "Screen cannot be null")
+                        && throwsWith(() -> net.fabricmc.fabric.api.client.screen.v1.Screens.getFont(null), "Screen cannot be null")
+                        && throwsWith(() -> net.fabricmc.fabric.api.client.screen.v1.Screens.getMinecraft(null), "Screen cannot be null"));
+        var s = screen("drawn");
+        var other = screen("beside");
+        List<String> calls = new ArrayList<>();
+        frame(s);
+        frame(null);
+        check("a screen never initialized, and the game's none, are drawn without events", calls.isEmpty());
+
+        Scenes.beforeInit(s, 320, 240);
+        Scenes.beforeInit(other, 320, 240);
+        var before = net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.beforeExtract(s);
+        before.register(heard(net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.BeforeExtract.class, calls, "before", s));
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterBackground(s)
+                .register(heard(net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AfterBackground.class, calls, "background", s));
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterForeground(s)
+                .register(heard(net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AfterForeground.class, calls, "foreground", s));
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterExtract(s)
+                .register(heard(net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AfterExtract.class, calls, "after", s));
+        before.register(heard(net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.BeforeExtract.class, calls, "before, second", s));
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterExtract(other)
+                .register(heard(net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AfterExtract.class, calls, "the other's after", other));
+        frame(s);
+        check("a frame: before (its listeners in order), after the background, after the foreground, after; each told its screen",
+                calls.equals(List.of("before", "before, second", "background", "foreground", "after")));
+        calls.clear();
+        frame(other);
+        check("another screen's drawing is its own", calls.equals(List.of("the other's after")));
+        calls.clear();
+        // a container screen, as far as being one goes: made without its constructor (which wants a running game)
+        var chest = (net.minecraft.client.gui.screens.Screen) made(net.minecraft.client.gui.screens.inventory.ContainerScreen.class);
+        Scenes.beforeInit(chest, 320, 240);
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterForeground(chest)
+                .register(heard(net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AfterForeground.class, calls, "chest's foreground", chest));
+        Scenes.extract(4, chest, null, 1, 2, 0.5f);
+        boolean notFromScreens = calls.isEmpty();
+        Scenes.extract(2, chest, null, 1, 2, 0.5f);
+        check("a container screen's foreground isn't told by the screen's drawing, only inside its own (Fabric's ScreenMixin skips it)",
+                notFromScreens && calls.equals(List.of("chest's foreground")));
+        calls.clear();
+        check("the getters give the screen's own drawing events", before == net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.beforeExtract(s)
+                && net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterForeground(s) == Scenes.of(s).afterForeground && events != null);
+        Scenes.beforeInit(s, 640, 480);
+        frame(s);
+        check("initialized again (resized), a screen's events are new: the old listeners hear nothing", calls.isEmpty()
+                && before != net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.beforeExtract(s));
+
+        // where the hooks are in the game's code: RGCT does to the game's classes what it does in a game,
+        // with Embroidery's hooks as baked for this game (its own variant, 26.4's without the mouse), if any
+        ClassLoader game = net.minecraft.client.gui.screens.Screen.class.getClassLoader();
+        String version = gameVersion();
+        ClassLoader baked = new Baked(SelfTest.class.getClassLoader(), "META-INF/miracle/baked/" + version + "/");
+        io.github.hronosin.miracle.rgct.TransformRegistry registry = new io.github.hronosin.miracle.rgct.TransformRegistry();
+        try {
+            java.lang.reflect.Method hooks = Class.forName(Stitches.class.getName(), true, baked)
+                    .getDeclaredMethod("screenDrawing", io.github.hronosin.miracle.rgct.Rgct.class, String.class);
+            hooks.setAccessible(true);
+            hooks.invoke(null, registry.viewFor("miracle-embroidery"), "net.minecraft.client.gui.screens.Screen");
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        java.util.function.BiFunction<String, String, List<String>> woven = (c, m) -> {
+            try {
+                byte[] b = registry.transform(c.replace('/', '.'), gameBytes(game, c), game);
+                return calls(b == null ? gameBytes(game, c) : b, m);
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        };
+        // the game's drawing, with the mouse and the delta (26.3) or without (26.4)
+        boolean mouse = calls(gameBytes(game, "net/minecraft/client/gui/screens/Screen"), "extractRenderStateWithTooltipAndSubtitles")
+                .contains("Screen.extractBackground(" + Stitches.GGE + "IIF)V");
+        String d = "(" + Stitches.GGE + (mouse ? "IIF" : "") + ")V";
+        List<String> gui = woven.apply("net/minecraft/client/gui/Gui", "extractRenderState");
+        check("Minecraft " + version + ", before and after: around the Gui's drawing of its screen, the call itself wrapped (Fabric's GuiMixin)",
+                gui.contains("WRAPPED") && !gui.contains("Screen.extractRenderStateWithTooltipAndSubtitles" + d));
+        List<String> inScreen = woven.apply("net/minecraft/client/gui/screens/Screen", "extractRenderStateWithTooltipAndSubtitles");
+        check("Minecraft " + version + ", inside the screen's drawing: after the background, after the foreground, nothing at its head or its end"
+                        + " (Fabric's ScreenMixin)" + (mouse ? "" : ", the drawing without the mouse") + ": " + inScreen,
+                inScreen.equals(List.of("GuiGraphicsExtractor.nextStratum()V", "Screen.extractBackground" + d, "HOOK",
+                        "GuiGraphicsExtractor.nextStratum()V", "Screen.extractRenderState" + d, "HOOK",
+                        "GuiGraphicsExtractor.extractDeferredElements(" + (mouse ? "IIF" : "") + ")V")));
+        List<String> overlay = woven.apply("net/minecraft/client/gui/screens/LoadingOverlay", "extractRenderState");
+        check("Minecraft " + version + ", the loading overlay draws the screen behind it with no before or after (as on Fabric)",
+                overlay.contains("Screen.extractRenderStateWithTooltipAndSubtitles" + d) && !overlay.contains("HOOK") && !overlay.contains("WRAPPED"));
+        List<String> container = woven.apply("net/minecraft/client/gui/screens/inventory/AbstractContainerScreen", "extractRenderState");
+        check("Minecraft " + version + ", a container screen: after the foreground again, after its contents, before the carried item"
+                        + " (Fabric's AbstractContainerScreenMixin)",
+                follows(container, "AbstractContainerScreen.extractContents" + d, "HOOK") && container.stream().filter("HOOK"::equals).count() == 1
+                        && container.indexOf("HOOK") < container.indexOf(container.stream()
+                        .filter(c -> c.startsWith("AbstractContainerScreen.extractCarriedItem")).findFirst().orElse("?")));
+        List<String> book = woven.apply("net/minecraft/client/gui/screens/inventory/AbstractRecipeBookScreen", "extractRenderState");
+        check("Minecraft " + version + ", a recipe book screen: after the foreground again, after the book (Fabric's AbstractRecipeBookScreenMixin)",
+                follows(book, "RecipeBookComponent.extractRenderState" + d, "HOOK") && book.stream().filter("HOOK"::equals).count() == 1);
+    }
+
+    /** The game's version, as its jar says. */
+    private static String gameVersion() throws IOException {
+        try (InputStream in = net.minecraft.client.gui.screens.Screen.class.getClassLoader().getResourceAsStream("version.json")) {
+            String json = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            var m = java.util.regex.Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\"").matcher(json);
+            if (!m.find()) {
+                throw new IOException("the game's version.json names no id");
+            }
+            return m.group(1);
+        }
+    }
+
+    /** Embroidery's classes as baked for one game, first; the rest (and what isn't baked) from the parent. */
+    private static final class Baked extends ClassLoader {
+        private final String prefix;
+
+        Baked(ClassLoader parent, String prefix) {
+            super(parent);
+            this.prefix = prefix;
+        }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            synchronized (getClassLoadingLock(name)) {
+                Class<?> c = findLoadedClass(name);
+                if (c == null && (name.startsWith("io.github.hronosin.miracle.embroidery.") || name.startsWith("net.fabricmc.fabric."))) {
+                    try (InputStream in = getParent().getResourceAsStream(prefix + name.replace('.', '/') + ".class")) {
+                        if (in != null) {
+                            byte[] b = in.readAllBytes();
+                            c = defineClass(name, b, 0, b.length);
+                        }
+                    } catch (IOException e) {
+                        throw new ClassNotFoundException(name, e);
+                    }
+                }
+                if (c == null) {
+                    return super.loadClass(name, resolve);
+                }
+                if (resolve) {
+                    resolveClass(c);
+                }
+                return c;
+            }
+        }
+    }
+
+    /** An object of a class, its constructor never run: its fields are nulls and zeros. */
+    private static Object made(Class<?> type) {
+        try {
+            java.lang.reflect.Field f = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
+            f.setAccessible(true);
+            Object unsafe = f.get(null);
+            return unsafe.getClass().getMethod("allocateInstance", Class.class).invoke(unsafe, type);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Whether {@code then} comes right after {@code first} in a method's calls. */
+    private static boolean follows(List<String> calls, String first, String then) {
+        int i = calls.indexOf(first);
+        return i >= 0 && i + 1 < calls.size() && calls.get(i + 1).equals(then);
+    }
+
+    private static byte[] gameBytes(ClassLoader game, String internal) throws IOException {
+        try (InputStream in = game.getResourceAsStream(internal + ".class")) {
+            if (in == null) {
+                throw new IOException("the game has no " + internal);
+            }
+            return in.readAllBytes();
+        }
+    }
+
+    /**
+     * The calls a method makes, the game's own as "Owner.name(desc)" (net.minecraft's only), RGCT's
+     * hooks as "HOOK" and a call RGCT wraps as "WRAPPED". The first method so named.
+     */
+    private static List<String> calls(byte[] bytes, String method) {
+        ClassModel cm = ClassFile.of().parse(bytes);
+        List<String> out = new ArrayList<>();
+        String dispatch = "io/github/hronosin/miracle/rgct/HookDispatch";
+        for (MethodModel m : cm.methods()) {
+            if (!m.methodName().equalsString(method) || m.code().isEmpty()) {
+                continue;
+            }
+            for (var e : m.code().get()) {
+                if (e instanceof java.lang.classfile.instruction.InvokeInstruction i) {
+                    String owner = i.owner().asInternalName();
+                    if (owner.equals(dispatch)) {
+                        out.add("HOOK");
+                    } else if (owner.startsWith("net/minecraft/")) {
+                        out.add(owner.substring(owner.lastIndexOf('/') + 1) + "." + i.name().stringValue() + i.type().stringValue());
+                    }
+                } else if (e instanceof java.lang.classfile.instruction.InvokeDynamicInstruction i
+                        && i.bootstrapMethod().owner().descriptorString().equals("L" + dispatch + ";")) {
+                    out.add(i.bootstrapMethod().methodName().equals("bootstrapWrap") ? "WRAPPED" : "HOOK");
+                }
+            }
+            break;
+        }
+        return out;
+    }
+
+    /**
+     * Screens.getWidgets: Fabric API's ButtonList, done the same way (read from its jar): the widgets
+     * among what the screen draws; one put in goes before the widget at its place in every list the
+     * screen has of them; one already there moves; set and remove reach every list too.
+     */
+    private static void screenWidgets() throws IOException {
+        var s = screen("widgets");
+        check("a screen made without a game has none, nor a font (Fabric reads the screen's own)",
+                net.fabricmc.fabric.api.client.screen.v1.Screens.getMinecraft(s) == null
+                        && net.fabricmc.fabric.api.client.screen.v1.Screens.getFont(s) == null);
+        List<net.minecraft.client.gui.components.AbstractWidget> widgets = net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(s);
+        check("the screen's widgets are one list until it's initialized again", widgets == net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(s));
+        var a = widget("a");
+        var b = widget("b");
+        var c = widget("c");
+        var dd = widget("d");
+        List<Object> drawn = screenList(s, "renderables");
+        List<Object> narrated = screenList(s, "narratables");
+        List<?> children = s.children();
+        Object picture = java.lang.reflect.Proxy.newProxyInstance(game().getClassLoader(), new Class<?>[] {game()}, (p, m, args) ->
+                m.getName().equals("toString") ? "picture" : m.getName().equals("hashCode") ? 7 : m.getName().equals("equals") ? p == args[0] : null);
+        drawn.add(picture);
+        widgets.add(a);
+        widgets.add(b);
+        check("added: drawn (after what's drawn and isn't a widget), narrated, listened to; the list has the widgets only",
+                drawn.equals(List.of(picture, a, b)) && narrated.equals(List.of(a, b)) && children.equals(List.of(a, b))
+                        && widgets.equals(List.of(a, b)) && widgets.size() == 2);
+        widgets.add(0, c);
+        check("put at a place: before the widget there, in every list", drawn.equals(List.of(picture, c, a, b))
+                && narrated.equals(List.of(c, a, b)) && children.equals(List.of(c, a, b)) && widgets.get(0) == c);
+        widgets.add(widgets.size(), c);
+        check("one already there moves (not twice)", drawn.equals(List.of(picture, a, b, c)) && children.equals(List.of(a, b, c))
+                && narrated.equals(List.of(a, b, c)));
+        var old = widgets.set(0, dd);
+        check("set: the old one gives its places up to the new", old == a && drawn.equals(List.of(picture, dd, b, c))
+                && children.equals(List.of(dd, b, c)) && narrated.equals(List.of(dd, b, c)));
+        var gone = widgets.remove(1);
+        check("removed from every list", gone == b && drawn.equals(List.of(picture, dd, c)) && children.equals(List.of(dd, c))
+                && narrated.equals(List.of(dd, c)));
+        check("out of range: Fabric's words", throwsWith(() -> widgets.get(5), "Index: 5, Size: 2")
+                && throwsWith(() -> widgets.add(3, a), "Index: 3, Size: 2"));
+        List<Object> ticked = screenList(s, "updatables");
+        check("what the screen ticks (where it ticks widgets, 26.4) is left alone for a widget that isn't ticked",
+                ticked == null || ticked.isEmpty());
+        Scenes.beforeInit(s, 320, 240);
+        check("initialized again: a new list (over the same screen's lists)", widgets != net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(s)
+                && net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(s).equals(List.of(dd, c)));
+    }
+
+    /** The game's Renderable. */
+    private static Class<?> game() {
+        return net.minecraft.client.gui.components.Renderable.class;
+    }
+
+    /** A button made without a game: enough to be put into a screen's lists. */
+    private static net.minecraft.client.gui.components.AbstractWidget widget(String name) {
+        return net.minecraft.client.gui.components.Button.builder(net.minecraft.network.chat.Component.literal(name), x -> {
+        }).build();
+    }
+
+    /** One of the screen's own lists, read as the game has it (null if the game's screens have none so named). */
+    @SuppressWarnings("unchecked")
+    private static List<Object> screenList(net.minecraft.client.gui.screens.Screen s, String name) {
+        try {
+            java.lang.reflect.Field f = net.minecraft.client.gui.screens.Screen.class.getDeclaredField(name);
+            f.setAccessible(true);
+            return (List<Object>) f.get(s);
+        } catch (NoSuchFieldException e) {
+            return null;
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** What the message events' listeners did, for messages(). */
@@ -1465,7 +1778,7 @@ final class SelfTest {
     /** The modules Embroidery stands in for whole: each of their members is here. */
     private static final Set<String> WHOLE = Set.of("fabric-lifecycle-events-v1", "fabric-events-interaction-v0",
             "fabric-api-lookup-api-v1", "fabric-transfer-api-v1", "fabric-message-api-v1",
-            "fabric-rendering-fluids-v1", "fabric-item-api-v1", "fabric-convention-tags-v2");
+            "fabric-rendering-fluids-v1", "fabric-item-api-v1", "fabric-convention-tags-v2", "fabric-screen-api-v1");
 
     /** Public classes, or members, of ours under Fabric's api packages that Fabric API doesn't have, and why. */
     private static final Map<String, String> NOT_FABRICS = Map.of(

@@ -408,7 +408,6 @@ public final class Scenes {
         return consumed;
     }
 
-    /** Drawing: 0 before, 1 after the background, 2 after the foreground, 3 after all. */
     // The drawing events, made by methods of their own: their shapes change with the game (26.4's
     // lose the mouse and the tick delta, as the game's screens did), and a fallback makes 26.4's.
 
@@ -448,9 +447,21 @@ public final class Scenes {
                 });
     }
 
-    /** One of the drawing events, {@code when} 0 to 3: before, after the background, after the foreground, after. */
+    /**
+     * One of the drawing events, {@code when} 0 to 3: before, after the background, after the foreground,
+     * after; 4, after the foreground as the screen's own drawing says it, which a container screen doesn't (it
+     * says so inside its own, after its contents: Fabric's ScreenMixin and AbstractContainerScreenMixin).
+     * A screen never initialized has none (Fabric would throw); nor has the game's null.
+     */
     static void extract(int when, Object screen, Object graphics, Object x, Object y, Object delta) {
-        Scenes s = peek(screen);
+        if (when == 4) {
+            // the screen's own drawing's foreground: a container screen's is told inside its drawing (Fabric's too)
+            if (screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen) {
+                return;
+            }
+            when = 2;
+        }
+        Scenes s = screen == null ? null : peek(screen);
         if (s == null) {
             return;
         }
@@ -469,72 +480,183 @@ public final class Scenes {
 
     // --- the widgets ---------------------------------------------------------------------------------
 
-    private static final Field RENDERABLES = field("renderables");
-    private static final Field CHILDREN = field("children");
-    private static final Field NARRATABLES = field("narratables");
+    private static final Field RENDERABLES = field("renderables", true);
+    private static final Field CHILDREN = field("children", true);
+    private static final Field NARRATABLES = field("narratables", true);
+    /** What's ticked of the screen's widgets: 26.4's screens have it, 26.3's don't. */
+    private static final Field UPDATABLES = field("updatables", false);
+    private static final Field MINECRAFT = field("minecraft", true);
 
-    private static Field field(String name) {
+    private static Field field(String name, boolean needed) {
         try {
             Field f = Screen.class.getDeclaredField(name);
             f.setAccessible(true);
             return f;
-        } catch (ReflectiveOperationException e) {
+        } catch (NoSuchFieldException e) {
+            if (!needed) {
+                return null;
+            }
             throw new IllegalStateException("Miracle Embroidery: the game's Screen has no " + name, e);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("Miracle Embroidery: the game's Screen's " + name + " can't be read", e);
         }
     }
 
     @SuppressWarnings("unchecked")
     private static <T> List<T> list(Field f, Screen screen) {
         try {
-            return (List<T>) f.get(screen);
+            return f == null ? null : (List<T>) f.get(screen);
         } catch (IllegalAccessException e) {
             throw new IllegalStateException(e);
         }
     }
 
-    /** The screen's widgets as one list: what's drawn of them, in order; a change reaches all three of its lists. */
-    public static List<AbstractWidget> widgets(Screen screen) {
-        return new Widgets(list(RENDERABLES, screen), list(CHILDREN, screen), list(NARRATABLES, screen));
+    /** The screen's own Minecraft (Fabric's accessor of its field): null only for a screen made without one. */
+    public static Minecraft minecraft(Screen screen) {
+        try {
+            return (Minecraft) MINECRAFT.get(screen);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
-    private static final class Widgets extends AbstractList<AbstractWidget> {
-        private final List<Renderable> drawn;
-        private final List<GuiEventListener> children;
-        private final List<NarratableEntry> narrated;
+    /** The screen's widgets: one list until the screen is initialized again (Fabric's, made anew then too). */
+    private List<AbstractWidget> widgets;
 
-        Widgets(List<Renderable> drawn, List<GuiEventListener> children, List<NarratableEntry> narrated) {
-            this.drawn = drawn;
-            this.children = children;
-            this.narrated = narrated;
+    /** The screen's widgets as one list: what's drawn of them, in order; a change reaches all of its lists. */
+    public static List<AbstractWidget> widgets(Screen screen) {
+        Scenes s = of(screen);
+        synchronized (s) {
+            if (s.widgets == null) {
+                s.widgets = new Widgets(list(RENDERABLES, screen), list(NARRATABLES, screen), list(CHILDREN, screen),
+                        list(UPDATABLES, screen));
+            }
+            return s.widgets;
         }
+    }
 
-        /** Where the index-th widget is among what's drawn; the end for one past the last. */
-        private int at(int index) {
-            int seen = 0;
-            for (int i = 0; i < drawn.size(); i++) {
-                if (drawn.get(i) instanceof AbstractWidget && seen++ == index) {
-                    return i;
-                }
-            }
-            if (index == seen) {
-                return drawn.size();
-            }
-            throw new IndexOutOfBoundsException("a screen with " + seen + " widget(s) has no widget " + index);
+    /**
+     * Fabric API's ButtonList, read from its jar and done the same way: the widgets among what's drawn;
+     * a widget set, added or removed goes into (or out of) what's drawn, narrated, listened to and ticked
+     * (an {@code Updatable}, where the game ticks them), next to the widget it's put before.
+     */
+    private static final class Widgets extends AbstractList<AbstractWidget> {
+        private final List<Renderable> renderables;
+        private final List<NarratableEntry> narratables;
+        private final List<GuiEventListener> children;
+        private final List<Object> updatables;
+
+        Widgets(List<Renderable> renderables, List<NarratableEntry> narratables, List<GuiEventListener> children, List<Object> updatables) {
+            this.renderables = renderables;
+            this.narratables = narratables;
+            this.children = children;
+            this.updatables = updatables;
         }
 
         @Override
         public AbstractWidget get(int index) {
-            int i = at(index);
-            if (i == drawn.size()) {
-                throw new IndexOutOfBoundsException(index);
+            int left = index;
+            for (Renderable r : renderables) {
+                if (r instanceof AbstractWidget w) {
+                    if (left == 0) {
+                        return w;
+                    }
+                    left--;
+                }
             }
-            return (AbstractWidget) drawn.get(i);
+            throw new IndexOutOfBoundsException(String.format("Index: %d, Size: %d", index, size()));
+        }
+
+        @Override
+        public AbstractWidget set(int index, AbstractWidget widget) {
+            AbstractWidget old = get(index);
+            renderables.set(renderables.indexOf(old), widget);
+            int n = narratables.indexOf(old);
+            if (n >= 0) {
+                narratables.set(n, widget);
+            }
+            int c = children.indexOf(old);
+            if (c < 0) {
+                return old;
+            }
+            children.set(c, widget);
+            if (updatables != null) {
+                if (isUpdatable(old)) {
+                    updatables.remove(old);
+                }
+                if (isUpdatable(widget)) {
+                    updatables.add(widget);
+                }
+            }
+            return old;
+        }
+
+        @Override
+        public void add(int index, AbstractWidget widget) {
+            int at = indexOfWidget(widget);
+            if (at >= 0) {
+                renderables.remove(widget);
+                if (at < index) {
+                    index--;
+                }
+            }
+            if (index > size()) {
+                throw new IndexOutOfBoundsException(String.format("Index: %d, Size: %d", index, size()));
+            }
+            narratables.remove(widget);
+            children.remove(widget);
+            if (updatables != null) {
+                updatables.remove(widget);
+            }
+            if (index == size()) {
+                renderables.add(widget);
+                narratables.add(widget);
+                children.add(widget);
+            } else {
+                AbstractWidget next = get(index);
+                renderables.add(at(renderables, next), widget);
+                narratables.add(at(narratables, next), widget);
+                children.add(at(children, next), widget);
+            }
+            if (updatables != null && isUpdatable(widget)) {
+                updatables.add(widget);
+            }
+        }
+
+        private static int at(List<?> list, Object next) {
+            int k = list.indexOf(next);
+            return k >= 0 ? k : list.size();
+        }
+
+        private int indexOfWidget(AbstractWidget widget) {
+            int i = 0;
+            for (Renderable r : renderables) {
+                if (r instanceof AbstractWidget w) {
+                    if (w == widget) {
+                        return i;
+                    }
+                    i++;
+                }
+            }
+            return -1;
+        }
+
+        @Override
+        public AbstractWidget remove(int index) {
+            AbstractWidget old = get(index);
+            renderables.remove(old);
+            narratables.remove(old);
+            children.remove(old);
+            if (updatables != null) {
+                updatables.remove(old);
+            }
+            return old;
         }
 
         @Override
         public int size() {
             int n = 0;
-            for (Renderable r : drawn) {
+            for (Renderable r : renderables) {
                 if (r instanceof AbstractWidget) {
                     n++;
                 }
@@ -542,49 +664,19 @@ public final class Scenes {
             return n;
         }
 
-        @Override
-        public AbstractWidget set(int index, AbstractWidget widget) {
-            int i = at(index);
-            AbstractWidget old = (AbstractWidget) drawn.set(i, widget);
-            swap(children, old, widget);
-            swap(narrated, old, widget);
-            return old;
+        /** The game's Updatable, where it has one (26.4): 26.3's screens tick no widgets of theirs. */
+        private static boolean isUpdatable(Object widget) {
+            return UPDATABLE != null && UPDATABLE.isInstance(widget);
         }
+    }
 
-        @Override
-        public void add(int index, AbstractWidget widget) {
-            int i = at(index);
-            AbstractWidget next = i < drawn.size() ? (AbstractWidget) drawn.get(i) : null;
-            drawn.add(i, widget);
-            insert(children, next, widget);
-            insert(narrated, next, widget);
-        }
+    private static final Class<?> UPDATABLE = updatable();
 
-        @Override
-        public AbstractWidget remove(int index) {
-            int i = at(index);
-            AbstractWidget old = (AbstractWidget) drawn.remove(i);
-            children.remove(old);
-            narrated.remove(old);
-            return old;
-        }
-
-        private static <T> void swap(List<T> list, Object old, T widget) {
-            int k = list.indexOf(old);
-            if (k >= 0) {
-                list.set(k, widget);
-            } else {
-                list.add(widget);
-            }
-        }
-
-        private static <T> void insert(List<T> list, Object before, T widget) {
-            int k = before == null ? -1 : list.indexOf(before);
-            if (k >= 0) {
-                list.add(k, widget);
-            } else {
-                list.add(widget);
-            }
+    private static Class<?> updatable() {
+        try {
+            return Class.forName("net.minecraft.client.gui.components.Updatable", false, Screen.class.getClassLoader());
+        } catch (ClassNotFoundException e) {
+            return null;
         }
     }
 }

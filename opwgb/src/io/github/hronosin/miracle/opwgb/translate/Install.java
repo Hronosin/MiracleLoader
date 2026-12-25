@@ -179,6 +179,15 @@ public final class Install {
                             opened++;
                         }
                         case "inject-interface" -> rgct.target(f[1]).graftAsIs(f[2], side.loader());
+                        case "enum" -> {
+                            // enum <enum> <constant> <constructor|-> <holder|-> <method|->: the class tweaker's
+                            // field alone, or a constant an enum mixin makes (when that mixin applies)
+                            if (f[3].equals("-")) {
+                                rgct.target(f[1]).enumConstant(f[2]);
+                            } else if (target != null) {
+                                rgct.target(f[1]).enumConstant(f[2], f[3], enumArguments(f[4], f[5], side.loader()));
+                            }
+                        }
                         case "implement" -> {
                             if (mixin == null || target != null) {            // a mixin's: only when it applies
                                 rgct.target(f[1]).implement(f[2]);
@@ -315,11 +324,36 @@ public final class Install {
             }
         }
 
-        /** A {@code Redirect.WrapCall<n>} (or {@code WrapDo<n>}) of {@code body}. */
+        /**
+         * The wrapper's shape: {@code Redirect.WrapCall<n>} (or {@code WrapDo<n>}), or past nine values
+         * {@code WrapCallMany} ({@code WrapDoMany}), which takes them in one array.
+         */
+        private static Class<?> shape(int n, boolean isVoid) throws ClassNotFoundException {
+            return Class.forName(Redirect.class.getName() + "$" + (isVoid ? "WrapDo" : "WrapCall") + (n > 9 ? "Many" : n));
+        }
+
+        /** {@code body}, taking the values and the original, as its shape takes them: in one array past nine. */
+        private static MethodHandle shaped(int n, MethodHandle body) {
+            return n > 9 ? body.asSpreader(0, Object[].class, n) : body;
+        }
+
+        /** An enum constant's arguments: the holder's static method, called when the enum is made. */
+        private static java.util.function.Supplier<Object[]> enumArguments(String holder, String method, ClassLoader loader) {
+            return () -> {
+                try {
+                    return (Object[]) Class.forName(holder, true, loader).getMethod(method).invoke(null);
+                } catch (java.lang.reflect.InvocationTargetException e) {
+                    throw e.getCause() instanceof RuntimeException r ? r : new IllegalStateException(e.getCause());
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException("OPWGB: " + holder + "." + method + ": an enum constant's arguments", e);
+                }
+            };
+        }
+
+        /** A {@code Redirect.WrapCall<n>} (or {@code WrapDo<n>}, or one of many) of {@code body}. */
         private static Object wrapper(int n, boolean isVoid, MethodHandle body, String what) {
             try {
-                Class<?> shape = Class.forName(Redirect.class.getName() + "$" + (isVoid ? "WrapDo" : "WrapCall") + n);
-                return MethodHandleProxies.asInterfaceInstance(shape, body);
+                return MethodHandleProxies.asInterfaceInstance(shape(n, isVoid), shaped(n, body));
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException("OPWGB: " + what + " of " + n + " values can't be wrapped", e);
             }
@@ -329,8 +363,11 @@ public final class Install {
         private static void register(Rgct.MethodTarget m, String how, Rgct.Call call, int n, boolean isVoid, MethodHandle body,
                                      String what) {
             try {
-                Class<?> shape = Class.forName(Redirect.class.getName() + "$" + (isVoid ? "WrapDo" : "WrapCall") + n);
-                Object wrapper = MethodHandleProxies.asInterfaceInstance(shape, body);
+                Class<?> shape = shape(n, isVoid);
+                Object wrapper = MethodHandleProxies.asInterfaceInstance(shape, shaped(n, body));
+                if (n > 9) {
+                    how = how.replaceFirst("^(wrap|wrapMethod)(Void)?$", "$1Many$2");   // wrapMany, wrapMethodManyVoid...
+                }
                 if (call == null) {
                     Rgct.MethodTarget.class.getMethod(how, shape).invoke(m, wrapper);
                 } else {
@@ -383,6 +420,7 @@ public final class Install {
     public static Rgct.Call call(String kind, String owner, String name, String desc) {
         return switch (kind) {
             case "call" -> Rgct.call(owner, name, desc);
+            case "super" -> Rgct.superCall(owner, name, desc);
             case "harvest" -> Rgct.harvest(owner, name, desc);
             case "sow" -> Rgct.sow(owner, name, desc);
             case "element" -> Rgct.harvest(owner, name, desc).element();

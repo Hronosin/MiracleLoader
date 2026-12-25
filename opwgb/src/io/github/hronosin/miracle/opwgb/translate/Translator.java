@@ -316,7 +316,10 @@ public final class Translator {
                     io.github.hronosin.miracle.opwgb.read.Widener.read(new String(entries.get(awFile), StandardCharsets.UTF_8));
             for (io.github.hronosin.miracle.opwgb.read.Widener.Line l : w.lines()) {
                 String cls = l.cls().replace('/', '.');
-                if (l.how().equals("inject")) {
+                if (l.how().equals("extend-enum")) {
+                    // the constant's field; an enum mixin makes it (its own plan line, after its mixin line)
+                    plan.add(String.join("\t", "enum", cls, l.member(), "-", "-", "-"));
+                } else if (l.how().equals("inject")) {
                     boolean gameOwn = !entries.containsKey(l.member() + ".class") && game != null && game.apply(l.member()) != null;
                     plan.add(String.join("\t", gameOwn ? "implement" : "inject-interface", cls, l.member().replace('/', '.')));
                 } else {

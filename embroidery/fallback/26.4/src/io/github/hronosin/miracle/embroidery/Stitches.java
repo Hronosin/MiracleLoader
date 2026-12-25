@@ -1,5 +1,6 @@
 package io.github.hronosin.miracle.embroidery;
 
+import io.github.hronosin.miracle.rgct.Redirect;
 import io.github.hronosin.miracle.rgct.Rgct;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.CommandBuildContext;
@@ -62,13 +63,25 @@ final class Stitches {
     }
 
     static void screenDrawing(Rgct rgct, String screen) {
+        rgct.target("net.minecraft.client.gui.Gui").method("extractRenderState", "(Lnet/minecraft/client/DeltaTracker;ZZ)V")
+                .wrapVoid(Rgct.call(screen, "extractRenderStateWithTooltipAndSubtitles", G),
+                        (Object s, Object g, Redirect.Do2<Object, Object> original) -> {
+                            Scenes.extract(0, s, g, null, null, null);
+                            original.call(s, g);
+                            Scenes.extract(3, s, g, null, null, null);
+                        });
         rgct.target(screen).method("extractRenderStateWithTooltipAndSubtitles", G)
-                .interceptHead(ctx -> Scenes.extract(0, ctx.self(), ctx.arg(0), null, null, null))
                 .interceptAfterCall(Rgct.call(screen, "extractBackground", G),
                         ctx -> Scenes.extract(1, ctx.self(), ctx.arg(0), null, null, null))
                 .interceptAfterCall(Rgct.call(screen, "extractRenderState", G),
-                        ctx -> Scenes.extract(2, ctx.self(), ctx.arg(0), null, null, null))
-                .interceptReturn(ctx -> Scenes.extract(3, ctx.self(), ctx.arg(0), null, null, null));
+                        ctx -> Scenes.extract(4, ctx.self(), ctx.arg(0), null, null, null));
+        String container = "net.minecraft.client.gui.screens.inventory.AbstractContainerScreen";
+        rgct.target(container).method("extractRenderState", G)
+                .interceptAfterCall(Rgct.call(container, "extractContents", G),
+                        ctx -> Scenes.extract(2, ctx.self(), ctx.arg(0), null, null, null));
+        rgct.target("net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen").method("extractRenderState", G)
+                .interceptAfterCall(Rgct.call("net.minecraft.client.gui.screens.recipebook.RecipeBookComponent", "extractRenderState", G),
+                        ctx -> Scenes.extract(2, ctx.self(), ctx.arg(0), null, null, null));
     }
 
     static void commands(Rgct rgct, Pattern p, boolean client, List<String> done) {

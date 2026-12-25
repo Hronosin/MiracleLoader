@@ -47,14 +47,170 @@ public final class Loader implements FabricLoader {
 
     @Override
     public Optional<ModContainer> getModContainer(String id) {
-        return Mods.get(id).map(this::container);
+        Optional<ModContainer> mod = Mods.get(id).map(this::container);
+        return mod.isPresent() ? mod : Optional.ofNullable(BuiltIn.of(id));
     }
 
     @Override
     public Collection<ModContainer> getAllMods() {
         List<ModContainer> out = new ArrayList<>();
         Mods.all().forEach(m -> out.add(container(m)));
+        for (String id : BuiltIn.IDS) {
+            if (Mods.get(id).isEmpty()) {
+                out.add(BuiltIn.of(id));
+            }
+        }
         return out;
+    }
+
+    /**
+     * The mods Fabric Loader makes up itself (since 1.43), as its MinecraftGameProvider and
+     * ModDiscoverer do: the game ({@code minecraft}, named Minecraft, its version, needing the
+     * Java its classes are for), Java ({@code java}, named as its VM, its specification version)
+     * and Fabric Loader (its own fabric.mod.json, 0.20.1's). Fabric's type for the first two is
+     * {@code builtin}, and theirs is all that's said: no description, authors or contact. Mods
+     * name what they show by them: Jade's "Minecraft" under a vanilla block, say.
+     */
+    static final class BuiltIn implements ModContainer, ModMetadata {
+        static final List<String> IDS = List.of("minecraft", "java", "fabricloader");
+        private static final Map<String, BuiltIn> MADE = new ConcurrentHashMap<>();
+
+        private final String id;
+        private final String type;
+        private final String name;
+        private final String version;
+        private final Map<String, Object> json;
+        private final java.util.function.Supplier<List<Path>> where;
+        private volatile List<Path> roots;
+
+        private BuiltIn(String id, String type, String name, String version, Map<String, Object> json,
+                        java.util.function.Supplier<List<Path>> where) {
+            this.id = id;
+            this.type = type;
+            this.name = name;
+            this.version = version;
+            this.json = json;
+            this.where = where;
+        }
+
+        static BuiltIn of(String id) {
+            return IDS.contains(id) ? MADE.computeIfAbsent(id, BuiltIn::make) : null;
+        }
+
+        private static BuiltIn make(String id) {
+            return switch (id) {
+                case "minecraft" -> new BuiltIn(id, "builtin", "Minecraft", Mods.game().version(), Map.of(),
+                        () -> jarOf("net/minecraft/server/MinecraftServer.class"));
+                case "java" -> new BuiltIn(id, "builtin", System.getProperty("java.vm.name"),
+                        System.getProperty("java.specification.version").replaceFirst("^1\\.", ""), Map.of(),
+                        () -> List.of(Path.of(System.getProperty("java.home"))));
+                default -> {
+                    Map<String, Object> contact = new java.util.LinkedHashMap<>();
+                    contact.put("homepage", "https://fabricmc.net");
+                    contact.put("irc", "ircs://irc.esper.net:6697/fabric");
+                    contact.put("issues", "https://github.com/FabricMC/fabric-loader/issues");
+                    contact.put("sources", "https://github.com/FabricMC/fabric-loader");
+                    yield new BuiltIn(id, "fabric", "Fabric Loader", "0.20.1", Map.of("description", "The base mod loader.",
+                            "contact", contact, "license", "Apache-2.0", "authors", List.of("FabricMC"),
+                            "icon", "assets/fabricloader/icon.png"), () -> jarOf("net/fabricmc/loader/api/FabricLoader.class"));
+                }
+            };
+        }
+
+        /** The root of the jar (or folder) a class comes from: where Fabric roots the mod. */
+        private static List<Path> jarOf(String resource) {
+            try {
+                ClassLoader cl = Thread.currentThread().getContextClassLoader();
+                java.net.URL url = (cl == null ? Loader.class.getClassLoader() : cl).getResource(resource);
+                if (url == null) {
+                    url = Loader.class.getClassLoader().getResource(resource);
+                }
+                if (url == null) {
+                    return List.of();
+                }
+                if (url.getProtocol().equals("jar")) {
+                    String file = url.getPath().substring(0, url.getPath().indexOf("!/"));
+                    Path jar = Path.of(java.net.URI.create(file));
+                    FileSystem fs;
+                    try {
+                        fs = FileSystems.newFileSystem(jar);
+                    } catch (java.nio.file.FileSystemAlreadyExistsException e) {
+                        fs = FileSystems.getFileSystem(java.net.URI.create("jar:" + jar.toUri()));
+                    }
+                    return List.of(fs.getPath("/"));
+                }
+                Path p = Path.of(url.toURI());
+                for (String ignored : resource.split("/")) {
+                    p = p.getParent();
+                }
+                return List.of(p);
+            } catch (IOException | RuntimeException | java.net.URISyntaxException e) {
+                return List.of();
+            }
+        }
+
+        @Override
+        public ModMetadata getMetadata() {
+            return this;
+        }
+
+        @Override
+        public List<Path> getRootPaths() {
+            if (roots == null) {
+                roots = where.get();
+            }
+            return roots;
+        }
+
+        @Override
+        public String getType() {
+            return type;
+        }
+
+        @Override
+        public String getId() {
+            return id;
+        }
+
+        @Override
+        public Version getVersion() {
+            return Versions.of(version);
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
+
+        @Override
+        public String getDescription() {
+            return json.get("description") instanceof String d ? d : "";
+        }
+
+        @Override
+        public Map<String, CustomValue> getCustomValues() {
+            return Map.of();
+        }
+
+        @Override
+        public java.util.Collection<net.fabricmc.loader.api.metadata.Person> getAuthors() {
+            return Meta.people(json.get("authors"));
+        }
+
+        @Override
+        public net.fabricmc.loader.api.metadata.ContactInformation getContact() {
+            return Meta.contact(json.get("contact"));
+        }
+
+        @Override
+        public java.util.Collection<String> getLicense() {
+            return Meta.strings(json.get("license"));
+        }
+
+        @Override
+        public Optional<String> getIconPath(int size) {
+            return Meta.icon(json.get("icon"), size);
+        }
     }
 
     @Override

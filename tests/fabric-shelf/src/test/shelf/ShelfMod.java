@@ -14,6 +14,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.List;
 
 /** A Fabric mod's main entrypoint, as Fabric would run it. */
 public final class ShelfMod implements ModInitializer {
@@ -39,6 +40,17 @@ public final class ShelfMod implements ModInitializer {
         System.out.println("[shelfmod] metadata: by " + meta.getAuthors().stream().map(p -> p.getName()).toList()
                 + ", " + meta.getContact().get("homepage").orElse("?") + ", " + meta.getLicense() + ", colors " + colors.get(0).getAsString()
                 + "/" + colors.get(1).getAsObject().get("shade").getAsString() + ", shelves " + meta.getCustomValue("shelfmod:shelves").getAsNumber());
+        // Fabric Loader's own mods (since 1.43): the game, Java and the loader, named as Fabric names them
+        var game = fabric.getModContainer("minecraft").orElseThrow().getMetadata();
+        var java = fabric.getModContainer("java").orElseThrow().getMetadata();
+        var loader = fabric.getModContainer("fabricloader").orElseThrow().getMetadata();
+        System.out.println("[shelfmod] built in: " + game.getName() + " " + game.getVersion().getFriendlyString() + " (" + game.getType()
+                + ", '" + game.getDescription() + "'), java " + java.getVersion().getFriendlyString().equals(String.valueOf(Runtime.version().feature()))
+                + "/" + java.getName().equals(System.getProperty("java.vm.name")) + ", " + loader.getName() + " "
+                + loader.getVersion().getFriendlyString() + " (" + loader.getType() + ", '" + loader.getDescription() + "', by "
+                + loader.getAuthors().stream().map(p -> p.getName()).toList() + ", " + loader.getLicense() + "), listed "
+                + fabric.getAllMods().stream().filter(c -> List.of("minecraft", "java", "fabricloader").contains(c.getMetadata().getId())).count()
+                + ", game rooted " + fabric.getModContainer("minecraft").orElseThrow().findPath("net/minecraft/server/MinecraftServer.class").isPresent());
         fabric.getEntrypoints("shelfmod:greet", Runnable.class).forEach(Runnable::run);
         for (var c : fabric.getEntrypointContainers("modmenu", Object.class)) {
             System.out.println("[shelfmod] modmenu entrypoint of " + c.getProvider().getMetadata().getId() + ": " + c.getEntrypoint());
@@ -55,9 +67,15 @@ public final class ShelfMod implements ModInitializer {
         access.setOwner("rob");
         System.out.println("[shelfmod] accessor: weight " + access.getWeight() + ", owner " + access.callWhose()
                 + ", duck " + ((ShelfDuck) s).shelfmod$reads());
+        Heads.SEEN.clear();
         CrockDuck crock = (CrockDuck) new net.minecraft.world.level.Crock("fig");
         crock.shelfmod$setSeen("ducked");
         System.out.println("[shelfmod] crock duck: seen " + crock.shelfmod$seen() + ", copy " + crock.shelfmod$copy());
+        System.out.println("[shelfmod] constructor heads: " + Heads.SEEN);
+        net.minecraft.world.level.Kiln kiln = new net.minecraft.world.level.Kiln();
+        System.out.println("[shelfmod] kiln: size " + kiln.size() + ", limit " + kiln.limit()
+                + ", standard " + net.minecraft.world.level.Kiln.standard());
+        System.out.println("[shelfmod] wrapped of thirteen: " + new net.minecraft.world.level.Crock("fig").drawn());
         System.out.println("[shelfmod] sizes: crock " + ((test.shelf.mixin.CrockAccess) crock).shelfmod$size() + "/"
                 + ((test.shelf.mixin.CrockAccessToo) crock).shelfmod$size() + ", shelf " + ((test.shelf.mixin.ShelfSize) s).shelfmod$size());
         Pantry made = PantryAccess.pantry$create();

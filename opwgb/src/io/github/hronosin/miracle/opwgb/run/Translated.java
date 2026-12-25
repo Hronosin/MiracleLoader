@@ -370,10 +370,14 @@ public final class Translated implements MiracleMod {
     }
 
     private static ContextHook returnValueHook(Handler h, Sugar[] sugar) {
+        int taken = h.params() - 1 - sugar.length;          // the method's first arguments, captured
+        if (taken > 0) {
+            return ctx -> returnValue(ctx, h, taken, sugar);
+        }
         if (sugar.length == 0) {
             return ctx -> ctx.setReturnValue(h.self ? h.call(ctx.self(), ctx.returnValue()) : h.call(ctx.returnValue()));
         }
-        return ctx -> returnValue(ctx, h, sugar);
+        return ctx -> returnValue(ctx, h, 0, sugar);
     }
 
     private static ContextHook enterHook(String frame) {
@@ -753,14 +757,18 @@ public final class Translated implements MiracleMod {
         return h.call(v);
     }
 
-    private static void returnValue(HookContext ctx, Handler h, Sugar[] sugar) {
-        Object[] extra = fetch(ctx, sugar);
-        Object[] v = new Object[(h.self ? 1 : 0) + 1 + extra.length];
+    /** {@code @ModifyReturnValue}: the object, the value, {@code taken} of the method's arguments, then the locals. */
+    private static void returnValue(HookContext ctx, Handler h, int taken, Sugar[] sugar) {
+        Object[] extra = sugar.length == 0 ? NONE : fetch(ctx, sugar);
+        Object[] v = new Object[(h.self ? 1 : 0) + 1 + taken + extra.length];
         int i = 0;
         if (h.self) {
             v[i++] = ctx.self();
         }
         v[i++] = ctx.returnValue();
+        for (int k = 0; k < taken; k++) {
+            v[i++] = ctx.arg(k);
+        }
         for (Object x : extra) {
             v[i++] = x;
         }
@@ -934,13 +942,21 @@ public final class Translated implements MiracleMod {
     }
 
     private static Here here(Object original) {
-        return original instanceof Redirect.Call0<?> c ? c.here() : ((Redirect.Do0) original).here();
+        return original instanceof Redirect.Call0<?> c ? c.here() : original instanceof Redirect.CallMany<?> m ? m.here()
+                : original instanceof Redirect.DoMany d ? d.here() : ((Redirect.Do0) original).here();
     }
 
     private static final Map<Integer, MethodHandle> ORIGINALS = new ConcurrentHashMap<>();
 
     /** Makes the call (or the rest of the wraps around it), with these values. */
     private static Object original(Object original, boolean isVoid, Object[] args) {
+        if (original instanceof Redirect.CallMany<?> c) {          // a call of more than nine values
+            return c.call(args);
+        }
+        if (original instanceof Redirect.DoMany d) {
+            d.call(args);
+            return null;
+        }
         int n = args.length;
         MethodHandle h = ORIGINALS.computeIfAbsent(isVoid ? -1 - n : n, k -> {
             try {

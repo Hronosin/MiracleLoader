@@ -131,7 +131,7 @@ final class Frames {
             boolean hit = switch (code.get(i)) {
                 case java.lang.classfile.instruction.ConstantInstruction ci when kind.equals("constant") ->
                         constant(ci, desc, name);
-                case InvokeInstruction ii when kind.equals("call") -> ii.owner().asInternalName().equals(owner)
+                case InvokeInstruction ii when kind.equals("call") || kind.equals("super") -> ii.owner().asInternalName().equals(owner)
                         && ii.name().equalsString(name) && ii.type().equalsString(desc);
                 case FieldInstruction fi when kind.equals("harvest") || kind.equals("sow") ->
                         fi.owner().asInternalName().equals(owner) && fi.name().equalsString(name)

@@ -494,16 +494,22 @@ final class Graft {
                 if (element instanceof MethodModel mm) {
                     String sig = mm.methodName().stringValue() + mm.methodType().stringValue();
                     methods.put(sig, mm.flags());
+                    boolean own = !mm.flags().has(AccessFlag.STATIC) && !mm.flags().has(AccessFlag.ABSTRACT);
                     for (Patch g : grafts) {
                         for (Slot s : g.slots()) {
                             if (s.method() ? sig.equals(s.name() + s.descriptor())
                                     : sig.equals(s.name() + "()" + s.descriptor()) || sig.equals(s.name() + "(" + s.descriptor() + ")V")) {
-                                if ((s.isLimb() || s.method()) && mm.flags().has(AccessFlag.PUBLIC)
-                                        && !mm.flags().has(AccessFlag.STATIC) && !mm.flags().has(AccessFlag.ABSTRACT)) {
+                                if ((s.isLimb() || s.method()) && mm.flags().has(AccessFlag.PUBLIC) && own) {
                                     // a limb named like the class's own public method (an accessor getXSize, and the
                                     // class's getXSize): the class answers it itself, as under Mixin
                                     answered.add(sig);
                                     continue;
+                                }
+                                if (s.isLimb() && !s.method() && own) {
+                                    // a field's limb named like the class's own method that isn't public (since 1.43): Mixin
+                                    // merges its accessor over the method (MixinApplicatorStandard.mergeMethod); so does
+                                    // the limb, the class's own left out
+                                    return;
                                 }
                                 throw new IllegalStateException("RGCT: " + g.modId() + "'s graft " + g.simpleName() + " on "
                                         + className + " needs " + s.name() + ", which the class already has");

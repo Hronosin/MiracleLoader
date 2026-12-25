@@ -41,7 +41,7 @@ final class Stitches {
     private static final String SERVER_LEVEL = "net.minecraft.server.level.ServerLevel";
     private static final String GAME_MODE = "net.minecraft.server.level.ServerPlayerGameMode";
     private static final String MP_GAME_MODE = "net.minecraft.client.multiplayer.MultiPlayerGameMode";
-    private static final String GGE = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;";
+    static final String GGE = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;";
     private static final String GGE_DT = "(" + GGE + "Lnet/minecraft/client/DeltaTracker;)V";
     private static final String HUD = "net.minecraft.client.gui.Hud";
     private static final String SPECTATOR = "net.minecraft.client.gui.components.spectator.SpectatorGui";
@@ -1600,17 +1600,37 @@ final class Stitches {
         }
     }
 
-    /** A screen's drawing, the four moments ScreenEvents has. 26.4 draws without the mouse and the delta: a fallback. */
+    /**
+     * A screen's drawing, the four moments ScreenEvents has, where Fabric API's mixins have them (javap'd):
+     * before and after around the {@code Gui}'s drawing of its screen only (not the loading overlay's, which
+     * draws the screen behind it); after the background and after the foreground inside the screen's drawing,
+     * the foreground not for a container screen, which has it inside its own drawing instead: after its contents
+     * (before the carried item), and a recipe book screen's after its book. 26.4 draws without the mouse and the
+     * delta: a fallback.
+     */
     static void screenDrawing(Rgct rgct, String screen) {
         String draw = "(" + GGE + "IIF)V";
+        rgct.target("net.minecraft.client.gui.Gui").method("extractRenderState", "(Lnet/minecraft/client/DeltaTracker;ZZ)V")
+                .wrapVoid(Rgct.call(screen, "extractRenderStateWithTooltipAndSubtitles", draw),
+                        (Object s, Object g, Object x, Object y, Object d, Redirect.Do5<Object, Object, Object, Object, Object> original) -> {
+                            Scenes.extract(0, s, g, x, y, d);
+                            original.call(s, g, x, y, d);
+                            Scenes.extract(3, s, g, x, y, d);
+                        });
         rgct.target(screen).method("extractRenderStateWithTooltipAndSubtitles", draw)
-                .interceptHead(ctx -> Scenes.extract(0, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)))
                 .interceptAfterCall(Rgct.call(screen, "extractBackground", draw),
                         ctx -> Scenes.extract(1, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)))
                 .interceptAfterCall(Rgct.call(screen, "extractRenderState", draw),
-                        ctx -> Scenes.extract(2, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)))
-                .interceptReturn(ctx -> Scenes.extract(3, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)));
+                        ctx -> Scenes.extract(4, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)));
+        String container = "net.minecraft.client.gui.screens.inventory.AbstractContainerScreen";
+        rgct.target(container).method("extractRenderState", draw)
+                .interceptAfterCall(Rgct.call(container, "extractContents", draw),
+                        ctx -> Scenes.extract(2, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)));
+        rgct.target("net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen").method("extractRenderState", draw)
+                .interceptAfterCall(Rgct.call("net.minecraft.client.gui.screens.recipebook.RecipeBookComponent", "extractRenderState", draw),
+                        ctx -> Scenes.extract(2, ctx.self(), ctx.arg(0), ctx.arg(1), ctx.arg(2), ctx.arg(3)));
     }
+
     /**
      * Fabric API's fluid rendering (whole) and blocks' tints by factory ({@code BlockColorRegistry}),
      * where Fabric's mixins put them (read from its jar; the same in 26.3 and 26.4).

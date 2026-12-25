@@ -123,9 +123,14 @@ final class Foreign {
             foreign.removeAll(containers);
             foreign.removeAll(modules);
         }
+        // The other Fabric mods' classes in sight too (since 1.43): a mixin of one into another's
+        // (Iris into Sodium) is translated against them, as Mixin applies it when both are there
+        List<Path> seen = new ArrayList<>(foreign);
+        seen.addAll(out);
+        Others others = new Others(seen);
         // The modules, translated with each other's classes in sight; one that can't be is left
         // out with a word (a mod needing it says so itself), and the rest again without it
-        Translation t = new Translation(opwgb, game, cache, gameId, keep);
+        Translation t = new Translation(opwgb, game, cache, gameId, keep, others);
         List<Path> borrowed = new ArrayList<>(modules);
         Map<Path, Path> modulesDone = new java.util.LinkedHashMap<>();
         for (boolean again = true; again && !borrowed.isEmpty(); ) {
@@ -162,6 +167,7 @@ final class Foreign {
                 }
             }
         }
+        others.close();
         try (Stream<Path> s = Files.list(cache)) {
             for (Path old : s.filter(p -> !keep.contains(p.getFileName().toString())).toList()) {
                 Files.deleteIfExists(old);   // translations of jars that are gone, or of an older OPWGB
@@ -199,13 +205,15 @@ final class Foreign {
         private final String gameId;
         private final Set<String> keep;
         private final Map<Path, Path> whys = new java.util.HashMap<>();
+        private final Others others;
 
-        Translation(Path opwgb, Function<String, byte[]> game, Path cache, String gameId, Set<String> keep) {
+        Translation(Path opwgb, Function<String, byte[]> game, Path cache, String gameId, Set<String> keep, Others others) {
             this.opwgb = opwgb;
             this.game = game;
             this.cache = cache;
             this.gameId = gameId;
             this.keep = keep;
+            this.others = others;
         }
 
         /** The translated jar, or null when it can't be ({@link #why}). */
@@ -214,9 +222,22 @@ final class Foreign {
             String key = base + "-" + hash(Files.readAllBytes(jar)).substring(0, 12) + "-" + seen + "-" + gameId.replaceAll("[^A-Za-z0-9._-]", "_");
             Path done = cache.resolve(key + ".jar");
             Path why = cache.resolve(key + ".why.txt");
+            Path sees = cache.resolve(key + ".sees.txt");
             keep.add(done.getFileName().toString());
             keep.add(why.getFileName().toString());
+            keep.add(sees.getFileName().toString());
+            if ((Files.isRegularFile(done) || Files.isRegularFile(why)) && !others.same(sees, jar)) {
+                // made against other mods that changed, or without one that's here now: made again
+                Files.deleteIfExists(done);
+                Files.deleteIfExists(why);
+            }
             if (!Files.isRegularFile(done) && !Files.isRegularFile(why)) {
+                Set<String> hits = new java.util.TreeSet<>();
+                Set<String> misses = new java.util.TreeSet<>();
+                Function<String, byte[]> game = name -> {
+                    byte[] b = this.game.apply(name);
+                    return b != null ? b : others.bytes(name, jar, hits, misses);
+                };
                 Method translate;
                 try {
                     translate = Class.forName(TRANSLATOR, true, isolated).getMethod("translate", Path.class, Path.class, Function.class);
@@ -234,6 +255,13 @@ final class Foreign {
                 }
                 if (problems != null) {
                     Files.writeString(why, problems + "\n", StandardCharsets.UTF_8);
+                }
+                Files.deleteIfExists(sees);
+                if (!hits.isEmpty() || !misses.isEmpty()) {
+                    List<String> lines = new ArrayList<>();
+                    hits.forEach(h -> lines.add("hit " + h));
+                    misses.forEach(m -> lines.add("miss " + m));
+                    Files.write(sees, lines, StandardCharsets.UTF_8);
                 }
             }
             if (Files.isRegularFile(done)) {
@@ -253,6 +281,97 @@ final class Foreign {
             List<String> w = why(jar);
             String first = w.isEmpty() ? "?" : w.getFirst();
             return first.length() > 160 ? first.substring(0, 160) + "..." : first;
+        }
+    }
+
+    /**
+     * The Fabric mods' classes (and their libraries'), for the translator to see beside the game's
+     * (since 1.43). A translation notes what it found in which other jar ({@code hit} and the jar's
+     * hash) and what it looked for in vain ({@code miss} and the class), in {@code <key>.sees.txt}:
+     * it's made again when one of those jars is gone or changed, or a missing class is here now.
+     */
+    static final class Others implements AutoCloseable {
+        private final Map<String, Path> where = new java.util.HashMap<>();
+        private final Map<Path, String> hashes = new java.util.HashMap<>();
+        private final Map<Path, java.util.zip.ZipFile> open = new java.util.HashMap<>();
+
+        Others(List<Path> jars) throws IOException {
+            for (Path jar : jars) {
+                hashes.put(jar, hash(Files.readAllBytes(jar)).substring(0, 12));
+                try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(jar.toFile())) {
+                    z.stream().map(java.util.zip.ZipEntry::getName)
+                            .filter(n -> n.endsWith(".class") && !n.startsWith("META-INF/") && !n.endsWith("module-info.class"))
+                            .forEach(n -> where.putIfAbsent(n.substring(0, n.length() - ".class".length()), jar));
+                }
+            }
+        }
+
+        /** Fabric's, Mixin's and MixinExtras' classes: OPWGB's own, whatever another jar nests of them. */
+        private static boolean opwgbs(String name) {
+            return name.startsWith("org/spongepowered/") || name.startsWith("com/llamalad7/mixinextras/")
+                    || name.startsWith("net/fabricmc/");
+        }
+
+        /** Another jar's class, noted as a hit; or null, a class no jar has noted as a miss ({@code asking}'s own: neither). */
+        byte[] bytes(String name, Path asking, Set<String> hits, Set<String> misses) {
+            if (opwgbs(name)) {
+                return null;
+            }
+            Path jar = where.get(name);
+            if (jar == null) {
+                misses.add(name);
+                return null;
+            }
+            if (jar.equals(asking)) {
+                return null;
+            }
+            try {
+                java.util.zip.ZipFile z = open.get(jar);
+                if (z == null) {
+                    z = new java.util.zip.ZipFile(jar.toFile());
+                    open.put(jar, z);
+                }
+                java.util.zip.ZipEntry e = z.getEntry(name + ".class");
+                try (InputStream in = z.getInputStream(e)) {
+                    byte[] b = in.readAllBytes();
+                    hits.add(hashes.get(jar));
+                    return b;
+                }
+            } catch (IOException e) {
+                return null;
+            }
+        }
+
+        /** Whether what a translation saw of the other jars ({@code sees}) is as it was. */
+        boolean same(Path sees, Path asking) throws IOException {
+            if (!Files.isRegularFile(sees)) {
+                return true;        // it saw nothing but the game: none of these can change it
+            }
+            java.util.Collection<String> now = hashes.values();
+            for (String line : Files.readAllLines(sees, StandardCharsets.UTF_8)) {
+                if (line.startsWith("hit ") && !now.contains(line.substring(4))) {
+                    return false;
+                }
+                if (line.startsWith("miss ")) {
+                    Path jar = where.get(line.substring(5));
+                    if (jar != null && !jar.equals(asking)) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        @Override
+        public void close() {
+            for (java.util.zip.ZipFile z : open.values()) {
+                try {
+                    z.close();
+                } catch (IOException e) {
+                    // read-only; nothing to lose
+                }
+            }
+            open.clear();
         }
     }
 

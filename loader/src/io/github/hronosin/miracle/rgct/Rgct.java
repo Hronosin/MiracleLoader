@@ -965,6 +965,34 @@ public final class Rgct {
         }
 
         /**
+         * Adds the enum constant {@code name} to this enum as it loads (since 1.43), made with the
+         * enum's constructor {@code constructor} (its descriptor, the name and ordinal first:
+         * {@code (Ljava/lang/String;I...)V}) and the rest of its arguments from {@code arguments},
+         * asked once, in the enum's static initializer. Its ordinal comes after the enum's own
+         * constants (and those added before it), and {@code values()}, {@code valueOf} and
+         * {@code EnumSet} see it. What Fabric's {@code extend-enum} and Mixin's enum mixins do.
+         * A name the enum has already is warned about and left out.
+         */
+        public ClassTarget enumConstant(String name, String constructor, java.util.function.Supplier<Object[]> arguments) {
+            if (arguments == null) {
+                throw new IllegalArgumentException("mod '" + modId + "': " + className + "." + name + ": no arguments (a supplier of them)");
+            }
+            registry.addEnumConstant(className, modId, name, constructor, arguments);
+            return this;
+        }
+
+        /**
+         * Adds the field of the enum constant {@code name} alone (since 1.43): public, static, final,
+         * marked as a constant, and null, as Fabric's class tweaker leaves an {@code extend-enum}
+         * that no mixin makes. {@link #enumConstant(String, String, java.util.function.Supplier)}
+         * by any mod makes it.
+         */
+        public ClassTarget enumConstant(String name) {
+            registry.addEnumConstant(className, modId, name, null, null);
+            return this;
+        }
+
+        /**
          * Puts the interface named {@code iface} (with dots) on the class as it loads (since 1.23),
          * by name, so naming it here loads nothing. Its methods are the class's own, or default
          * methods of a graft on it (a default wins over an abstract method of an unrelated
@@ -1477,6 +1505,21 @@ public final class Rgct {
             return wrapAny(call, Wraps.Kind.WRAP, wrapper);
         }
 
+        /**
+         * {@link #wrap} of a call of any number of values (since 1.43), for one of more than nine,
+         * receiver included, which no {@code WrapCall<n>} has room for: the wrapper gets them in one
+         * array, its receiver first, and an original taking them the same way. Mixin's
+         * {@code @ModifyArgs} and {@code @WrapOperation} have no such limit, and OPWGB's wraps use it.
+         */
+        public <R> MethodTarget wrapMany(Call call, Redirect.WrapCallMany<R> wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP, wrapper);
+        }
+
+        /** {@link #wrapMany} for a call that returns nothing. */
+        public MethodTarget wrapManyVoid(Call call, Redirect.WrapDoMany wrapper) {
+            return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
+        }
+
         /** {@link #wrapVoid} for a call named by strings or by {@link Rgct#call(Redirect.Call1)}. */
         public MethodTarget wrapVoid(Call call, Redirect.WrapDo0 wrapper) {
             return wrapAny(call, Wraps.Kind.WRAP_VOID, wrapper);
@@ -1557,6 +1600,22 @@ public final class Rgct {
         /** {@link #modifyResult(Call, Redirect.Modify)} that also sees, and may set, the locals where the call is made (since 1.17). */
         public <T> MethodTarget modifyResult(Call call, Redirect.ModifyHere<T> change) {
             registry.addWrap(owner.className, modId, name, descriptor, call, Wraps.Kind.MODIFY_RESULT, -1, change, true);
+            return this;
+        }
+
+        /**
+         * {@link #wrapMethod} of a method of more than nine values, its object counted (since 1.43):
+         * the wrapper gets them in one array, its object first, and an original taking them the same
+         * way ({@link #wrapMany}'s shapes).
+         */
+        public <R> MethodTarget wrapMethodMany(Redirect.WrapCallMany<R> wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        /** {@link #wrapMethodMany} for a method that returns nothing. */
+        public MethodTarget wrapMethodManyVoid(Redirect.WrapDoMany wrapper) {
+            registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
             return this;
         }
 

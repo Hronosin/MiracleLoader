@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "rackmod",
+  "version": "1.0.0",
+  "name": "Rack Mod",
+  "entrypoints": {
+    "main": ["test.rack.RackMod"]
+  },
+  "mixins": ["rack.mixins.json"],
+  "accessWidener": "rack.classtweaker",
+  "depends": {
+    "fabricloader": ">=0.16",
+    "minecraft": "*"
+  }
+}

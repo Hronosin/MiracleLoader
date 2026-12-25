@@ -19,7 +19,8 @@
     "a.LidMixin",
     "b.LidMixin",
     "KeptMixin",
-    "BareMixin"
+    "BareMixin",
+    "KilnMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -74,6 +74,32 @@ public final class HookDispatch {
         }
     }
 
+    private static volatile java.util.function.Supplier<?>[] enumArguments = new java.util.function.Supplier<?>[0];
+
+    /** What gives an added enum constant's arguments (since 1.43, {@link Enums}). */
+    static int registerEnumArguments(java.util.function.Supplier<Object[]> arguments) {
+        synchronized (LOCK) {
+            java.util.function.Supplier<?>[] old = enumArguments;
+            java.util.function.Supplier<?>[] grown = Arrays.copyOf(old, old.length + 1);
+            grown[old.length] = arguments;
+            enumArguments = grown;
+            return old.length;
+        }
+    }
+
+    /** An added enum constant's constructor arguments, after its name and ordinal: called from the enum's {@code <clinit>}. */
+    public static Object[] enumArguments(int id) {
+        Object[] a = (Object[]) enumArguments[id].get();
+        return a == null ? NO_ARGS : a;
+    }
+
+    /** An enum's {@code $VALUES} with the added constants after its own, the array's type kept. */
+    public static Object[] concatEnum(Object[] own, Object[] added) {
+        Object[] all = Arrays.copyOf(own, own.length + added.length);
+        System.arraycopy(added, 0, all, own.length, added.length);
+        return all;
+    }
+
     static int registerSite(Site site) {
         synchronized (LOCK) {
             Site[] old = sites;

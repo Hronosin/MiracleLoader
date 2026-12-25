@@ -7,6 +7,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 
+import java.util.Objects;
+
 /**
  * Miracle Embroidery's stand-in for Fabric API's: a screen's init, for every screen; then the
  * screen's own events, made anew each time it's initialized (as Fabric does), for its ticks, its
@@ -34,30 +36,37 @@ public final class ScreenEvents {
     }
 
     public static Event<Remove> remove(Screen screen) {
+        Objects.requireNonNull(screen, "Screen cannot be null");
         return Scenes.of(screen).remove;
     }
 
     public static Event<BeforeExtract> beforeExtract(Screen screen) {
+        Objects.requireNonNull(screen, "Screen cannot be null");
         return Scenes.of(screen).beforeExtract;
     }
 
     public static Event<AfterBackground> afterBackground(Screen screen) {
+        Objects.requireNonNull(screen, "Screen cannot be null");
         return Scenes.of(screen).afterBackground;
     }
 
     public static Event<AfterForeground> afterForeground(Screen screen) {
+        Objects.requireNonNull(screen, "Screen cannot be null");
         return Scenes.of(screen).afterForeground;
     }
 
     public static Event<AfterExtract> afterExtract(Screen screen) {
+        Objects.requireNonNull(screen, "Screen cannot be null");
         return Scenes.of(screen).afterExtract;
     }
 
     public static Event<BeforeTick> beforeTick(Screen screen) {
+        Objects.requireNonNull(screen, "Screen cannot be null");
         return Scenes.of(screen).beforeTick;
     }
 
     public static Event<AfterTick> afterTick(Screen screen) {
+        Objects.requireNonNull(screen, "Screen cannot be null");
         return Scenes.of(screen).afterTick;
     }
 

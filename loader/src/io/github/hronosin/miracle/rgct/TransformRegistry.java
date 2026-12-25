@@ -212,6 +212,7 @@ public final class TransformRegistry {
         final List<Graft.Patch> grafts = new ArrayList<>();
         final List<Sesames.Patch> sesames = new ArrayList<>();
         final List<Sesames.Implement> implemented = new ArrayList<>();
+        final List<Enums.Patch> enums = new ArrayList<>();
     }
 
     /**
@@ -584,6 +585,19 @@ public final class TransformRegistry {
         patchesFor(className).sesames.add(new Sesames.Patch(modId, how, member, desc));
     }
 
+    /** An enum constant added as the class loads ({@link Rgct.ClassTarget#enumConstant}); {@code arguments} null: the field alone. */
+    synchronized void addEnumConstant(String className, String modId, String name, String constructor,
+                                      java.util.function.Supplier<Object[]> arguments) {
+        checkOpen();
+        Enums.check(modId, className, name, constructor);
+        if ((constructor == null) != (arguments == null)) {
+            throw new IllegalArgumentException("mod '" + modId + "': " + className + "." + name
+                    + ": a constructor and its arguments, both or neither");
+        }
+        patchesFor(className).enums.add(new Enums.Patch(modId, name, constructor,
+                arguments == null ? -1 : Enums.arguments(arguments)));
+    }
+
     synchronized void addImplement(String className, String modId, String iface) {
         checkOpen();
         if (iface == null || iface.isBlank() || iface.contains("/")) {
@@ -805,6 +819,7 @@ public final class TransformRegistry {
         p.grafts.forEach(g -> { if (!mods.contains(g.modId())) mods.add(g.modId()); });
         p.sesames.forEach(o -> { if (!mods.contains(o.modId())) mods.add(o.modId()); });
         p.implemented.forEach(i -> { if (!mods.contains(i.modId())) mods.add(i.modId()); });
+        p.enums.forEach(c -> { if (!mods.contains(c.modId())) mods.add(c.modId()); });
         p.raws.forEach(r -> { if (!mods.contains(r.modId())) mods.add(r.modId()); });
         p.rawBytes.forEach(r -> { if (!mods.contains(r.modId())) mods.add(r.modId()); });
         p.bodies.forEach(r -> { if (!mods.contains(r.modId())) mods.add(r.modId()); });
@@ -888,6 +903,9 @@ public final class TransformRegistry {
             for (Sesames.Implement i : e.getValue().implemented) {
                 lines.add(String.format("    %-28s %-17s <- %s  [%s]", "<implements>", "adds", i.modId(), i.label()));
             }
+            for (Enums.Patch c : e.getValue().enums) {
+                lines.add(String.format("    %-28s %-17s <- %s  [%s]", "<enum>", "adds", c.modId(), c.label()));
+            }
             for (RawPatch r : e.getValue().raws) {
                 lines.add(String.format("    %-28s %-17s <- %s (raw: you're on your own)", "<whole class>", "", r.modId()));
             }
@@ -948,6 +966,9 @@ public final class TransformRegistry {
             }
             for (Sesames.Implement i : e.getValue().implemented) {
                 counted.computeIfAbsent(i.modId(), k -> new TreeMap<>()).merge(cls + " sesame [" + i.label() + "]", 1, Integer::sum);
+            }
+            for (Enums.Patch c : e.getValue().enums) {
+                counted.computeIfAbsent(c.modId(), k -> new TreeMap<>()).merge(cls + " enum [" + c.label() + "]", 1, Integer::sum);
             }
             for (RawPatch r : e.getValue().raws) {
                 counted.computeIfAbsent(r.modId(), k -> new TreeMap<>()).merge(cls + " raw [whole class]", 1, Integer::sum);
@@ -1071,11 +1092,16 @@ public final class TransformRegistry {
         patches.wraps.forEach(w -> wrapHits.put(w, new int[] {-1}));
         ClassTransform transform = hookTransform(className, patches.hooks, redirects, patches.wraps, matched, calls,
                 callHits, wrapHits, new Supers(resolverLoader));
+        if (!patches.sesames.isEmpty() || !patches.implemented.isEmpty()) {
+            // before the grafts (since 1.43), as an access widener opens the class before Mixin: a limb's
+            // setter of a field a sesame made mutable sets it
+            transform = transform.andThen(Sesames.apply(className, patches.sesames, patches.implemented));
+        }
         if (!patches.grafts.isEmpty()) {
             transform = transform.andThen(Graft.apply(className, inheriting(className, patches.grafts, resolverLoader)));
         }
-        if (!patches.sesames.isEmpty() || !patches.implemented.isEmpty()) {
-            transform = transform.andThen(Sesames.apply(className, patches.sesames, patches.implemented));
+        if (!patches.enums.isEmpty()) {
+            transform = transform.andThen(Enums.apply(className, model, patches.enums));
         }
         for (RawPatch raw : patches.raws) {
             Log.warn("RGCT: mod '" + raw.modId() + "' raw-patches " + className
@@ -1084,13 +1110,13 @@ public final class TransformRegistry {
         }
 
         byte[] out = patches.hooks.isEmpty() && redirects.isEmpty() && patches.wraps.isEmpty() && patches.raws.isEmpty()
-                && patches.grafts.isEmpty() && patches.sesames.isEmpty() && patches.implemented.isEmpty() ? bytes : cf.transformClass(model, transform);
+                && patches.grafts.isEmpty() && patches.sesames.isEmpty() && patches.implemented.isEmpty() && patches.enums.isEmpty() ? bytes : cf.transformClass(model, transform);
         if (!patches.methodWraps.isEmpty()) {
             // after everything else: what other mods did to the method is inside what's wrapped, as under Mixin
             out = wrapMethods(className, cf, out, patches.methodWraps, new Supers(resolverLoader));
         }
         if (patches.hooks.isEmpty() && patches.redirects.isEmpty() && patches.wraps.isEmpty() && patches.raws.isEmpty()
-                && patches.grafts.isEmpty() && patches.sesames.isEmpty() && patches.implemented.isEmpty()
+                && patches.grafts.isEmpty() && patches.sesames.isEmpty() && patches.implemented.isEmpty() && patches.enums.isEmpty()
                 && patches.methodWraps.isEmpty() && patches.bodies.isEmpty()
                 && patches.rawBytes.isEmpty() && fromMacros.stream().allMatch(r -> calls.get(r)[0] <= 0)) {
             return bytes;   // the pool named the call, but no code makes it (a method handle, say)

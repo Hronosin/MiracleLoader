@@ -218,7 +218,9 @@ public final class Dig {
                 if (aw > 0) {
                     issues.add(new Item("access widener", awFile, aw + " line(s)", Verdict.OK,
                             "sesame: the game's classes and members opened as they load"
-                                    + (w.lines().stream().anyMatch(x -> x.how().equals("inject")) ? "; injected interfaces grafted" : "")));
+                                    + (w.lines().stream().anyMatch(x -> x.how().equals("inject")) ? "; injected interfaces grafted" : "")
+                                    + (w.lines().stream().anyMatch(x -> x.how().equals("extend-enum"))
+                                    ? "; enum constants added (extend-enum), made by the mod's enum mixins" : "")));
                 }
             } else {
                 for (String p : w.problems()) {
@@ -360,6 +362,10 @@ public final class Dig {
         List<String> targets = targets(cm);
         String self = cm.thisClass().asInternalName();
         boolean accessor = cm.flags().has(AccessFlag.INTERFACE);
+        if (EnumMixin.is(cm)) {
+            enumMixin(cm, targets, game, items);
+            return new Mixin(name, side, targets, false, items);
+        }
         // the class itself
         for (String t : targets) {
             byte[] tb = game == null ? null : game.apply(t);
@@ -436,6 +442,38 @@ public final class Dig {
             }
         }
         return new Mixin(name, side, targets, accessor, items);
+    }
+
+    /**
+     * An enum mixin (since OPWGB 1.11): its constants, each added to the target enum as it loads
+     * (RGCT's {@code enumConstant}), made with the target's constructor the mixin shadows.
+     */
+    static void enumMixin(ClassModel cm, List<String> targets, Function<String, byte[]> game, List<Item> items) {
+        EnumMixin.Result r = EnumMixin.read(cm);
+        if (r.problem() != null) {
+            items.add(new Item("enum mixin", "", "", Verdict.NEEDS, "an enum mixin: " + r.problem()));
+            return;
+        }
+        if (targets.size() != 1) {
+            items.add(new Item("enum mixin", "", "", Verdict.NEEDS, "an enum mixin of " + targets.size() + " targets: not yet"));
+            return;
+        }
+        byte[] tb = game == null ? null : game.apply(targets.getFirst());
+        ClassModel t = tb == null ? null : ClassFile.of().parse(tb);
+        if (t != null && !t.flags().has(AccessFlag.ENUM)) {
+            items.add(new Item("enum mixin", "", targets.getFirst(), Verdict.NEEDS, "an enum mixin into a class that isn't an enum"));
+            return;
+        }
+        for (EnumMixin.Constant c : r.constants()) {
+            if (t != null && t.methods().stream().noneMatch(m -> m.methodName().equalsString("<init>")
+                    && m.methodType().equalsString(c.constructor()))) {
+                items.add(new Item("enum constant", c.name(), "", Verdict.NEEDS, "made with a constructor " + c.constructor()
+                        + " the game's " + targets.getFirst().replace('/', '.') + " hasn't got"));
+            } else {
+                items.add(new Item("enum constant", c.name(), "", Verdict.OK, "enumConstant: added to the enum as it loads,"
+                        + " made in its static initializer with its constructor " + c.constructor() + ", its ordinal after the enum's own"));
+            }
+        }
     }
 
     /** Whether the game's target (the only one) declares this method itself: a mixin method like it overwrites it. */
@@ -619,6 +657,7 @@ public final class Dig {
                         : shift.equals("AFTER") ? ok(what, handler, target, "interceptAfterCall(" + call + enc + ")" + here)
                         : ok(what, handler, target, "interceptCall(" + call + enc + ")" + here);
                 case "INVOKE_ASSIGN" -> assign(what, handler, target, atTarget, at, enc, here);
+                case "CTOR_HEAD" -> ctorHead(what, handler, target, methods, at, here);
                 case "NEW" -> call == null ? needs(what, handler, target, "a target it can't read: " + atTarget)
                         : shift.equals("BY") ? needs(what, handler, target, "an intercept some instructions off a new (shift BY)")
                         : shift.equals("AFTER") ? ok(what, handler, target, "interceptAfterCall(" + call + enc + "): the object made" + here)
@@ -708,6 +747,24 @@ public final class Dig {
             case "@WrapMethod" -> ok(what, handler, target, "wrapMethod, its body as original");
             default -> needs(what, handler, target, "unknown to the translator: " + kind);
         };
+    }
+
+    /**
+     * Mixin's {@code @At("CTOR_HEAD")} (since 1.43): in a constructor, right after its super(...) or
+     * this(...) (the object made, before the field initialisers); in any other method, its head.
+     * {@code enforce=PRE_BODY}, after the field initialisers: not yet.
+     */
+    static Item ctorHead(String what, String handler, String target, List<String> methods, Annotation at, String here) {
+        String enforce = strings(element(at, "args")).stream().filter(x -> x.startsWith("enforce="))
+                .map(x -> x.substring("enforce=".length())).reduce((x, y) -> y).orElse("DEFAULT");
+        if (!List.of("DEFAULT", "POST_DELEGATE").contains(enforce)) {
+            return needs(what, handler, target, "@At(\"CTOR_HEAD\") with enforce=" + enforce);
+        }
+        if (methods.stream().noneMatch(x -> x.startsWith("<init>"))) {
+            return ok(what, handler, target, "interceptHead: not a constructor, so its head" + here);
+        }
+        return ok(what, handler, target, "interceptAfterCall(Rgct.constructorCall(...)): after the constructor's super(...) or this(...)"
+                + (enforce.equals("DEFAULT") ? ", or the last of its class's made in it" : "") + here);
     }
 
     /** INVOKE_ASSIGN: after the store of the call's result (RGCT's store), or after the call when it isn't stored. */

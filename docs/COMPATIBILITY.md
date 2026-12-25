@@ -64,6 +64,9 @@ Each checked on its own on a 26.4.1 client with the bench's mods (a world made, 
 | Sodium | 0.9.4 | 1.42 | Its renderer draws the world, fluids through Fabric API's fluid handlers |
 | JEI | 32.5.0.18 | 1.42 | The server's recipes synced to it (1288 crafting recipes), its overlay, keys and clicks |
 | Jade | 26.4.3 | 1.42 | Its HUD over the block looked at |
+| ImmediatelyFast | 1.18.0 | 1.43 | Text through its resized font atlas; with Sodium, JEI and Jade, the same as on Fabric |
+| Sodium Extra | 0.9.10 | 1.43 | With Sodium: all 49 of its mixins, Sodium's classes' too |
+| Iris | 1.12.5 | 1.43 | With Sodium and Sodium Extra, shaders off: the world drawn through its pipeline and Sodium's, its formats added to the game's |
 
 ## Translates, but doesn't run yet
 
@@ -81,10 +84,7 @@ What OPWGB says the mod needs, the biggest things first. `miracle exhume <jar>` 
 
 | Mod | Version | What it needs |
 |---|---|---|
-| Sodium Extra | 0.9.10 | Mixin's `Args` class; Sodium |
-| Iris | 1.12.5 | `extend-enum` in an access widener (4 formats of its own); Sodium |
 | More Culling | 1.10.0-beta.1 | Fabric API's Indigo renderer's insides (it reaches into them); `@ModifyArg` in a lambda |
-| ImmediatelyFast | 1.18.0 | `CTOR_HEAD` |
 | Architectury | 23.3.4 | Data attachments, biome modifications, more events; a field target without its type |
 
 As `miracle exhume` read them against 26.4.1 with OPWGB 1.6.0 (their builds for 26.4).

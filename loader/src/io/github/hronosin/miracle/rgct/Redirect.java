@@ -3,7 +3,8 @@ package io.github.hronosin.miracle.rgct;
 /**
  * The shapes of a call RGCT can redirect, by arity: {@code CallN} for calls that return a value,
  * {@code DoN} for void ones. For an instance method the receiver is the first argument, so
- * {@code Foo::bar} with one parameter is a {@code Call2<Foo, A, R>}. Up to nine, receiver included.
+ * {@code Foo::bar} with one parameter is a {@code Call2<Foo, A, R>}. Up to nine, receiver included;
+ * a wrap of a call of more takes them all in one array ({@link WrapCallMany}, since 1.43).
  *
  * <p>Both sides of {@link Rgct.MethodTarget#redirect} have the same shape, so the compiler checks
  * that the replacement fits the call: it takes what the call passes, and its result goes where the
@@ -391,6 +392,46 @@ public final class Redirect {
     @FunctionalInterface
     public interface WrapDo9<A, B, C, D, E, F, G, H, I> {
         void call(A a, B b, C c, D d, E e, F f, G g, H h, I i, Do9<A, B, C, D, E, F, G, H, I> original);
+    }
+
+    /**
+     * A call of any number of values, all in one array (since 1.43): a wrapper's original where the
+     * call takes more than nine ({@link Rgct.MethodTarget#wrapMany}). The receiver, if any, first.
+     */
+    @FunctionalInterface
+    public interface CallMany<R> {
+        R call(Object... values);
+
+        /** {@link Call0#here()}: where a wrapper's original is called from. */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
+    }
+
+    /** {@link CallMany} for a call that returns nothing. */
+    @FunctionalInterface
+    public interface DoMany {
+        void call(Object... values);
+
+        /** {@link Call0#here()}: where a wrapper's original is called from. */
+        default Here here() {
+            throw new IllegalStateException("only a wrapper's original knows where it's called from");
+        }
+    }
+
+    /**
+     * A wrapper of a call of any number of values (since 1.43, {@link Rgct.MethodTarget#wrapMany}):
+     * the call's values in one array, its receiver first, and the original to make the call with.
+     */
+    @FunctionalInterface
+    public interface WrapCallMany<R> {
+        R call(Object[] values, CallMany<R> original);
+    }
+
+    /** {@link WrapCallMany} for a call that returns nothing ({@link Rgct.MethodTarget#wrapManyVoid}). */
+    @FunctionalInterface
+    public interface WrapDoMany {
+        void call(Object[] values, DoMany original);
     }
 
     /**

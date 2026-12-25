@@ -6,7 +6,8 @@ import java.util.Locale;
 
 /**
  * A Fabric mod's access widener or class tweaker, read: what of the game it opens (RGCT's
- * {@code sesame}) and which interfaces it puts on game classes ({@code inject-interface}, a graft).
+ * {@code sesame}), which interfaces it puts on game classes ({@code inject-interface}, a graft) and
+ * which constants it adds to the game's enums ({@code extend-enum}, since 1.43).
  * {@code transitive-} lines are the same here: there's no compiling against the mod.
  */
 public final class Widener {
@@ -14,10 +15,16 @@ public final class Widener {
     private Widener() {
     }
 
-    /** One line: {@code how} is accessible, extendable, mutable or inject; {@code member} and {@code desc} may be null. */
+    /**
+     * One line: {@code how} is accessible, extendable, mutable, inject or extend-enum (the constant's
+     * name in {@code member}); {@code member} and {@code desc} may be null.
+     */
     public record Line(String how, String cls, String member, String desc) {
         /** What the line opens, as the report says it. */
         public String label() {
+            if (how.equals("extend-enum")) {
+                return "extend-enum " + cls + " " + member;
+            }
             return how + " " + (member == null ? "class " + cls : (desc == null || !desc.startsWith("(") ? "field " : "method ")
                     + cls + "#" + member + (desc != null && desc.startsWith("(") ? desc : ""));
         }
@@ -30,6 +37,7 @@ public final class Widener {
         List<Line> lines = new ArrayList<>();
         List<String> problems = new ArrayList<>();
         String namespace = null;
+        boolean tweaker = false;        // a class tweaker's header (extend-enum is its own)
         for (String raw : text.split("\n")) {
             String l = raw.contains("#") ? raw.substring(0, raw.indexOf('#')) : raw;
             String[] t = l.strip().split("\\s+");
@@ -39,6 +47,7 @@ public final class Widener {
             if (namespace == null) {
                 if ((t[0].equals("accessWidener") || t[0].equals("classTweaker")) && t.length >= 3) {
                     namespace = t[2];
+                    tweaker = t[0].equals("classTweaker");
                     if (!t[2].equals("official") && !t[2].equals("named")) {
                         problems.add("its " + t[0] + " names things in " + t[2] + " names (a mod for 1.21.11 or older):"
                                 + " 26.x has Mojang's own");
@@ -70,6 +79,17 @@ public final class Widener {
                 case "inject-interface" -> {
                     if (t.length == 3) {
                         lines.add(new Line("inject", t[1], t[2], null));
+                    } else {
+                        problems.add("an access widener line it can't read: " + raw.strip());
+                    }
+                }
+                case "extend-enum" -> {
+                    // Fabric's ClassTweakerReaderImpl: only under a classTweaker header, three tokens
+                    if (!tweaker) {
+                        problems.add("access widener: 'extend-enum' is a class tweaker's, under an accessWidener header"
+                                + " Fabric refuses it (" + raw.strip() + ")");
+                    } else if (t.length == 3) {
+                        lines.add(new Line("extend-enum", t[1], t[2], null));
                     } else {
                         problems.add("an access widener line it can't read: " + raw.strip());
                     }

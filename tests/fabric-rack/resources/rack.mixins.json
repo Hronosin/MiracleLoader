@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "test.rack.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "JamMixin",
+    "RackMixin",
+    "RackAccess",
+    "LedgerMixin",
+    "LedgerAccess"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

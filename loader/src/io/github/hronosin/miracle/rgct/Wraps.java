@@ -123,6 +123,10 @@ final class Wraps {
                 MethodType ft = f.type();
                 Class<?> original = ft.parameterCount() == 0 ? null : ft.lastParameterType();
                 String want = (l.kind() == Kind.WRAP ? "Call" : "Do") + n;
+                String many = l.kind() == Kind.WRAP ? "CallMany" : "DoMany";
+                if (original != null && original.getEnclosingClass() == Redirect.class && original.getSimpleName().equals(many)) {
+                    yield many(l, f, inner, type, n, site);
+                }
                 if (original == null || original.getEnclosingClass() != Redirect.class
                         || !original.getSimpleName().equals(want)) {
                     throw new IllegalStateException("RGCT: mod '" + l.modId() + "', " + l.where() + ": the wrapper's original is "
@@ -147,15 +151,87 @@ final class Wraps {
         };
     }
 
+    /**
+     * A layer of {@link Redirect.WrapCallMany} or {@link Redirect.WrapDoMany} (since 1.43): {@code f}
+     * takes the call's {@code n} values in one array and the original, which takes them the same way.
+     */
+    private static MethodHandle many(Layer l, MethodHandle f, MethodHandle inner, MethodType type, int n, Site site) {
+        boolean isVoid = l.kind() == Kind.WRAP_VOID;
+        MethodType generic = MethodType.genericMethodType(n);
+        if (isVoid) {
+            generic = generic.changeReturnType(void.class);
+        }
+        if (site.locals() == null) {
+            MethodHandle spread = inner.asType(generic).asSpreader(Object[].class, n);
+            Object op = isVoid ? new DoManyOp(spread, null, null) : new CallManyOp(spread, null, null);
+            MethodHandle bound = MethodHandles.insertArguments(f, 1, op).asCollector(Object[].class, n);
+            return fit(bound, type, l, "the call passes and expects");
+        }
+        MethodHandle next = inner.asType(generic.appendParameterTypes(Object[].class)).asSpreader(0, Object[].class, n);
+        MethodHandle make = MethodHandles.insertArguments(OP_MANY, 0, next, isVoid, site.locals(), site.method(), noSet(site))
+                .asType(MethodType.methodType(f.type().parameterType(1), Object[].class));
+        MethodHandle g = MethodHandles.filterArguments(f, 1, make).asCollector(0, Object[].class, n);
+        return fit(g, type, l, "the call passes and expects");
+    }
+
+    /** {@link Redirect.CallMany}: the rest of the chain, its values spread; the locals with it when they ride along. */
+    record CallManyOp(MethodHandle h, Here where, Object[] locals) implements Redirect.CallMany<Object> {
+        @Override
+        public Here here() {
+            if (where == null) {
+                throw new IllegalStateException("no locals here: RGCT didn't see a wrapper at this call read them. Call"
+                        + " original.here() in the wrapper itself, or in a method of its own class.");
+            }
+            return where;
+        }
+
+        @Override
+        public Object call(Object... values) {
+            try {
+                return locals == null ? (Object) h.invokeExact(values) : (Object) h.invokeExact(values, locals);
+            } catch (Throwable t) {
+                throw sneaky(t);
+            }
+        }
+    }
+
+    /** {@link CallManyOp} for a call that returns nothing. */
+    record DoManyOp(MethodHandle h, Here where, Object[] locals) implements Redirect.DoMany {
+        @Override
+        public Here here() {
+            if (where == null) {
+                throw new IllegalStateException("no locals here: RGCT didn't see a wrapper at this call read them. Call"
+                        + " original.here() in the wrapper itself, or in a method of its own class.");
+            }
+            return where;
+        }
+
+        @Override
+        public void call(Object... values) {
+            try {
+                if (locals == null) {
+                    h.invokeExact(values);
+                } else {
+                    h.invokeExact(values, locals);
+                }
+            } catch (Throwable t) {
+                throw sneaky(t);
+            }
+        }
+    }
+
     // --- locals (since 1.17) ----------------------------------------------------------------------
 
     private static final MethodHandle OP;
+    private static final MethodHandle OP_MANY;
     private static final MethodHandle HERE;
 
     static {
         try {
             MethodHandles.Lookup lookup = MethodHandles.lookup();
             OP = lookup.findStatic(Wraps.class, "op", MethodType.methodType(Object.class, MethodHandle.class,
+                    boolean.class, HookContext.Locals.class, String.class, String.class, Object[].class));
+            OP_MANY = lookup.findStatic(Wraps.class, "opMany", MethodType.methodType(Object.class, MethodHandle.class,
                     boolean.class, HookContext.Locals.class, String.class, String.class, Object[].class));
             HERE = lookup.findStatic(Wraps.class, "here", MethodType.methodType(Here.class, HookContext.Locals.class,
                     String.class, String.class, Object[].class));
@@ -170,6 +246,14 @@ final class Wraps {
                              Object[] values) {
         Here here = new Here(values, 0, locals, method, noSet);
         return isVoid ? new DoOpHere(next, here, values) : new CallOpHere(next, here, values);
+    }
+
+    /** {@link #op} for a wrapper of many values. */
+    @SuppressWarnings("unused")
+    private static Object opMany(MethodHandle next, boolean isVoid, HookContext.Locals locals, String method, String noSet,
+                                 Object[] values) {
+        Here here = new Here(values, 0, locals, method, noSet);
+        return isVoid ? new DoManyOp(next, here, values) : new CallManyOp(next, here, values);
     }
 
     @SuppressWarnings("unused")

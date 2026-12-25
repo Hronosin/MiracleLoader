@@ -1,0 +1,4 @@
+classTweaker v1 named
+# a class tweaker: an enum constant a mixin makes, and a final field opened
+extend-enum net/minecraft/world/level/Jam RACKMOD_QUINCE
+mutable field net/minecraft/world/level/Rack maker Ljava/lang/String;
