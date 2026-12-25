@@ -222,14 +222,6 @@ public final class Translated implements MiracleMod {
             return variableHook(h, var, taken, sugar);
         }
 
-        // --- @Overwrite: overwrite  method desc  owner name desc self
-
-        @Override
-        public ContextHook overwrite(String[] f, String mixin) {
-            Handler h = new Handler(f[3], f[4], f[5], f[6].equals("1"), loader, mixin + "." + f[4]);
-            return overwriteHook(h, f[2].endsWith(")V"));
-        }
-
         // --- wraps: wrap  method desc  kind  callKind owner name desc encore values void arg  owner name desc self  locals
 
         private Handler handler(String[] f, String mixin) {
@@ -295,26 +287,6 @@ public final class Translated implements MiracleMod {
 
     private static ContextHook variableHook(Handler h, Sugar var, int taken, Sugar[] sugar) {
         return ctx -> variable(ctx, h, var, taken, sugar);
-    }
-
-    private static ContextHook overwriteHook(Handler h, boolean isVoid) {
-        return ctx -> {
-            int n = ctx.argCount();
-            Object[] v = new Object[(h.self ? 1 : 0) + n];
-            int i = 0;
-            if (h.self) {
-                v[i++] = ctx.self();
-            }
-            for (int k = 0; k < n; k++) {
-                v[i++] = ctx.arg(k);
-            }
-            Object r = h.call(v);
-            if (isVoid) {
-                ctx.cancel();
-            } else {
-                ctx.cancel(r);
-            }
-        };
     }
 
     private static ContextHook returnValueHook(Handler h, Sugar[] sugar) {

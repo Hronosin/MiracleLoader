@@ -1022,6 +1022,25 @@ public final class Rgct {
             return this;
         }
 
+        /**
+         * The method's body replaced by one call (since 1.41): {@code owner.name descriptor}, a method
+         * of an interface the class gets by a graft called on the object ({@code onSelf}), or a static
+         * method, with the method's arguments; what it returns, the method returns. The call is
+         * compiled in, no hook between: the JIT inlines it as the game's own code. What other mods
+         * hook in this method goes around the new body, as Mixin injects into an overwritten method.
+         * The call's types match the method's, kind for kind (a reference may be another class: it's
+         * cast). Two mods replacing one body is a conflict, unless one's {@link #priority} is higher,
+         * whose body it is then. Needs a descriptor; not for constructors. OPWGB's {@code @Overwrite}.
+         */
+        public MethodTarget replaceBody(String owner, String name, String descriptor, boolean onSelf) {
+            if (this.descriptor == null) {
+                throw new IllegalArgumentException("mod '" + modId + "': replaceBody of " + this.owner.className + "#" + this.name
+                        + " needs the method's descriptor: one body for one method");
+            }
+            registry.addBody(this.owner.className, modId, this.name, this.descriptor, owner, name, descriptor, onSelf, priority);
+            return this;
+        }
+
         /** Runs the hook before the first instruction of the method. Observes only. */
         public MethodTarget atHead(Hook hook) {
             registry.addHook(owner.className, modId, name, descriptor, TransformRegistry.Where.HEAD, hook, 0);
@@ -1652,6 +1671,30 @@ public final class Rgct {
 
         public <A, B, C, D, E, F, G, H, I> MethodTarget wrapMethodVoid(Redirect.WrapDo9<A, B, C, D, E, F, G, H, I> wrapper) {
             registry.addMethodWrap(owner.className, modId, name, descriptor, wrapper);
+            return this;
+        }
+
+        /**
+         * A wrap of {@code call} (since 1.41) that is, where it's the call's only layer, compiled in: a
+         * call of {@code owner.name descriptor} in the call's place, no hook between, the JIT inlining
+         * it as the game's own code. It takes the call's values (its receiver first) and, after them,
+         * the first of the method's arguments it has room for, and returns what the call does; on the
+         * object ({@code onSelf}: a method of an interface the class gets by a graft) or static. Where
+         * other layers wrap the same call too, {@code wrapper} (a {@code Redirect.WrapCall<n>} or
+         * {@code WrapDo<n>}, as for {@link #wrap}) is this one's layer, and the original goes to the
+         * next. OPWGB's {@code @Redirect}.
+         */
+        public MethodTarget wrapCompiled(Call call, Object wrapper, String owner, String name, String descriptor, boolean onSelf) {
+            if (owner == null || name == null || descriptor == null) {
+                throw new IllegalArgumentException("mod '" + modId + "': wrapCompiled in " + this.owner.className + "#" + this.name
+                        + " names the method it's compiled as: its owner, name and descriptor");
+            }
+            MethodTypeDesc.ofDescriptor(descriptor);
+            String shape = wrapper == null ? "" : java.util.Arrays.stream(wrapper.getClass().getInterfaces())
+                    .map(Class::getSimpleName).filter(s -> s.startsWith("WrapCall") || s.startsWith("WrapDo")).findFirst().orElse("");
+            Wraps.Kind kind = shape.startsWith("WrapDo") ? Wraps.Kind.WRAP_VOID : Wraps.Kind.WRAP;
+            registry.addWrap(this.owner.className, modId, this.name, this.descriptor, call, kind, -1, wrapper, false,
+                    new Wraps.Direct(owner.replace('.', '/'), name, descriptor, onSelf));
             return this;
         }
 

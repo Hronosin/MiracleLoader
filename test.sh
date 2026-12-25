@@ -983,7 +983,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.40.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.41.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1219,6 +1219,43 @@ JAVA_OPTS="-Dfields.bad=void" run_with fields-void "$T/fields-mod.jar"
 expect_code fields-void 1
 expect fields-void "sow net.minecraft.world.entity.player.Player.health:I returns nothing: wrap it with wrapVoid"
 
+# --- replaceBody: a method's body one call, compiled in (since 1.41) ---------------------------------------
+run_with body "$T/body-mod.jar"
+expect_code body 0
+expect body "[FakeMinecraft] jumpPower=1.8399999"                         # the graft's body on the object, a hook around it (+1)
+expect body "[FakeMinecraft] motd=bodied"                                 # a static body
+expect body "[FakeMinecraft] title=bodied/Steve"                          # and the game's own calls get it
+expect body "getJumpPower()F              replaceBody       <- body-mod  [test.body.Body.body_mod\$jumpPower]"
+body_code="$("${JAVA_HOME:+$JAVA_HOME/bin/}javap" -c -p "$ROOT/build/test-runs/body/dump/net/minecraft/world/entity/player/Player.class" 2>&1)"
+out="$body_code"
+expect body-javap "invokeinterface #"                                     # no hook between: the call itself
+expect body-javap "InterfaceMethod test/body/Body.body_mod\$jumpPower:()F"
+expect body-javap "Method test/body/BodyMod.motd:()Ljava/lang/String;"
+run_with body "$T/body-mod.jar"
+expect body "[FakeMinecraft] Steve heals 5: 15 -> 525"                    # a wrap compiled in: the call's values, then heal's argument
+expect body "heal(I)I                     wrap              <- body-mod  [java.lang.Math.min(II)I, compiled in as test.body.Body.body_mod\$min]"
+out="$("${JAVA_HOME:+$JAVA_HOME/bin/}javap" -c -p "$ROOT/build/test-runs/body/dump/net/minecraft/world/entity/player/Player.class" 2>&1)"
+expect body-javap "InterfaceMethod test/body/Body.body_mod\$min:(III)I"
+JAVA_OPTS=-Dbody.bad=stacked run_with body-stacked "$T/body-mod.jar"
+expect_code body-stacked 0
+expect body-stacked "[FakeMinecraft] Steve heals 5: 15 -> 7025"          # with another layer on the call: its wrapper stands for it
+JAVA_OPTS=-Dbody.bad=twice run_with body-twice "$T/body-mod.jar"
+expect_code body-twice 1
+expect body-twice "both replace its body, at one priority (0). Only one body can be the method's."
+JAVA_OPTS=-Dbody.bad=higher run_with body-higher "$T/body-mod.jar"
+expect_code body-higher 0
+expect body-higher "[FakeMinecraft] motd=bodied again"                    # the higher priority's body
+expect body-higher "'body-mod''s body loses to 'body-mod''s, of a higher priority (5)"
+JAVA_OPTS=-Dbody.bad=kinds run_with body-kinds "$T/body-mod.jar"
+expect_code body-kinds 1
+expect body-kinds "doesn't take the method's arguments and give what it returns"
+JAVA_OPTS=-Dbody.bad=nodesc run_with body-nodesc "$T/body-mod.jar"
+expect_code body-nodesc 1
+expect body-nodesc "needs the method's descriptor: one body for one method"
+JAVA_OPTS=-Dbody.bad=ctor run_with body-ctor "$T/body-mod.jar"
+expect_code body-ctor 1
+expect body-ctor "a constructor's body isn't replaced (it makes the object)"
+
 # --- encore: one time of a call or a field, for everything that takes a call ----------------------------
 run_with encore "$T/encore-mod.jar"
 expect_code encore 0
@@ -1439,6 +1476,9 @@ expect_code opwgb-shelf 0
 expect opwgb-shelf "OPWGB: translating fabric-shelf.jar (once; then it waits in"
 expect opwgb-shelf "Shelf Mod (shelfmod 2.0.0)"
 expect opwgb-shelf "[shelfmod] plugin loaded for test.shelf.off: shelf true, lithium false"     # a config plugin, asking Mixin's service
+expect opwgb-shelf "sound()Ljava/lang/String;    replaceBody       <- shelfmod  [test.shelf.mixin.ShelfMixin\$Opwgb.shelfmod\$ShelfMixin\$sound]"   # an @Overwrite compiled in (1.41)
+expect opwgb-shelf "[java.lang.String.valueOf(I)Ljava/lang/String; #1, compiled in as test.shelf.mixin.PantryMixin\$Opwgb.shelfmod\$PantryMixin\$pantry\$tin]"   # a @Redirect too
+expect_not opwgb-shelf "new java.lang.StringBuilder(), compiled in"                 # a new stays wrapped
 expect opwgb-shelf "[OPWGB] shelfmod: 18 mixin(s) applied, 1 left out by the mod's own config (OffMixin), 9 thing(s) of the game opened for it (its access widener, what its mixins reach)"
 expect opwgb-shelf "harvest net.minecraft.world.level.Shelf.items[]:Ljava/lang/String;"         # @At(args = "array=get")
 expect opwgb-shelf "limb owner String (henshin!)"                                               # @Accessor @Mutable

@@ -61,9 +61,6 @@ public final class Install {
         /** A {@code variable} line's hook. */
         ContextHook variable(String[] f, String mixin, Sugar[] sugar);
 
-        /** An {@code overwrite} line's hook, at the method's head. */
-        ContextHook overwrite(String[] f, String mixin);
-
         /** A {@code wrap returnvalue} line's hook, at the method's returns. */
         ContextHook returnValue(String[] f, String mixin, Sugar[] sugar);
 
@@ -229,7 +226,8 @@ public final class Install {
                         }
                         case "overwrite" -> {
                             if (target != null) {
-                                method(target, f[1], f[2]).interceptHead(side.overwrite(f, mixin));
+                                // compiled in, as Mixin does (since OPWGB 1.9): no hook between the game and the handler
+                                target.method(f[1], f[2]).replaceBody(f[3], f[4], f[5], f[6].equals("1"));
                             }
                         }
                         case "wrap" -> {
@@ -304,7 +302,26 @@ public final class Install {
             switch (kind) {
                 case "modifyarg" -> m.modifyArg(call, arg, side.change(f, mixin, sugar));
                 case "expression" -> m.modifyResult(call, side.change(f, mixin, sugar));
+                case "redirect" -> {
+                    MethodHandle body = side.wrapper(f, mixin, sugar, n, isVoid);
+                    if (sugar.length == 0) {
+                        // compiled in where it's the call's only layer, as Mixin puts a @Redirect's handler in the call's place
+                        m.wrapCompiled(call, wrapper(n, isVoid, body, "a call"), f[12], f[13], f[14], f[15].equals("1"));
+                    } else {
+                        register(m, isVoid ? "wrapVoid" : "wrap", call, n, isVoid, body, "a call");
+                    }
+                }
                 default -> register(m, isVoid ? "wrapVoid" : "wrap", call, n, isVoid, side.wrapper(f, mixin, sugar, n, isVoid), "a call");
+            }
+        }
+
+        /** A {@code Redirect.WrapCall<n>} (or {@code WrapDo<n>}) of {@code body}. */
+        private static Object wrapper(int n, boolean isVoid, MethodHandle body, String what) {
+            try {
+                Class<?> shape = Class.forName(Redirect.class.getName() + "$" + (isVoid ? "WrapDo" : "WrapCall") + n);
+                return MethodHandleProxies.asInterfaceInstance(shape, body);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("OPWGB: " + what + " of " + n + " values can't be wrapped", e);
             }
         }
 
@@ -432,12 +449,6 @@ public final class Install {
 
         @Override
         public ContextHook variable(String[] f, String mixin, Sugar[] sugar) {
-            return ctx -> {
-            };
-        }
-
-        @Override
-        public ContextHook overwrite(String[] f, String mixin) {
             return ctx -> {
             };
         }

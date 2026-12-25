@@ -34,6 +34,11 @@ final class Supers {
         this.loader = loader;
     }
 
+    /** Where the class files are read from. */
+    ClassLoader loader() {
+        return loader;
+    }
+
     /** Whether {@code type} is {@code sup} or extends or implements it, directly or not. */
     boolean isSubtype(String type, String sup) {
         if (type.equals(sup)) {

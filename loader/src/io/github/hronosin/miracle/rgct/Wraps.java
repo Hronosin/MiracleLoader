@@ -22,10 +22,24 @@ final class Wraps {
      * argument, whether it takes the method's locals ({@code (value, here)}), and whether it may
      * read or set them (since 1.17).
      */
-    record Layer(String modId, String where, Object fn, Kind kind, int arg, boolean here, boolean reads, boolean sets) {
-        Layer(String modId, String where, Object fn, Kind kind, int arg) {
-            this(modId, where, fn, kind, arg, false, false, false);
+    record Layer(String modId, String where, Object fn, Kind kind, int arg, boolean here, boolean reads, boolean sets,
+                 Direct direct) {
+        Layer(String modId, String where, Object fn, Kind kind, int arg, boolean here, boolean reads, boolean sets) {
+            this(modId, where, fn, kind, arg, here, reads, sets, null);
         }
+
+        Layer(String modId, String where, Object fn, Kind kind, int arg) {
+            this(modId, where, fn, kind, arg, false, false, false, null);
+        }
+    }
+
+    /**
+     * What a wrap is when it's its call's only layer (since 1.41, {@link Rgct.MethodTarget#wrapCompiled}):
+     * a call of {@code owner.name desc} put in the call's place, on the object ({@code onSelf}) or
+     * static, taking the call's values (its receiver first) and, after them, the first of the
+     * method's arguments it has room for; what it returns, the call's result.
+     */
+    record Direct(String owner, String name, String desc, boolean onSelf) {
     }
 
     enum Kind {

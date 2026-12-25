@@ -183,6 +183,18 @@ public final class TransformRegistry {
     /** The prefix of a wrapped method's body ({@link MethodWrap}). */
     static final String BODY = "rgct$wrapped$";
 
+    /**
+     * A method's body replaced by one call (since 1.41, {@link Rgct.MethodTarget#replaceBody}): of
+     * {@code owner.name desc} on the object ({@code onSelf}) or a static one, with the method's
+     * arguments, what it returns returned. Applied before the hooks, which go around it.
+     */
+    record BodyPatch(String modId, String method, String descriptor, String owner, String name, String desc,
+                     boolean onSelf, int priority) {
+        String label() {
+            return method + descriptor;
+        }
+    }
+
     record RawPatch(String modId, ClassTransform transform) {
     }
 
@@ -195,6 +207,7 @@ public final class TransformRegistry {
         final List<WrapPatch> wraps = new ArrayList<>();
         final List<MethodWrap> methodWraps = new ArrayList<>();
         final List<RawPatch> raws = new ArrayList<>();
+        final List<BodyPatch> bodies = new ArrayList<>();
         final List<RawBytesPatch> rawBytes = new ArrayList<>();
         final List<Graft.Patch> grafts = new ArrayList<>();
         final List<Sesames.Patch> sesames = new ArrayList<>();
@@ -377,6 +390,12 @@ public final class TransformRegistry {
     /** {@code here}: {@code fn} takes the locals too, {@code (value, here)} (since 1.17). */
     synchronized void addWrap(String className, String modId, String method, String descriptor,
                               Object call, Wraps.Kind kind, int arg, Object fn, boolean here) {
+        addWrap(className, modId, method, descriptor, call, kind, arg, fn, here, null);
+    }
+
+    /** {@code direct}: what the wrap is compiled as where it's its call's only layer (since 1.41), or null. */
+    synchronized void addWrap(String className, String modId, String method, String descriptor,
+                              Object call, Wraps.Kind kind, int arg, Object fn, boolean here, Wraps.Direct direct) {
         checkOpen();
         if (call == null || fn == null) {
             throw new IllegalArgumentException(kind.label + " needs both the call and what to do with it");
@@ -435,7 +454,10 @@ public final class TransformRegistry {
         boolean reads = here || wrap && EffectScan.readsLocals(fn);
         boolean sets = (here || wrap) && reads && EffectScan.setsLocals(fn);
         patchesFor(className).wraps.add(new WrapPatch(modId, method, descriptor, member,
-                new Wraps.Layer(modId, at, fn, kind, arg, here, reads, sets)));
+                new Wraps.Layer(modId, at, fn, kind, arg, here, reads, sets,
+                        // only a method's call is put in another's place; a field, a new, a constant stay wrapped
+                        member.isNew() || member.isField() || member.isElement() || member.isCompare() || member.isLambda()
+                                || member.isConstant() || member.isInstanceOf() || member.isDelegate() ? null : direct)));
     }
 
     /**
@@ -623,6 +645,119 @@ public final class TransformRegistry {
         patches.grafts.add(g);
     }
 
+    synchronized void addBody(String className, String modId, String method, String descriptor, String owner,
+                              String name, String desc, boolean onSelf, int priority) {
+        checkOpen();
+        String where = "mod '" + modId + "', the body of " + className + "#" + method + descriptor;
+        if (method == null || descriptor == null || owner == null || name == null || desc == null) {
+            throw new IllegalArgumentException(where + ": a replaced body names its method and the call, each with a descriptor");
+        }
+        if (method.equals("<init>") || method.equals("<clinit>")) {
+            throw new IllegalArgumentException(where + ": a constructor's body isn't replaced (it makes the object)");
+        }
+        MethodTypeDesc mine = MethodTypeDesc.ofDescriptor(descriptor);
+        MethodTypeDesc theirs = MethodTypeDesc.ofDescriptor(desc);
+        boolean fits = mine.parameterCount() == theirs.parameterCount()
+                && TypeKind.from(mine.returnType()) == TypeKind.from(theirs.returnType());
+        for (int i = 0; fits && i < mine.parameterCount(); i++) {
+            fits = TypeKind.from(mine.parameterType(i)) == TypeKind.from(theirs.parameterType(i));
+        }
+        if (!fits) {
+            throw new IllegalArgumentException(where + ": " + owner + "." + name + desc
+                    + " doesn't take the method's arguments and give what it returns");
+        }
+        ClassPatches patches = patchesFor(className);
+        for (BodyPatch other : patches.bodies) {
+            if (other.method().equals(method) && other.descriptor().equals(descriptor)) {
+                if (other.priority() == priority) {
+                    throw new RgctConflictException("RGCT conflict at " + className + "#" + method + descriptor + ": '"
+                            + other.modId() + "' and '" + modId + "' both replace its body, at one priority (" + priority
+                            + "). Only one body can be the method's.");
+                }
+                if (other.priority() > priority) {
+                    Log.warn("RGCT: " + className + "#" + method + descriptor + ": '" + modId + "''s body loses to '"
+                            + other.modId() + "''s, of a higher priority (" + other.priority() + ")");
+                    return;
+                }
+                Log.warn("RGCT: " + className + "#" + method + descriptor + ": '" + other.modId() + "''s body loses to '"
+                        + modId + "''s, of a higher priority (" + priority + ")");
+                patches.bodies.remove(other);
+                break;
+            }
+        }
+        patches.bodies.add(new BodyPatch(modId, method, descriptor, owner.replace('.', '/'), name, desc, onSelf, priority));
+    }
+
+    /** Whether the class file of {@code owner} (internal name) is an interface's, read without loading it; {@code guess} if not found. */
+    private static boolean isInterface(String owner, ClassLoader loader, boolean guess) {
+        try (java.io.InputStream in = loader == null ? null : loader.getResourceAsStream(owner + ".class")) {
+            if (in == null) {
+                return guess;
+            }
+            return ClassFile.of().parse(in.readAllBytes()).flags().has(java.lang.reflect.AccessFlag.INTERFACE);
+        } catch (java.io.IOException | IllegalArgumentException e) {
+            return guess;
+        }
+    }
+
+    /** The methods {@code bodies} name, each body one call; the others as they were. Those found are added to {@code found}. */
+    private static ClassTransform bodies(List<BodyPatch> bodies, ClassLoader loader, Set<BodyPatch> found) {
+        return (cb, ce) -> {
+            if (ce instanceof MethodModel mm && mm.code().isPresent()) {
+                BodyPatch p = bodies.stream().filter(x -> mm.methodName().equalsString(x.method())
+                        && mm.methodType().equalsString(x.descriptor())).findFirst().orElse(null);
+                if (p != null) {
+                    found.add(p);
+                    boolean isStatic = mm.flags().has(java.lang.reflect.AccessFlag.STATIC);
+                    if (p.onSelf() && isStatic) {
+                        throw new IllegalStateException("RGCT: mod '" + p.modId() + "' replaces the body of " + p.label()
+                                + " with a call on the object, and the method is static");
+                    }
+                    boolean iface = isInterface(p.owner(), loader, p.onSelf());
+                    MethodTypeDesc mine = mm.methodTypeSymbol();
+                    MethodTypeDesc theirs = MethodTypeDesc.ofDescriptor(p.desc());
+                    ClassDesc owner = ClassDesc.ofInternalName(p.owner());
+                    cb.transformMethod(mm, (mb, me) -> {
+                        if (me instanceof java.lang.classfile.CodeModel) {
+                            mb.withCode(b -> {
+                                int slot = isStatic ? 0 : 1;
+                                if (p.onSelf()) {
+                                    b.aload(0);
+                                }
+                                for (int i = 0; i < mine.parameterCount(); i++) {
+                                    TypeKind k = TypeKind.from(mine.parameterType(i));
+                                    b.loadLocal(k, slot);
+                                    if (k == TypeKind.REFERENCE && !mine.parameterType(i).equals(theirs.parameterType(i))) {
+                                        b.checkcast(theirs.parameterType(i));
+                                    }
+                                    slot += k.slotSize();
+                                }
+                                if (p.onSelf()) {
+                                    if (iface) {
+                                        b.invokeinterface(owner, p.name(), theirs);
+                                    } else {
+                                        b.invokevirtual(owner, p.name(), theirs);
+                                    }
+                                } else {
+                                    b.invokestatic(owner, p.name(), theirs, iface);
+                                }
+                                TypeKind r = TypeKind.from(mine.returnType());
+                                if (r == TypeKind.REFERENCE && !mine.returnType().equals(theirs.returnType())) {
+                                    b.checkcast(mine.returnType());
+                                }
+                                b.return_(r);
+                            });
+                        } else {
+                            mb.with(me);
+                        }
+                    });
+                    return;
+                }
+            }
+            cb.with(ce);
+        };
+    }
+
     synchronized void addRaw(String className, String modId, ClassTransform transform) {
         checkOpen();
         if (transform == null) {
@@ -672,6 +807,7 @@ public final class TransformRegistry {
         p.implemented.forEach(i -> { if (!mods.contains(i.modId())) mods.add(i.modId()); });
         p.raws.forEach(r -> { if (!mods.contains(r.modId())) mods.add(r.modId()); });
         p.rawBytes.forEach(r -> { if (!mods.contains(r.modId())) mods.add(r.modId()); });
+        p.bodies.forEach(r -> { if (!mods.contains(r.modId())) mods.add(r.modId()); });
         return mods;
     }
 
@@ -724,12 +860,19 @@ public final class TransformRegistry {
             for (WrapPatch w : e.getValue().wraps) {
                 String nice = readable.get(e.getKey() + "#" + w.label());
                 String label = nice == null ? w.label() : w.label() + " (" + nice + ")";
-                lines.add(String.format("    %-28s %-17s <- %s  [%s]", label, w.what(), w.modId(), w.call().label()));
+                Wraps.Direct d = w.layer().direct();
+                lines.add(String.format("    %-28s %-17s <- %s  [%s%s]", label, w.what(), w.modId(), w.call().label(),
+                        d == null ? "" : ", compiled in as " + d.owner().replace('/', '.') + "." + d.name()));
             }
             for (MethodWrap w : e.getValue().methodWraps) {
                 String nice = readable.get(e.getKey() + "#" + w.label());
                 String label = nice == null ? w.label() : w.label() + " (" + nice + ")";
                 lines.add(String.format("    %-28s %-17s <- %s  [the whole method]", label, "wrapMethod", w.modId()));
+            }
+            for (BodyPatch w : e.getValue().bodies) {
+                String nice = readable.get(e.getKey() + "#" + w.label());
+                String label = nice == null ? w.label() : w.label() + " (" + nice + ")";
+                lines.add(String.format("    %-28s %-17s <- %s  [%s.%s]", label, "replaceBody", w.modId(), w.owner().replace('/', '.'), w.name()));
             }
             for (Graft.Patch g : e.getValue().grafts) {
                 lines.add(String.format("    %-28s %-17s <- %s  [+ %s]", "<graft>", "graft", g.modId(), g.what()));
@@ -782,6 +925,11 @@ public final class TransformRegistry {
             for (MethodWrap w : e.getValue().methodWraps) {
                 String nice = readable.get(e.getKey() + "#" + w.label());
                 String line = cls + "#" + (nice != null ? nice : w.label()) + " wrapMethod [the whole method]";
+                counted.computeIfAbsent(w.modId(), k -> new TreeMap<>()).merge(line, 1, Integer::sum);
+            }
+            for (BodyPatch w : e.getValue().bodies) {
+                String nice = readable.get(e.getKey() + "#" + w.label());
+                String line = cls + "#" + (nice != null ? nice : w.label()) + " replaceBody [" + w.owner().replace('/', '.') + "." + w.name() + "]";
                 counted.computeIfAbsent(w.modId(), k -> new TreeMap<>()).merge(line, 1, Integer::sum);
             }
             for (Graft.Patch g : e.getValue().grafts) {
@@ -893,6 +1041,11 @@ public final class TransformRegistry {
         ClassFile cf = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(
                 ClassHierarchyResolver.ofResourceParsing(resolverLoader)
                         .orElse(ClassHierarchyResolver.defaultResolver())));
+        Set<BodyPatch> bodiesFound = Collections.newSetFromMap(new IdentityHashMap<>());
+        if (patches != null && !patches.bodies.isEmpty()) {
+            // first: the hooks go around the new body, as Mixin injects into an overwritten method
+            bytes = cf.transformClass(cf.parse(bytes), bodies(patches.bodies, resolverLoader, bodiesFound));
+        }
         ClassModel model = cf.parse(bytes);
         List<RedirectPatch> fromMacros = macroRedirects(className, model, covering);
         if (patches == null && fromMacros.isEmpty()) {
@@ -933,7 +1086,7 @@ public final class TransformRegistry {
         }
         if (patches.hooks.isEmpty() && patches.redirects.isEmpty() && patches.wraps.isEmpty() && patches.raws.isEmpty()
                 && patches.grafts.isEmpty() && patches.sesames.isEmpty() && patches.implemented.isEmpty()
-                && patches.methodWraps.isEmpty()
+                && patches.methodWraps.isEmpty() && patches.bodies.isEmpty()
                 && patches.rawBytes.isEmpty() && fromMacros.stream().allMatch(r -> calls.get(r)[0] <= 0)) {
             return bytes;   // the pool named the call, but no code makes it (a method handle, say)
         }
@@ -981,6 +1134,12 @@ public final class TransformRegistry {
                 Log.warn("RGCT: mod '" + w.modId() + "' has a " + w.what() + " of " + w.call().label() + " in " + className
                         + "#" + w.label() + ", but that method never " + (w.call().isConstant() ? "loads that constant" : "makes that call")
                         + (w.call().encore() > 0 ? " that many times" : "") + ". Wrong game version?");
+            }
+        }
+        for (BodyPatch b : patches.bodies) {
+            if (!bodiesFound.contains(b)) {
+                Log.warn("RGCT: mod '" + b.modId() + "' replaces the body of " + className + "#" + b.label()
+                        + ", but no such method with a body exists. Wrong game version?");
             }
         }
         for (HookPatch h : patches.hooks) {
@@ -1653,6 +1812,9 @@ public final class TransformRegistry {
                 // The arguments (and receiver) are already on the stack, exactly as the call wanted them.
                 if (!layers.isEmpty() && delegation) {
                     delegate(b, e, ii, layers);
+                } else if (layers.size() == 1 && replaced == null && jump == null && e == ii
+                        && layers.getFirst().layer().direct() != null && fits(ii, layers.getFirst().layer().direct())) {
+                    direct(b, ii, layers.getFirst().layer().direct());
                 } else if (!layers.isEmpty()) {
                     boolean receiver = ii.opcode() != java.lang.classfile.Opcode.INVOKESTATIC;
                     boolean reads = layers.stream().anyMatch(w -> w.layer().reads());
@@ -2267,6 +2429,88 @@ public final class TransformRegistry {
                 b.aaload();
                 unboxOrCast(b, type);
                 b.storeLocal(TypeKind.from(type), v.slot());
+            }
+        }
+
+        /** The call's values (its receiver first) and its result, as a {@link Wraps.Direct} sees them. */
+        private static MethodTypeDesc valuesOf(InvokeInstruction ii) {
+            return ii.opcode() == java.lang.classfile.Opcode.INVOKESTATIC ? ii.typeSymbol()
+                    : ii.typeSymbol().insertParameterTypes(0, ii.owner().asSymbol());
+        }
+
+        /** Whether {@code d} takes this call's values, then some of the method's arguments, kind for kind, and gives its result. */
+        private boolean fits(InvokeInstruction ii, Wraps.Direct d) {
+            if (ii.name().stringValue().startsWith("<") || d.onSelf() && (shape.isStatic() || !selfNow())) {
+                return false;
+            }
+            MethodTypeDesc call = valuesOf(ii);
+            MethodTypeDesc h = MethodTypeDesc.ofDescriptor(d.desc());
+            int extra = h.parameterCount() - call.parameterCount();
+            if (extra < 0 || extra > shape.params().size()
+                    || TypeKind.from(h.returnType()) != TypeKind.from(call.returnType())) {
+                return false;
+            }
+            for (int i = 0; i < h.parameterCount(); i++) {
+                ClassDesc want = i < call.parameterCount() ? call.parameterType(i) : shape.params().get(i - call.parameterCount());
+                if (TypeKind.from(want) != TypeKind.from(h.parameterType(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /**
+         * The call replaced by {@code d}, compiled in (since 1.41): the values the call takes are on the
+         * stack; with the object below them for a call on it (put there through locals), and the
+         * method's arguments after them, as Mixin's {@code @Redirect} has them.
+         */
+        private void direct(CodeBuilder b, InvokeInstruction ii, Wraps.Direct d) {
+            MethodTypeDesc call = valuesOf(ii);
+            MethodTypeDesc h = MethodTypeDesc.ofDescriptor(d.desc());
+            int n = call.parameterCount();
+            boolean casts = false;
+            for (int i = 0; i < n; i++) {
+                casts |= TypeKind.from(call.parameterType(i)) == TypeKind.REFERENCE && !call.parameterType(i).equals(h.parameterType(i));
+            }
+            if (d.onSelf() || casts) {
+                int[] slots = new int[n];
+                for (int i = n - 1; i >= 0; i--) {
+                    TypeKind k = TypeKind.from(call.parameterType(i));
+                    slots[i] = b.allocateLocal(k);
+                    b.storeLocal(k, slots[i]);
+                }
+                if (d.onSelf()) {
+                    b.aload(0);
+                }
+                for (int i = 0; i < n; i++) {
+                    TypeKind k = TypeKind.from(call.parameterType(i));
+                    b.loadLocal(k, slots[i]);
+                    if (k == TypeKind.REFERENCE && !call.parameterType(i).equals(h.parameterType(i))) {
+                        b.checkcast(h.parameterType(i));
+                    }
+                }
+            }
+            for (int i = n; i < h.parameterCount(); i++) {
+                ClassDesc p = shape.params().get(i - n);
+                TypeKind k = TypeKind.from(p);
+                b.loadLocal(k, shape.slots()[i - n]);
+                if (k == TypeKind.REFERENCE && !p.equals(h.parameterType(i))) {
+                    b.checkcast(h.parameterType(i));
+                }
+            }
+            ClassDesc owner = ClassDesc.ofInternalName(d.owner());
+            boolean iface = isInterface(d.owner(), supers.loader(), d.onSelf());
+            if (d.onSelf()) {
+                if (iface) {
+                    b.invokeinterface(owner, d.name(), h);
+                } else {
+                    b.invokevirtual(owner, d.name(), h);
+                }
+            } else {
+                b.invokestatic(owner, d.name(), h, iface);
+            }
+            if (TypeKind.from(call.returnType()) == TypeKind.REFERENCE && !call.returnType().equals(h.returnType())) {
+                b.checkcast(call.returnType());
             }
         }
 
