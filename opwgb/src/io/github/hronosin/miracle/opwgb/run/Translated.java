@@ -270,6 +270,29 @@ public final class Translated implements MiracleMod {
             return side.equals("common") || side.equals("client") == client;
         }
 
+        /**
+         * A mixin into another mod's class, that mod not here (since 1.44): as Mixin prepares it
+         * ({@code MixinInfo.getTargetClass}, {@code handleTargetError}), unless its config's plugin
+         * leaves it out first (Mixin asks the plugin as it reads the targets): a warning; for a
+         * required config of a mod of Fabric Loader 0.19.4 on, an error, and the game stops, as
+         * under Fabric ("Mixin prepare ... failed").
+         */
+        @Override
+        public void absent(String[] f) {
+            if (!live || !onThisSide(f[2]) || !chosen(f[3], f[1])) {
+                return;
+            }
+            String simple = f[1].substring(f[1].lastIndexOf('.') + 1);
+            String said = "@Mixin target " + f[3] + " was not found " + f[4] + ":" + simple + " from mod " + id;
+            if (f[5].equals("1")) {
+                System.err.println("[OPWGB/ERROR] " + said);
+                throw new IllegalStateException("Mixin prepare for mod " + id + " failed preparing " + simple + " in " + f[4]
+                        + ": InvalidMixinException " + said + " (as under Fabric: the mod's config is required, and it depends on"
+                        + " Fabric Loader 0.19.4 or later, where Mixin stops at a target that isn't there)");
+            }
+            System.out.println("[OPWGB/WARN] " + said);
+        }
+
         @Override
         public boolean chosen(String target, String mixin) {
             return plugin == null || plugin.shouldApplyMixin(target, mixin);
@@ -340,8 +363,8 @@ public final class Translated implements MiracleMod {
          * the arguments alone, as MixinExtras has it.
          */
         @Override
-        public MethodHandle wholeMethod(String[] f, String mixin, int n, int receiver, boolean isVoid) {
-            return MethodHandles.insertArguments(WHOLE, 0, handler(f, mixin), n, receiver, isVoid).asCollector(Object[].class, n + 1);
+        public MethodHandle wholeMethod(String[] f, String mixin, int n, int receiver, boolean isVoid, Sugar[] sugar) {
+            return MethodHandles.insertArguments(WHOLE, 0, handler(f, mixin), n, receiver, isVoid, sugar).asCollector(Object[].class, n + 1);
         }
 
         @Override
@@ -734,10 +757,10 @@ public final class Translated implements MiracleMod {
     }
 
     @SuppressWarnings("unused")
-    private static Object whole(Handler h, int n, int receiver, boolean isVoid, Object[] all) {
+    private static Object whole(Handler h, int n, int receiver, boolean isVoid, Sugar[] sugar, Object[] all) {
         Object original = all[n];
         Object self = receiver == 1 ? all[0] : null;
-        Object[] v = new Object[(h.self ? 1 : 0) + n - receiver + 1];
+        Object[] v = new Object[(h.self ? 1 : 0) + n - receiver + 1 + sugar.length];
         int i = 0;
         if (h.self) {
             v[i++] = self;
@@ -745,16 +768,37 @@ public final class Translated implements MiracleMod {
         for (int k = receiver; k < n; k++) {
             v[i++] = all[k];
         }
-        v[i] = (Operation<Object>) args -> {
+        // its @Shares (since 1.44): a frame of this call, passed down to what the Operation calls
+        String frame = sugar.length == 0 ? null : sugar[0].frame();
+        v[i++] = (Operation<Object>) args -> {
             Object[] full = args;
             if (receiver == 1) {
                 full = new Object[args.length + 1];
                 full[0] = self;
                 System.arraycopy(args, 0, full, 1, args.length);
             }
-            return original(original, isVoid, full);
+            if (frame == null) {
+                return original(original, isVoid, full);
+            }
+            Shares.pass(frame);
+            try {
+                return original(original, isVoid, full);
+            } finally {
+                Shares.passed(frame);
+            }
         };
-        return h.call(v);
+        if (frame == null) {
+            return h.call(v);
+        }
+        Shares.enter(frame);
+        try {
+            for (Sugar s : sugar) {
+                v[i++] = Shares.cell(frame, s.name(), s.kind());
+            }
+            return h.call(v);
+        } finally {
+            Shares.exit(frame);
+        }
     }
 
     /** {@code @ModifyReturnValue}: the object, the value, {@code taken} of the method's arguments, then the locals. */
@@ -787,7 +831,7 @@ public final class Translated implements MiracleMod {
             MODIFY = l.findStatic(Translated.class, "modify", MethodType.methodType(Object.class, Handler.class, int.class,
                     Sugar[].class, Object.class, Here.class));
             WHOLE = l.findStatic(Translated.class, "whole", MethodType.methodType(Object.class, Handler.class, int.class,
-                    int.class, boolean.class, Object[].class));
+                    int.class, boolean.class, Sugar[].class, Object[].class));
         } catch (ReflectiveOperationException e) {
             throw new ExceptionInInitializerError(e);
         }

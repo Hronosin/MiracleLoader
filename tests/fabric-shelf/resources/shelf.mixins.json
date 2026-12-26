@@ -20,7 +20,11 @@
     "b.LidMixin",
     "KeptMixin",
     "BareMixin",
-    "KilnMixin"
+    "KilnMixin",
+    "ChurnMixin",
+    "PotMixin",
+    "JugMixin",
+    "SafeAccess"
   ],
   "injectors": {
     "defaultRequire": 1

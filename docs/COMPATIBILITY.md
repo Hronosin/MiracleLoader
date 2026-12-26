@@ -64,9 +64,10 @@ Each checked on its own on a 26.4.1 client with the bench's mods (a world made, 
 | Sodium | 0.9.4 | 1.42 | Its renderer draws the world, fluids through Fabric API's fluid handlers |
 | JEI | 32.5.0.18 | 1.42 | The server's recipes synced to it (1288 crafting recipes), its overlay, keys and clicks |
 | Jade | 26.4.3 | 1.42 | Its HUD over the block looked at |
-| ImmediatelyFast | 1.18.0 | 1.43 | Text through its resized font atlas; with Sodium, JEI and Jade, the same as on Fabric |
+| ImmediatelyFast | 1.18.0 | 1.43 | Text through its resized font atlas; with Sodium, JEI and Jade, the same as on Fabric; maps through its map atlas (in a frame, in hand, in a cartography table) the same as on Fabric, pixel for pixel (1.44) |
 | Sodium Extra | 0.9.10 | 1.43 | With Sodium: all 49 of its mixins, Sodium's classes' too |
 | Iris | 1.12.5 | 1.43 | With Sodium and Sodium Extra, shaders off: the world drawn through its pipeline and Sodium's, its formats added to the game's |
+| Reese's Sodium Options | 2.2.9 | 1.44 | With Sodium: Sodium's video settings open as its menu, drawn as on Fabric |
 
 ## Translates, but doesn't run yet
 
@@ -76,7 +77,6 @@ OPWGB translates the whole mod, but something else stops it.
 |---|---|---|
 | Veinminer (and its client part) | 2.14.0 | Fabric Language Kotlin, as a library mod |
 | Zoomify | 2.17.1 | Fabric Language Kotlin, as a library mod |
-| Reese's Sodium Options | 2.2.7 | not tried since Sodium runs |
 
 ## Not yet
 

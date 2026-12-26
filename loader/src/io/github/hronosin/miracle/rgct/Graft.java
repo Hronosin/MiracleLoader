@@ -334,6 +334,7 @@ final class Graft {
             slots.set(at, slots.get(at).withHenshin());
         }
         required.removeAll(defaults);
+        required.removeAll(leftAbstract(m));        // the mixin left them to nobody: Mixin says nothing (since 1.44)
         return new Patch(modId, m.thisClass().asInternalName(), List.copyOf(slots), Set.copyOf(defaults), Set.copyOf(required),
                 Set.copyOf(owned));
     }
@@ -415,6 +416,21 @@ final class Graft {
     private static final String HENSHIN = "L" + Henshin.class.getName().replace('.', '/') + ";";
     private static final String NOMEN = "L" + Nomen.class.getName().replace('.', '/') + ";";
     private static final String OWN = "L" + Own.class.getName().replace('.', '/') + ";";
+
+    private static final String LEFT_ABSTRACT = "L" + LeftAbstract.class.getName().replace('.', '/') + ";";
+
+    /** What a translated mod's graft says its mixin left abstract ({@link LeftAbstract}), name + descriptor. */
+    private static Set<String> leftAbstract(ClassModel m) {
+        Set<String> out = new LinkedHashSet<>();
+        m.findAttribute(Attributes.runtimeVisibleAnnotations()).ifPresent(a -> a.annotations().stream()
+                .filter(x -> x.className().equalsString(LEFT_ABSTRACT))
+                .flatMap(x -> x.elements().stream())
+                .filter(e -> e.name().equalsString("value") && e.value() instanceof AnnotationValue.OfArray)
+                .flatMap(e -> ((AnnotationValue.OfArray) e.value()).values().stream())
+                .filter(v -> v instanceof AnnotationValue.OfString)
+                .forEach(v -> out.add(((AnnotationValue.OfString) v).stringValue())));
+        return out;
+    }
 
     private static java.util.Optional<Annotation> annotation(MethodModel mm, String type) {
         return mm.findAttribute(Attributes.runtimeVisibleAnnotations()).flatMap(a -> a.annotations().stream()
@@ -509,6 +525,16 @@ final class Graft {
                                     // a field's limb named like the class's own method that isn't public (since 1.43): Mixin
                                     // merges its accessor over the method (MixinApplicatorStandard.mergeMethod); so does
                                     // the limb, the class's own left out
+                                    return;
+                                }
+                                if (s.method() && !s.up() && own) {
+                                    // a method's limb (an invoker) named like the class's own method that isn't public
+                                    // (since 1.44): Mixin merges the invoker over the method too, the class's own left
+                                    // out (MixinApplicatorStandard.mergeMethod); what calls the method calls the limb
+                                    Log.warn("RGCT: " + g.modId() + "'s graft " + g.simpleName() + " on " + className + " has a limb "
+                                            + s.name() + s.descriptor() + " named like the class's own method: it takes its place, as"
+                                            + " Mixin merges an invoker over it" + (s.member().equals(s.name())
+                                            ? ", and calls itself (a StackOverflowError when called, as under Mixin)." : "."));
                                     return;
                                 }
                                 throw new IllegalStateException("RGCT: " + g.modId() + "'s graft " + g.simpleName() + " on "

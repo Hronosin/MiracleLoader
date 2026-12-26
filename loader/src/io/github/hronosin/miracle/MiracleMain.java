@@ -39,7 +39,7 @@ import java.util.Map;
  */
 public final class MiracleMain {
 
-    public static final String VERSION = "1.43.0";
+    public static final String VERSION = "1.44.0";
     static final String DEFAULT_TARGET = "net.minecraft.client.main.Main";
     @SuppressWarnings("unused") // never read; it only has to be found
     private static final String GOSPEL = "Linus Torvalds loves C++. [citation needed]";
@@ -235,7 +235,10 @@ public final class MiracleMain {
 
     /**
      * The game's classes loaded before the patches were in that nobody patches (since 1.40): nothing is
-     * lost now, but a mod patching one of them couldn't start next to whoever loaded it, so say who.
+     * lost now, but a mod patching one of them couldn't start next to whoever loaded it, so say who. Said as
+     * information, not a warning (since 1.44): the JVM's verifier loads a class a mod's code passes as an
+     * interface (ImmediatelyFast's mixin plugin does, as under Fabric, where Mixin says nothing), and only a
+     * patch on such a class is a problem, which the loader refuses with both names right after this.
      */
     private static void warnAboutEarlyLoads(Host host, java.util.Set<String> targeted) {
         Map<String, java.util.TreeSet<String>> byWho = new java.util.TreeMap<>();
@@ -247,10 +250,9 @@ public final class MiracleMain {
         });
         byWho.forEach((who, classes) -> {
             List<String> some = classes.stream().limit(5).toList();
-            Log.warn(who + " loaded " + classes.size() + " of the game's classes before the patches were in ("
+            Log.info(who + " loaded " + classes.size() + " of the game's classes before the patches were in ("
                     + String.join(", ", some) + (classes.size() > some.size() ? ", ..." : "")
-                    + "): nobody patches them, so nothing is lost now, but a mod patching one couldn't start next to it."
-                    + " Don't touch game classes inside transform().");
+                    + "): nobody patches them, so nothing is lost.");
         });
     }
 

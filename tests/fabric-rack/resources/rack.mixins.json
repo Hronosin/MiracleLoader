@@ -7,7 +7,8 @@
     "RackMixin",
     "RackAccess",
     "LedgerMixin",
-    "LedgerAccess"
+    "LedgerAccess",
+    "LedgerPseudo"
   ],
   "injectors": {
     "defaultRequire": 1

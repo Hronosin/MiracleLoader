@@ -258,6 +258,7 @@ final class SelfTest {
         screenWidgets();
         messages();
         recipeSync();
+        handshake();
         dyes();
         items();
         tags();
@@ -1289,6 +1290,226 @@ final class SelfTest {
                 .equals(Set.of(Identifier.withDefaultNamespace("stonecutting")))
                 && Swatches.Readable.TYPE.id().toString().equals("fabric:recipe_sync/supported_serializers")
                 && Swatches.Shared.TYPE.id().toString().equals("fabric:recipe_sync"));
+    }
+
+    /** What one side of Fabric's handshake sent, in order: payloads, and "ping <id>" / "restart" for the rest. */
+    private static final class Heard implements Basting.Link {
+        final List<Object> out = new ArrayList<>();
+
+        @Override
+        public void send(net.minecraft.network.protocol.common.custom.CustomPacketPayload payload) {
+            out.add(payload);
+        }
+
+        @Override
+        public void ping(int id) {
+            out.add("ping " + Integer.toHexString(id));
+        }
+
+        @Override
+        public void restart() {
+            out.add("restart");
+        }
+
+        List<Object> take() {
+            List<Object> taken = List.copyOf(out);
+            out.clear();
+            return taken;
+        }
+    }
+
+    private static byte[] written(net.minecraft.network.codec.StreamCodec<net.minecraft.network.FriendlyByteBuf, ? super Object> codec, Object value) {
+        var buf = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+        codec.encode(buf, value);
+        byte[] b = new byte[buf.readableBytes()];
+        buf.readBytes(b);
+        return b;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> net.minecraft.network.codec.StreamCodec<net.minecraft.network.FriendlyByteBuf, ? super Object> raw(
+            net.minecraft.network.codec.StreamCodec<net.minecraft.network.FriendlyByteBuf, T> codec) {
+        return (net.minecraft.network.codec.StreamCodec<net.minecraft.network.FriendlyByteBuf, ? super Object>) (Object) codec;
+    }
+
+    private static <T> T readBack(net.minecraft.network.codec.StreamCodec<net.minecraft.network.FriendlyByteBuf, T> codec, byte[] bytes) {
+        return codec.decode(new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.wrappedBuffer(bytes)));
+    }
+
+    /**
+     * Fabric's handshake while configuring (fabric-networking-api-v1 6.4, javap'd): its payloads byte
+     * for byte, our server against a Fabric client's moves, our client against a Fabric server's, and
+     * ours against ours, each step where Fabric's code takes it.
+     */
+    private static void handshake() {
+        Identifier version = Identifier.parse("c:version");
+        Identifier register = Identifier.parse("c:register");
+        Identifier serializers = Identifier.fromNamespaceAndPath("fabric", "recipe_sync/supported_serializers");
+        Identifier sync = Identifier.fromNamespaceAndPath("fabric", "recipe_sync");
+        Identifier hello = Identifier.fromNamespaceAndPath("netprobe", "hello");
+
+        // the payloads, as Fabric's RegistrationPayload, CommonVersionPayload and CommonRegisterPayload write them
+        byte[] reg = written(raw(Basting.Register.REGISTER_CODEC), new Basting.Register(true, List.of(Identifier.parse("a:b"), Identifier.parse("c:d"))));
+        check("minecraft:register: the ids in ASCII, a zero byte between", new String(reg, StandardCharsets.US_ASCII).equals("a:b\0c:d"));
+        check("minecraft:register read back: empty names and what isn't an id skipped (Fabric's addId)",
+                readBack(Basting.Register.REGISTER_CODEC, "a:b\0\0Not An Id\0c:d\0".getBytes(StandardCharsets.US_ASCII)).channels()
+                        .equals(List.of(Identifier.parse("a:b"), Identifier.parse("c:d")))
+                        && readBack(Basting.Register.UNREGISTER_CODEC, "a:b".getBytes(StandardCharsets.US_ASCII)).type().id().toString().equals("minecraft:unregister"));
+        check("minecraft:register: a name past 128 characters refused (Fabric's message)", throwsWith(
+                () -> readBack(Basting.Register.REGISTER_CODEC, ("a:" + "b".repeat(130)).getBytes(StandardCharsets.US_ASCII)), "Channel identifier is too long"));
+        check("c:version: a VarInt array, [1] is 01 01", java.util.Arrays.equals(written(raw(Basting.Version.CODEC), new Basting.Version(new int[] {1})), new byte[] {1, 1})
+                && java.util.Arrays.equals(readBack(Basting.Version.CODEC, new byte[] {2, 1, 2}).versions(), new int[] {1, 2}));
+        byte[] chans = written(raw(Basting.Channels.CODEC), new Basting.Channels(1, "play", Set.of(Identifier.parse("x:y"))));
+        check("c:register: the version, the phase, then the channels counted (1, \"play\", [x:y])", java.util.Arrays.equals(chans,
+                new byte[] {1, 4, 'p', 'l', 'a', 'y', 1, 3, 'x', ':', 'y'}) && readBack(Basting.Channels.CODEC, chans).channels().equals(Set.of(Identifier.parse("x:y"))));
+        check("the handshake's ids are c:version and c:register; the ping 0xFAB71C", Basting.Version.TYPE.id().equals(version)
+                && Basting.Channels.TYPE.id().equals(register) && Basting.PING == 16430876
+                && Basting.codec(Identifier.withDefaultNamespace("register")) != null && Basting.codec(hello) == null);
+        check("the highest version both speak, else -1", Basting.highestCommon(new int[] {3, 1, 2}, new int[] {1, 2}) == 2
+                && Basting.highestCommon(new int[] {2}, new int[] {1}) == -1);
+
+        // our server, a Fabric client on the other end (its moves are ClientConfigurationNetworkAddon's and ClientNetworkingImpl's)
+        Set<Identifier> serverHears = Set.of(version, register, serializers);
+        Heard toClient = new Heard();
+        Basting.Host host = new Basting.Host();
+        check("our server: first its configuration channels (sorted), then the ping; the configuration held back",
+                host.starting(toClient, serverHears) && toClient.take().equals(List.of(new Basting.Register(true, List.of(register, version, serializers)), "ping fab71c")));
+        check("our server: asked to configure again while it waits, it refuses (Fabric's IllegalStateException)",
+                threw(() -> host.starting(toClient, serverHears)));
+        host.received(new Basting.Register(true, List.of(register, version)), toClient);
+        check("our server: the client's channels are its answer: the configuration goes on, once", toClient.take().equals(List.of("restart"))
+                && !host.starting(toClient, serverHears) && host.canSend(version));
+        host.ponged(toClient);
+        check("our server: the pong after it changes nothing", toClient.take().isEmpty());
+        check("our server: the handshake's tasks first, c:version then c:register", host.tasks().equals(List.of("c:version", "c:register")));
+        host.begin("c:version", toClient, Set.of(hello));
+        check("our server: c:version offers [1], and waits for the answer", toClient.take().equals(List.of(new Basting.Version(new int[] {1})))
+                && !host.answered("c:version"));
+        host.received(new Basting.Version(new int[] {1}), toClient);
+        check("our server: the client's version answers it; 1 agreed", host.answered("c:version") && host.negotiated() == 1);
+        host.begin("c:register", toClient, Set.of(hello));
+        check("our server: c:register says the play channels it hears", toClient.take().equals(List.of(new Basting.Channels(1, "play", Set.of(hello))))
+                && !host.answered("c:register"));
+        host.received(new Basting.Channels(1, "play", Set.of(sync)), toClient);
+        check("our server: the client's play channels kept for the game (what canSend asks there)", host.answered("c:register")
+                && host.playChannels().equals(Set.of(sync)));
+        check("our server: a c:register of another version refused (Fabric's message)", throwsWith(
+                () -> host.received(new Basting.Channels(2, "play", Set.of()), toClient), "Negotiated common packet version: 1 but received packet with version: 2"));
+        check("our server: a client speaking no version of ours refused (Fabric's message)", throwsWith(
+                () -> new Basting.Host().received(new Basting.Version(new int[] {2}), toClient), "server does not support any requested versions from client"));
+        check("our server: not one of the handshake's payloads, not ours", !host.received(new Swatches.Readable(Set.of()), toClient));
+
+        // our server, the game's client (no channels to say): the pong lets it in, nothing more asked
+        Basting.Host plain = new Basting.Host();
+        plain.starting(toClient, serverHears);
+        toClient.take();
+        plain.ponged(toClient);
+        check("the game's client: its pong lets the configuration go on, without the handshake's tasks",
+                toClient.take().equals(List.of("restart")) && !plain.starting(toClient, serverHears) && plain.tasks().isEmpty());
+        Basting.Host half = new Basting.Host();
+        half.starting(toClient, serverHears);
+        half.received(new Basting.Register(true, List.of(version)), toClient);
+        check("a client hearing c:version but not c:register: only c:version (Fabric's nesting)", half.tasks().equals(List.of("c:version")));
+
+        // our client, a Fabric server on the other end (its moves: ServerConfigurationNetworkAddon, CommonPacketsImpl)
+        Set<Identifier> clientHears = Set.of(version, register);
+        Heard toServer = new Heard();
+        Basting.Guest guest = new Basting.Guest();
+        guest.received(new Basting.Register(true, List.of(version, register, serializers)), toServer, clientHears, Set.of(sync));
+        guest.received(new Basting.Register(true, List.of(hello)), toServer, clientHears, Set.of(sync));
+        check("our client: the server's channels answered with ours, once", toServer.take().equals(List.of(new Basting.Register(true, List.of(register, version))))
+                && guest.canSend(serializers) && guest.canSend(hello));
+        check("our client: c:register before c:version refused (Fabric's message)", throwsWith(
+                () -> guest.received(new Basting.Channels(1, "play", Set.of()), toServer, clientHears, Set.of(sync)), "Not yet negotiated common packet version"));
+        guest.received(new Basting.Version(new int[] {1}), toServer, clientHears, Set.of(sync));
+        check("our client: c:version answered with the highest both speak", toServer.take().equals(List.of(new Basting.Version(new int[] {1})))
+                && guest.negotiated() == 1);
+        guest.received(new Basting.Channels(1, "play", Set.of(hello)), toServer, clientHears, Set.of(sync));
+        check("our client: the server's play channels kept, answered with ours", toServer.take().equals(List.of(new Basting.Channels(1, "play", Set.of(sync))))
+                && guest.playChannels().equals(Set.of(hello)));
+        guest.received(new Basting.Channels(1, "configuration", Set.of(Identifier.parse("x:y"))), toServer, clientHears, Set.of(sync));
+        check("our client: configuration channels kept, answered with its own", toServer.take().equals(List.of(new Basting.Channels(1, "configuration", clientHears)))
+                && guest.canSend(Identifier.parse("x:y")));
+        guest.received(new Basting.Register(false, List.of(hello)), toServer, clientHears, Set.of(sync));
+        check("our client: minecraft:unregister takes a channel away", !guest.canSend(hello) && toServer.take().isEmpty());
+        check("our client: a server speaking no version of ours refused (Fabric's message)", throwsWith(() -> new Basting.Guest().received(
+                new Basting.Version(new int[] {2}), toServer, clientHears, Set.of()), "Client does not support any requested versions from server"));
+
+        // ours against ours: everything one says is the other's to read, in order, as the game's connection carries it
+        Basting.Host h = new Basting.Host();
+        Basting.Guest g = new Basting.Guest();
+        final class Server implements Basting.Link {
+            final List<Object> wire = new ArrayList<>();
+            final java.util.ArrayDeque<String> tasks = new java.util.ArrayDeque<>();
+            final Set<String> begun = new HashSet<>();
+            int restarts;
+
+            @Override
+            public void send(net.minecraft.network.protocol.common.custom.CustomPacketPayload payload) {
+                wire.add(payload);
+            }
+
+            @Override
+            public void ping(int id) {
+                wire.add("ping");
+            }
+
+            @Override
+            public void restart() {
+                restarts++;
+                if (!h.starting(this, serverHears)) {
+                    tasks.addAll(h.tasks());
+                    next();
+                }
+            }
+
+            /** The game's task queue: one task at a time, the next once the current one is answered. */
+            void next() {
+                while (!tasks.isEmpty() && h.answered(tasks.peek())) {
+                    tasks.poll();
+                }
+                if (!tasks.isEmpty() && begun.add(tasks.peek())) {
+                    h.begin(tasks.peek(), this, Set.of(hello));
+                }
+            }
+        }
+        Server server = new Server();
+        h.starting(server, serverHears);
+        for (int i = 0; i < server.wire.size(); i++) {
+            Object m = server.wire.get(i);
+            if (m.equals("ping")) {
+                h.ponged(server);
+                continue;
+            }
+            List<net.minecraft.network.protocol.common.custom.CustomPacketPayload> replies = new ArrayList<>();
+            g.received((net.minecraft.network.protocol.common.custom.CustomPacketPayload) m, replies::add, clientHears, Set.of(sync));
+            for (var r : replies) {
+                h.received(r, server);
+                server.next();
+            }
+        }
+        check("the sync goes as Fabric's asks: the client answers only a server that said it hears the serializers; the server sends only to a client that said it hears the sync",
+                Swatches.answers(guest::canSend) && !Swatches.answers(new Basting.Guest()::canSend)
+                        && Swatches.sends(host.playChannels()) && !Swatches.sends(plain.playChannels()));
+        check("ours to ours: one configuration, 1 agreed, each side's play channels known to the other, the sync's answer allowed",
+                !threw(() -> h.negotiated()) && !threw(() -> g.negotiated()) && server.restarts == 1 && h.negotiated() == 1 && g.negotiated() == 1 && h.answered("c:version") && h.answered("c:register")
+                        && h.playChannels().equals(Set.of(sync)) && g.playChannels().equals(Set.of(hello)) && g.canSend(serializers));
+
+        // in the game: minecraft:register adds to what a side heard (from the handshake too), minecraft:unregister takes away
+        Set<Identifier> hears = new HashSet<>(Set.of(sync));
+        Wire.heard(hears, new Basting.Register(true, List.of(hello)));
+        boolean added = hears.equals(Set.of(sync, hello));
+        Wire.heard(hears, new Basting.Register(false, List.of(sync)));
+        check("in the game, minecraft:register adds to what was heard, minecraft:unregister takes away", added && hears.equals(Set.of(hello)));
+    }
+
+    private static boolean threw(Runnable r) {
+        try {
+            r.run();
+            return false;
+        } catch (RuntimeException e) {
+            return true;
+        }
     }
 
     private static BlockState wetFarmland() {

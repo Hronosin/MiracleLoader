@@ -16,6 +16,7 @@ import java.lang.classfile.CodeElement;
 import java.lang.classfile.CodeModel;
 import java.lang.classfile.CodeTransform;
 import java.lang.classfile.FieldModel;
+import java.lang.classfile.Instruction;
 import java.lang.classfile.MethodElement;
 import java.lang.classfile.MethodModel;
 import java.lang.classfile.Opcode;
@@ -207,6 +208,11 @@ final class Mixins {
             return;
         }
         String t = targets.getFirst();
+        if (game.known() && game.get(t).isEmpty() && !t.startsWith("net/minecraft/") && !t.startsWith("com/mojang/")
+                && !t.startsWith("net/fabricmc/")) {
+            absent(name, cm, side, t);
+            return;                     // another mod's class, and that mod isn't here: it stays out (since 1.44)
+        }
         tag = tagOf(name);
         targetCount = 1;
         // grafted when it has limbs (accessors, invokers) or default methods to give the target
@@ -691,6 +697,8 @@ final class Mixins {
             if (game.known() && game.get(t).isEmpty()) {
                 if (t.startsWith("net/minecraft/") || t.startsWith("com/mojang/")) {
                     problem(name, "the game has no " + dots(t));
+                } else {
+                    absent(name, cm, side, t);
                 }
                 continue;               // another mod's class (an integration with a mod that isn't here): it stays out
             }
@@ -763,6 +771,8 @@ final class Mixins {
             if (tm.isEmpty()) {
                 if (t.startsWith("net/minecraft/") || t.startsWith("com/mojang/")) {
                     problem(name, "the game has no " + dots(t));
+                } else {
+                    absent(name, cm, side, t);
                 }
                 return;                 // another mod's enum: it stays out
             }
@@ -1025,6 +1035,32 @@ final class Mixins {
 
     /** Every mixin of the mod (internal names): a mixin's tag tells it from the others'. */
     private final Set<String> mixinNames = new java.util.LinkedHashSet<>();
+    /** The config the mixins translated next are of, and whether a target of theirs that isn't there stops the game (Compat). */
+    private String config = "-";
+    private boolean strict;
+
+    /** The mixins translated next are of {@code config}; {@code strict}: a target that isn't there stops the game, as under Fabric. */
+    void from(String config, boolean strict) {
+        this.config = config;
+        this.strict = strict;
+    }
+
+    /**
+     * A target that's another mod's class, and that mod isn't here (since 1.44): the plan says so,
+     * and the game says it as Mixin does when it prepares the mixin ({@code MixinInfo.getTargetClass}):
+     * a warning, or for a {@code strict} config an error that stops the game. A {@code @Pseudo}
+     * mixin's ("virtual") is skipped without a word (Mixin logs it at debug).
+     */
+    private void absent(String name, ClassModel cm, String side, String t) {
+        if (t.startsWith("net/fabricmc/")) {
+            return;                     // Fabric API's: Miracle Embroidery's, the stand-in it has or hasn't got (left out, as before)
+        }
+        if (Dig.find(Dig.annotations(cm.findAttribute(Attributes.runtimeInvisibleAnnotations()),
+                cm.findAttribute(Attributes.runtimeVisibleAnnotations())), MIXIN + "Pseudo;") != null) {
+            return;
+        }
+        plan.add(String.join("\t", "absent", dots(name), side, dots(t), config, strict ? "1" : "0"));
+    }
 
     /** The mod's mixins, all of them, before any is translated. */
     void mixinNames(java.util.Collection<String> names) {
@@ -1071,6 +1107,42 @@ final class Mixins {
 
     // --- the graft interface ----------------------------------------------------------------------------
 
+    static final String LEFT_ABSTRACT = "Lio/github/hronosin/miracle/rgct/LeftAbstract;";
+
+    /**
+     * The abstract methods of the interfaces an abstract mixin implements (however far up) that the
+     * mixin never declares (since 1.44): its target gets the interfaces without them, as under Mixin,
+     * which doesn't check (Iris's MixinBufferBuilder and three of BlockSensitiveBufferBuilder's). The
+     * graft says so ({@code @LeftAbstract}), and RGCT doesn't warn about them.
+     */
+    private List<String> leftAbstract(ClassModel cm) {
+        if (!cm.flags().has(AccessFlag.ABSTRACT) || cm.flags().has(AccessFlag.INTERFACE)) {
+            return List.of();
+        }
+        Set<String> declared = new HashSet<>();
+        cm.methods().forEach(mm -> declared.add(mm.methodName().stringValue() + mm.methodType().stringValue()));
+        Set<String> out = new java.util.LinkedHashSet<>();
+        java.util.ArrayDeque<String> todo = new java.util.ArrayDeque<>();
+        Set<String> seen = new HashSet<>();
+        cm.interfaces().forEach(i -> todo.add(i.asInternalName()));
+        while (!todo.isEmpty()) {
+            String i = todo.poll();
+            if (!seen.add(i)) {
+                continue;
+            }
+            game.get(i).ifPresent(im -> {
+                for (MethodModel mm : im.methods()) {
+                    String sig = mm.methodName().stringValue() + mm.methodType().stringValue();
+                    if (mm.flags().has(AccessFlag.ABSTRACT) && !declared.contains(sig)) {
+                        out.add(sig);
+                    }
+                }
+                im.interfaces().forEach(s -> todo.add(s.asInternalName()));
+            });
+        }
+        return List.copyOf(out);
+    }
+
     private byte[] graft(String m, ClassModel cm, Parts p, String t, String g, Map<String, String> renamed) {
         String view = t;
         openClass(t);
@@ -1082,6 +1154,7 @@ final class Mixins {
         Map<String, List<CodeElement>> eggs = eggs(m, p);
         p.superCalls.clear();                                              // this target's
         Set<String> own = owned(p, t, renamed);
+        List<String> leftAbstract = leftAbstract(cm);
         byte[] out;
         try {
             out = cf.build(ClassDesc.ofInternalName(g), cb -> {
@@ -1089,6 +1162,11 @@ final class Mixins {
                 cb.withFlags(AccessFlag.PUBLIC, AccessFlag.INTERFACE, AccessFlag.ABSTRACT);
                 cb.withSuperclass(ConstantDescs.CD_Object);
                 cb.withInterfaceSymbols(ducks);
+                if (!leftAbstract.isEmpty()) {
+                    cb.with(RuntimeVisibleAnnotationsAttribute.of(Annotation.of(ClassDesc.ofDescriptor(LEFT_ABSTRACT),
+                            AnnotationElement.of("value", AnnotationValue.ofArray(
+                                    leftAbstract.stream().map(x -> (AnnotationValue) AnnotationValue.ofString(x)).toList())))));
+                }
                 // the target's own fields: limbs
                 for (var e : p.shadowFields.entrySet()) {
                     ClassDesc type = e.getValue().fieldTypeSymbol();
@@ -1993,6 +2071,17 @@ final class Mixins {
             }
             sels.addAll(found);
         }
+        if (sels.size() > 1 && game.known()) {
+            // several methods (name*, or several selectors): Mixin's require counts what's injected in all of them,
+            // so one without the call is passed over in silence (InjectionInfo.postInject, since 1.44: Iris's
+            // submitCube*, one of whose two overloads makes the call); none with it stays RGCT's to say
+            String av = atValue;
+            String atg = atTarget;
+            List<Sel> holding = sels.stream().filter(x -> holds(t, x, kind, av, atg, opcode, args, a)).toList();
+            if (!holding.isEmpty()) {
+                sels = new ArrayList<>(holding);
+            }
+        }
         if (sels.isEmpty() && require > 0 && !none.isEmpty() && targetCount > 1) {      // of one target, the reader said it
             // Mixin's require counts what's injected in all the methods named: none there is a problem, some is fine
             problem(m, what + ": the game's " + dots(t) + " has no " + String.join(", ", none));
@@ -2024,6 +2113,18 @@ final class Mixins {
                         continue;
                     }
                     points = found.points();
+                } else if (atValue.equals("CTOR_HEAD") && kind.equals("Inject") && s.name().equals("<init>")
+                        && enforce(args).equals("PRE_BODY")) {
+                    // Mixin's ConstructorHead with enforce=PRE_BODY: before the body, past the field initialisers
+                    if (tm == null || tm.code().isEmpty()) {
+                        problem(m, what + ": CTOR_HEAD needs the game's constructor, to find where its body starts");
+                        continue;
+                    }
+                    Expressions.Point body = preBody(m, what, tm);
+                    if (body == null) {
+                        continue;
+                    }
+                    points = List.of(body);
                 } else if (atValue.equals("STORE") && kind.equals("ModifyVariable")) {
                     // after each store to the local the handler changes
                     if (tm == null || params < 1) {
@@ -2198,6 +2299,10 @@ final class Mixins {
                                 if (!inject || !s.name().equals("<init>")) {
                                     yield inject ? "head" : null;       // the reader said why, of a local
                                 }
+                                if (pt != null) {                       // enforce=PRE_BODY: the point the body starts at
+                                    call = asCall(pt);
+                                    yield pt.after() ? "aftercall" : "call";
+                                }
                                 Init made = ctorHead(m, what, t, tm, args, require);
                                 if (made == null) {
                                     yield null;
@@ -2348,15 +2453,19 @@ final class Mixins {
                             problem(m, what + ": takes the method's " + td.parameterCount() + " arguments and an Operation, and doesn't");
                             continue;
                         }
-                        if (!sugar.isEmpty()) {
-                            problem(m, what + ": @Local or @Share in a @WrapMethod: not yet");
+                        if (sugar.stream().anyMatch(x -> x.share() == null)) {
+                            // MixinExtras' WrapMethodInjector takes @Share alone: "has an excess parameter"
+                            problem(m, what + ": a @Local in a @WrapMethod, which MixinExtras refuses too (InvalidInjectionException:"
+                                    + " an excess parameter); a @Share it takes");
                             continue;
                         }
                         boolean isStatic = tm != null ? tm.flags().has(AccessFlag.STATIC) : self.equals("0");
                         int n = td.parameterCount() + (isStatic ? 0 : 1);
+                        // @Shares (since 1.44): the wrapper makes them, for the handlers inside it too
+                        String shares = resolve(m, what, tm, null, sugar);
                         lines.add(String.join("\t", "wrap", s.name(), s.desc(), "method", "-", "-", "-", "-", "-1", String.valueOf(n),
                                 td.returnType().equals(ConstantDescs.CD_void) ? "1" : "0", isStatic ? "0" : "1",
-                                owner, hname, hdesc, self, "-"));
+                                owner, hname, hdesc, self, shares));
                     }
                     case "Redirect", "WrapOperation", "WrapWithCondition", "ModifyArg", "ModifyArgs", "ModifyExpressionValue", "ModifyReceiver" -> {
                         Call call = pt != null ? asCall(pt) : call(atValue, atTarget, opcode, args);
@@ -2801,16 +2910,11 @@ final class Mixins {
      * its superclass in the constructor (Mixin's initialiser point: that's super(...) or this(...)
      * unless the body makes one of them with a new), else after super(...)/this(...), else the head.
      * Mixin's further step, after the stores to fields a mixin initialises, is moot here: such
-     * fields are eggs, hatched at their first read. {@code enforce=PRE_BODY} (after the field
-     * initialisers, by line numbers): not yet. Null, said, when it can't tell.
+     * fields are eggs, hatched at their first read. {@code enforce=PRE_BODY}: {@link #preBody}.
+     * Null, said, when it can't tell.
      */
     private Init ctorHead(String m, String what, String t, MethodModel tm, List<String> args, int require) {
-        String enforce = "DEFAULT";
-        for (String arg : args) {
-            if (arg.startsWith("enforce=")) {
-                enforce = arg.substring("enforce=".length());
-            }
-        }
+        String enforce = enforce(args);
         if (!List.of("DEFAULT", "POST_DELEGATE").contains(enforce)) {
             problem(m, what + ": @At(\"CTOR_HEAD\") with enforce=" + enforce);
             return null;
@@ -2860,6 +2964,121 @@ final class Mixins {
         String kind = lastOfNew ? "new" : "delegate";
         int nth = Frames.calls(tm, kind, o, "<init>", d, -1).indexOf(last);
         return new Init(new Call(kind, o, "<init>", d, MethodTypeDesc.ofDescriptor(d).parameterCount(), !lastOfNew), nth);
+    }
+
+    /** A CTOR_HEAD's {@code enforce} (Mixin's InjectionPointData: the last {@code enforce=} of its args), DEFAULT without one. */
+    private static String enforce(List<String> args) {
+        String enforce = "DEFAULT";
+        for (String arg : args) {
+            if (arg.startsWith("enforce=")) {
+                enforce = arg.substring("enforce=".length());
+            }
+        }
+        return enforce;
+    }
+
+    /**
+     * Where Mixin's {@code @At(value = "CTOR_HEAD", args = "enforce=PRE_BODY")} lands in a
+     * constructor (since 1.44): its {@code Constructor.findFirstBodyInsn}, by line numbers. Mixin's
+     * {@code getRange} takes the line of the first {@code invokespecial <init>} (the start), and the
+     * line of the last {@code return} (the end; a {@code return} after a field's store with no line
+     * of its own gets the start's); its {@code InsnRange.apply}, from that call on, takes the first
+     * instruction of a line from the start to the end, a line ending the range only with its
+     * {@code return} right after it. So the field initialisers, on their own lines above, are passed
+     * over, and the body's first statement is where it lands. Without a valid range (no line numbers),
+     * right after that first constructor call. Here it's the point RGCT names right there: before
+     * that instruction (a call, a field, a constant, a load), or right after the one before it.
+     * Null, said, when there's none: Mixin fails there too, or RGCT can't name it.
+     */
+    private Expressions.Point preBody(String m, String what, MethodModel tm) {
+        List<CodeElement> code = tm.code().orElseThrow().elementList();
+        // Constructor.getRange
+        boolean lineValid = false;
+        int line = 0;
+        int start = 0;
+        int end = 0;
+        int marker = -1;
+        int endReturn = -1;             // a return whose line Mixin makes the start's
+        for (int i = 0; i < code.size(); i++) {
+            CodeElement e = code.get(i);
+            if (e instanceof LineNumber ln) {
+                line = ln.line();
+                lineValid = true;
+            } else if (e instanceof InvokeInstruction ii) {
+                if (ii.opcode() == Opcode.INVOKESPECIAL && ii.name().equalsString("<init>") && marker == -1) {
+                    marker = i;
+                    start = line;
+                }
+            } else if (e instanceof Instruction in && in.opcode() == Opcode.PUTFIELD) {
+                lineValid = false;
+            } else if (e instanceof Instruction in && in.opcode() == Opcode.RETURN) {
+                if (lineValid) {
+                    end = line;
+                } else {
+                    end = start;
+                    endReturn = i;
+                }
+            }
+        }
+        if (marker < 0) {
+            problem(m, what + ": the game's constructor calls no constructor, so it has no body to find");
+            return null;
+        }
+        int body = -1;
+        if (start != 0 && end != 0 && end >= start) {
+            // InsnRange.apply(insns, true), from the marker: the first node gathered
+            boolean gather = false;
+            for (int i = marker; i < code.size() && body < 0; i++) {
+                CodeElement e = code.get(i);
+                Integer at = e instanceof LineNumber ln ? Integer.valueOf(ln.line()) : null;
+                if (at == null && i == endReturn) {
+                    gather = true;      // the line Mixin put before that return: the start's, in the range, the return next
+                }
+                if (at != null) {
+                    int next = i + 1;
+                    while (next < code.size() && !(code.get(next) instanceof Instruction)) {
+                        next++;         // ASM's next node after a line number: the instruction (labels come before it)
+                    }
+                    boolean nextReturn = next < code.size() && next != endReturn && ((Instruction) code.get(next)).opcode() == Opcode.RETURN;
+                    gather = !(at == end && !nextReturn) && at >= start && at <= end;
+                } else if (gather && e instanceof Instruction) {
+                    body = i;
+                }
+            }
+            if (body < 0) {
+                problem(m, what + ": the game's constructor has no body after its field initialisers, by its line numbers,"
+                        + " where Mixin fails too");
+                return null;
+            }
+        } else {
+            body = marker + 1;          // no range: right after that first constructor call
+        }
+        while (body < code.size() && !(code.get(body) instanceof Instruction)) {
+            body++;
+        }
+        Expressions.Point p = body < code.size() ? Expressions.shifted(tm, body, 0) : null;
+        if (p == null) {
+            // right after the constructor call before it: the constructor's own super(...) or this(...), or a new's
+            int prev = body - 1;
+            while (prev >= 0 && !(code.get(prev) instanceof Instruction)) {
+                prev--;
+            }
+            if (prev >= 0 && code.get(prev) instanceof InvokeInstruction ii && ii.opcode() == Opcode.INVOKESPECIAL
+                    && ii.name().equalsString("<init>")) {
+                String o = ii.owner().asInternalName();
+                String d = ii.type().stringValue();
+                for (String kind : List.of("delegate", "new")) {
+                    int nth = Frames.calls(tm, kind, o, "<init>", d, -1).indexOf(prev);
+                    if (nth >= 0) {
+                        return new Expressions.Point(kind, o, "<init>", d, MethodTypeDesc.ofDescriptor(d).parameterCount(),
+                                kind.equals("delegate"), nth, true, prev);
+                    }
+                }
+            }
+            problem(m, what + ": where the game's constructor's body starts is nothing RGCT names (a call, a field, a constant,"
+                    + " a store or a load)");
+        }
+        return p;
     }
 
     /** Where an injection lands in {@code tm}: indexes of its code elements. Null without the game. */

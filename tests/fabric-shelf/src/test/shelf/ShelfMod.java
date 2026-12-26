@@ -78,6 +78,32 @@ public final class ShelfMod implements ModInitializer {
         System.out.println("[shelfmod] wrapped of thirteen: " + new net.minecraft.world.level.Crock("fig").drawn());
         System.out.println("[shelfmod] sizes: crock " + ((test.shelf.mixin.CrockAccess) crock).shelfmod$size() + "/"
                 + ((test.shelf.mixin.CrockAccessToo) crock).shelfmod$size() + ", shelf " + ((test.shelf.mixin.ShelfSize) s).shelfmod$size());
+        net.minecraft.world.level.Pot.SEEN.clear();
+        new net.minecraft.world.level.Pot("s");
+        System.out.println("[shelfmod] pot(String): " + net.minecraft.world.level.Pot.SEEN);
+        net.minecraft.world.level.Pot.SEEN.clear();
+        new net.minecraft.world.level.Pot();
+        System.out.println("[shelfmod] pot(): " + net.minecraft.world.level.Pot.SEEN);
+        net.minecraft.world.level.Pot.SEEN.clear();
+        new net.minecraft.world.level.Pot(3);
+        System.out.println("[shelfmod] pot(int): " + net.minecraft.world.level.Pot.SEEN);
+        net.minecraft.world.level.Jug.LOG.clear();
+        String filled = new net.minecraft.world.level.Jug().fill("x");
+        System.out.println("[shelfmod] fill: " + filled + " " + net.minecraft.world.level.Jug.LOG);
+        net.minecraft.world.level.Jug.LOG.clear();
+        int deep = new net.minecraft.world.level.Jug().depth(2);
+        System.out.println("[shelfmod] depth: " + deep + " " + net.minecraft.world.level.Jug.LOG);
+        net.minecraft.world.level.Safe safe = new net.minecraft.world.level.Safe();
+        try {
+            System.out.println("[shelfmod] invoker: " + ((test.shelf.mixin.SafeAccess) (Object) safe).secret());
+        } catch (StackOverflowError e) {
+            System.out.println("[shelfmod] invoker: StackOverflowError");
+        }
+        try {
+            System.out.println("[shelfmod] safe opened: " + safe.open());
+        } catch (StackOverflowError e) {
+            System.out.println("[shelfmod] safe opened: StackOverflowError");
+        }
         Pantry made = PantryAccess.pantry$create();
         PantryAccess.pantry$setMade(PantryAccess.pantry$made() + 40);
         System.out.println("[shelfmod] static accessors: made " + PantryAccess.pantry$made() + ", brand " + PantryAccess.pantry$brand()
@@ -86,6 +112,9 @@ public final class ShelfMod implements ModInitializer {
         System.out.println("[shelfmod] a pantry is bare: " + (((Object) made) instanceof test.shelf.mixin.BareMixin));
         System.out.println("[shelfmod] shelved: " + made.shelve(4));
         System.out.println("[shelfmod] ASM: " + Asm.made());
+        net.minecraft.world.level.Churn churn = new net.minecraft.world.level.Churn();
+        System.out.println("[shelfmod] churn: " + ((ChurnSensitive) (Object) churn).shelfmod$turn() + ", " + churn.pour(2)
+                + ", " + churn.pour("a jug"));
         System.out.println("[shelfmod] brand: " + net.minecraft.client.ClientBrandRetriever.getClientModName()
                 + "/" + new net.minecraft.server.MinecraftServer().getServerModName());
         try {

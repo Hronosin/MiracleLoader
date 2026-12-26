@@ -74,17 +74,25 @@ final class Exhume {
         }
         try {
             List<Dig.Jar> all = new ArrayList<>();
-            for (String a : args) {
-                Path p = Path.of(a);
+            List<Path> jars = jars(args);
+            // the other jars' classes in sight, as the translator has them in the game (since 1.44): a mixin into
+            // another mod's class is judged against it, and one whose mod isn't here is said so
+            Others others = game == null ? null : new Others(jars);
+            for (Path p : jars) {
                 Dig.Jar jar;
                 try {
-                    jar = Dig.jar(p.getFileName().toString(), Files.readAllBytes(p), game);
+                    Function<String, byte[]> g = game;
+                    Function<String, byte[]> sees = others == null ? g : name -> {
+                        byte[] b = g.apply(name);
+                        return b != null ? b : others.bytes(name);
+                    };
+                    jar = Dig.jar(p.getFileName().toString(), Files.readAllBytes(p), sees);
                 } catch (IOException | RuntimeException e) {
                     System.out.println(p.getFileName() + ": " + e.getMessage());
                     System.out.println();
                     continue;
                 }
-                print(jar, detail, "");
+                print(jar, detail, "", others == null ? null : others.ids);
                 all.add(jar);
             }
             if (all.size() > 1) {
@@ -101,7 +109,82 @@ final class Exhume {
         return 0;
     }
 
+    /** The jars named, a folder's ({@code mods/}) each, in its order. */
+    static List<Path> jars(List<String> args) throws IOException {
+        List<Path> out = new ArrayList<>();
+        for (String a : args) {
+            Path p = Path.of(a);
+            if (Files.isDirectory(p)) {
+                try (var s = Files.list(p)) {
+                    s.filter(x -> x.getFileName().toString().endsWith(".jar") && Files.isRegularFile(x)).sorted().forEach(out::add);
+                }
+            } else {
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The classes of the jars given (and of the jars they nest, as the game lets them out), for
+     * each jar's dig, as the translator sees the other mods in the game (Mixin's, MixinExtras' and Fabric's own are OPWGB's,
+     * whatever a jar nests). And the mod ids among them.
+     */
+    static final class Others {
+        private final Map<String, byte[]> classes = new java.util.HashMap<>();
+        final java.util.Set<String> ids = new java.util.HashSet<>();
+
+        Others(List<Path> jars) {
+            for (Path p : jars) {
+                try {
+                    read(Files.readAllBytes(p));
+                } catch (IOException | RuntimeException e) {
+                    // said when it's dug
+                }
+            }
+        }
+
+        private void read(byte[] bytes) throws IOException {
+            try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes))) {
+                for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                    String n = e.getName();
+                    if (n.endsWith(".class") && !n.startsWith("META-INF/") && !n.endsWith("module-info.class")) {
+                        String c = n.substring(0, n.length() - ".class".length());
+                        if (!classes.containsKey(c)) {
+                            classes.put(c, z.readAllBytes());
+                        }
+                    } else if (n.startsWith("META-INF/jars/") && n.endsWith(".jar")) {
+                        read(z.readAllBytes());
+                    } else if (n.equals("fabric.mod.json")) {
+                        try {
+                            Object id = io.github.hronosin.miracle.opwgb.read.Json.str(io.github.hronosin.miracle.opwgb.read.Json.parse(
+                                    new String(z.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)), "id");
+                            if (id != null) {
+                                ids.add(String.valueOf(id));
+                            }
+                        } catch (RuntimeException ex) {
+                            // not one to read: no id
+                        }
+                    }
+                }
+            }
+        }
+
+        /** A class of the jars given (OPWGB's own aside). */
+        byte[] bytes(String name) {
+            if (name.startsWith("org/spongepowered/") || name.startsWith("com/llamalad7/mixinextras/") || name.startsWith("net/fabricmc/")) {
+                return null;
+            }
+            return classes.get(name);       // its own too: a nested jar's mixins reach into the jar it's in
+        }
+    }
+
     static void print(Dig.Jar jar, boolean detail, String indent) {
+        print(jar, detail, indent, null);
+    }
+
+    /** {@code given}: the mod ids of the jars given, when other jars are in sight: a mod it needs is said to be among them, or not. */
+    static void print(Dig.Jar jar, boolean detail, String indent, java.util.Set<String> given) {
         long ok = jar.count(Dig.Verdict.OK);
         long caveat = jar.count(Dig.Verdict.CAVEAT);
         long needs = jar.count(Dig.Verdict.NEEDS);
@@ -166,7 +249,8 @@ final class Exhume {
             }
         });
         if (!mods.isEmpty()) {
-            System.out.println(indent + "  needs mods: " + String.join(", ", mods));
+            System.out.println(indent + "  needs mods: " + String.join(", ", given == null ? mods
+                    : mods.stream().map(m -> m + (given.contains(m) ? " (here)" : " (not here)")).toList()));
         }
         System.out.println(indent + "  verdict: " + verdict(jar, needs + unknown.size(), !fabricApi.isEmpty(), mods));
         if (detail) {
@@ -184,7 +268,7 @@ final class Exhume {
         }
         System.out.println();
         for (Dig.Jar n : jar.nested()) {
-            print(n, detail, indent + "  (in " + jar.id() + ") ");
+            print(n, detail, indent + "  (in " + jar.id() + ") ", given);
         }
     }
 

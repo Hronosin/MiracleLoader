@@ -37,6 +37,9 @@ import java.util.List;
  */
 final class Stitches {
 
+    /** Run before a side says which channels it hears (Fabric's handshake): what wires its channels lazily (the recipe sync) does it then. */
+    static final List<Runnable> ANNOUNCING = new java.util.concurrent.CopyOnWriteArrayList<>();
+
     private static final String SERVER = "net.minecraft.server.MinecraftServer";
     private static final String SERVER_LEVEL = "net.minecraft.server.level.ServerLevel";
     private static final String GAME_MODE = "net.minecraft.server.level.ServerPlayerGameMode";
@@ -950,6 +953,7 @@ final class Stitches {
                             }
                         });
             }
+            handshake(rgct, client);
             done.add("payloads");
         }
         if (serverJoin) {
@@ -987,6 +991,40 @@ final class Stitches {
             done.add("connections");
         }
         packetContexts(rgct, p, client, done);
+    }
+
+    /**
+     * Fabric's handshake while a player configures ({@link Basting}): the server holds its
+     * configuration back until the client answers the channels it hears (or pongs), then puts the
+     * handshake's tasks first; each side answers the other's payloads, on the thread they arrive on,
+     * as Fabric's configuration handlers do.
+     */
+    private static void handshake(Rgct rgct, boolean client) {
+        rgct.target("net.minecraft.server.network.ServerConfigurationPacketListenerImpl").method("startConfiguration", "()V")
+                .interceptHead(ctx -> {
+                    if (Wire.configurationStarting(ctx.self())) {
+                        ctx.cancel();
+                    }
+                });
+        rgct.target("net.minecraft.server.network.ServerCommonPacketListenerImpl")
+                .method("handlePong", "(Lnet/minecraft/network/protocol/common/ServerboundPongPacket;)V")
+                .atHead(self -> Wire.ponged(self));
+        rgct.target("net.minecraft.server.network.ServerCommonPacketListenerImpl")
+                .method("handleCustomPayload", "(Lnet/minecraft/network/protocol/common/ServerboundCustomPayloadPacket;)V")
+                .interceptHead(ctx -> {
+                    if (Wire.configuring(ctx.self(), ctx.arg(0))) {
+                        ctx.cancel();
+                    }
+                });
+        if (client) {
+            rgct.target("net.minecraft.client.multiplayer.ClientConfigurationPacketListenerImpl")
+                    .method("handleCustomPayload", "(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V")
+                    .interceptHead(ctx -> {
+                        if (Wire.Client.configuring(ctx.self(), ctx.arg(0))) {
+                            ctx.cancel();
+                        }
+                    });
+        }
     }
 
     /**
@@ -1462,6 +1500,8 @@ final class Stitches {
                         ctx.cancel();
                     }
                 });
+        // the sync's channels are said in the handshake: wired by then, even if no mod asked yet
+        ANNOUNCING.add(client ? () -> Swatches.Client.wire() : () -> Swatches.wire());
         if (client) {
             rgct.target("net.minecraft.client.multiplayer.ClientConfigurationPacketListenerImpl")
                     .method("handleSelectKnownPacks", "(Lnet/minecraft/network/protocol/configuration/ClientboundSelectKnownPacks;)V")

@@ -343,6 +343,9 @@ public final class Translator {
             String pkg = Json.str(conf, "package") == null ? "" : Json.str(conf, "package");
             String plugin = Json.str(conf, "plugin");
             int defaultRequire = Json.get(conf, "injectors", "defaultRequire") instanceof Number n ? n.intValue() : 0;
+            // a target that isn't there stops the game, under Fabric, for a required config of a mod of Fabric Loader 0.19.4 on
+            // (Mixin's MixinInfo.handleTargetError); else Mixin warns (since 1.44)
+            boolean strict = Boolean.TRUE.equals(Json.get(conf, "required")) && Compat.strictTargets(Json.get(mod, "depends"));
             todo.add(new Object[]{"config", cfgFile, pkg, plugin});
             for (String list : List.of("mixins", "client", "server")) {
                 for (Object n : Json.arr(Json.get(conf, list))) {
@@ -360,7 +363,7 @@ public final class Translator {
                     for (int i = 0; i < dm.targets().size(); i++) {
                         grafts.add(Mixins.graftName(internal, i, dm.targets().size()));
                     }
-                    todo.add(new Object[]{"mixin", internal, cb, side, dm, defaultRequire});
+                    todo.add(new Object[]{"mixin", internal, cb, side, dm, defaultRequire, cfgFile, strict});
                 }
             }
         }
@@ -378,6 +381,7 @@ public final class Translator {
                 continue;
             }
             Dig.Mixin dm = (Dig.Mixin) t[4];
+            mixins.from((String) t[6], (Boolean) t[7]);
             if (dm.accessor()) {
                 mixins.accessor((String) t[1], (byte[]) t[2], (String) t[3], dm.targets(), (Integer) t[5]);
             } else {

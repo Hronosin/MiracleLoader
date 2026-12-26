@@ -14,14 +14,15 @@ Scouting covered the 30 most popular Fabric mods for 26.3 and both builds of Cre
 Next, by priority:
 
 1. Embroidery's next rounds, module by module, each whole (its member list taken from Fabric's jar; `miracle lacuna` says what a mod misses member by member, the self-test's coverage lines how much of each module is here), by what the scouted jars miss: the rest of networking (configuration and login phases, entity tracking events), custom ingredients, data attachments, biome modifications, the rest of the renderer (moving blocks' emitted quads, `FabricOrderedSubmitNodeCollector`), the permission API. Each comes when a mod needs it. Each round also runs on the real Fabric (the bench's `realfabric`) and must give the same output.
-2. Recipe sync with a real Fabric peer: Fabric announces its channels only in play, and a Fabric server talking to our client (or ours to its) isn't tried yet.
-3. What the scouted jars still need of the translator: `@WrapMethod` with `@Share`, `CTOR_HEAD`'s `PRE_BODY`; an invoker named as the class's own private method.
-4. The rest of OPWGB's dispatcher compiled in, as `@Overwrite` and `@Redirect` are since 1.41: `@Inject` (a `CallbackInfo` made in place, the cancel checked in place), `@WrapOperation`, `@ModifyExpressionValue`, handlers with `@Local`s. Lithium and Sodium keep Fabric's pace without it; heavier mods may not.
-5. Fabric Language Kotlin as a library mod, so Veinminer, Zoomify and other Kotlin mods can run.
-6. Readable names in the report on obfuscated versions.
-7. Lensing's particle pipelines on 26.4: translucent particles are drawn there in stages (order-independent transparency), each stage with a pipeline of its own; Lensing needs a pipeline per stage from a mod's one shader. Until then they draw the game's way on 26.4.
-8. The other loaders' libraries after Embroidery (below).
-9. Create, the boss.
+2. What the scouted jars still need of the translator: More Culling's `@ModifyArg` in a lambda and its anonymous class reaching its mixin's methods; a public method named as an invoker. And Fabric API's permission/v1 (Veinminer 2.14.1).
+3. The rest of OPWGB's dispatcher compiled in, as `@Overwrite` and `@Redirect` are since 1.41: `@Inject` (a `CallbackInfo` made in place, the cancel checked in place), `@WrapOperation`, `@ModifyExpressionValue`, handlers with `@Local`s. Lithium and Sodium keep Fabric's pace without it; heavier mods may not.
+4. Fabric Language Kotlin as a library mod, so Veinminer, Zoomify and other Kotlin mods can run.
+5. Readable names in the report on obfuscated versions.
+6. Lensing's particle pipelines on 26.4: translucent particles are drawn there in stages (order-independent transparency), each stage with a pipeline of its own; Lensing needs a pipeline per stage from a mod's one shader. Until then they draw the game's way on 26.4.
+7. The other loaders' libraries after Embroidery (below).
+8. Create, the boss.
+
+For 1.45, a break from OPWGB (Hronosin's idea; 1.44 is OPWGB and bug fixes again): states for the toolchain: a general state machine, not one for abilities: of anything (an entity, a block entity, a world, a mod's own object), states and events of the mod's own types, guards, hooks on enter, exit and tick, timers. Keys, sync to clients, Molang queries for animations and saving are optional bindings on top, each its own small piece. With it, optional storage of a mod's own data in files (per world and per instance, written atomically), past the scoreboard's whole numbers.
 
 #### The whole of Fabric API, and Fabric API's ideas made easier
 

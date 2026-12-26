@@ -179,6 +179,9 @@ public final class Dig {
             configs.add(new Config(cfgFile, pkg, plugin, Json.str(conf, "refmap") != null, env));
             // Mixin's own default: an injection that finds nothing is fine, unless the config says otherwise
             int defaultRequire = Json.get(conf, "injectors", "defaultRequire") instanceof Number n ? n.intValue() : 0;
+            // a target that isn't there: Mixin warns, or stops the game (a required config, Fabric Loader 0.19.4 on)
+            boolean strict = Boolean.TRUE.equals(Json.get(conf, "required"))
+                    && io.github.hronosin.miracle.opwgb.translate.Compat.strictTargets(Json.get(mod, "depends"));
             if (plugin != null) {
                 issues.add(new Item("mixin config plugin", plugin, cfgFile, Verdict.OK,
                         "run when the mod loads, choosing which mixins apply, as under Mixin"));
@@ -195,7 +198,7 @@ public final class Dig {
                         issues.add(new Item("mixin", cls, cfgFile, Verdict.NEEDS, "listed, but not in the jar"));
                         continue;
                     }
-                    todo.add(new Object[] {cls, where, cb, defaultRequire});
+                    todo.add(new Object[] {cls, where, cb, defaultRequire, strict});
                 }
             }
         }
@@ -204,7 +207,8 @@ public final class Dig {
             grafted((byte[]) t[2], game, grafted);
         }
         for (Object[] t : todo) {
-            mixins.add(mixin((String) t[0], (String) t[1], (byte[]) t[2], game, (Integer) t[3], grafted));
+            mixins.add(mixin((String) t[0], (String) t[1], (byte[]) t[2], game, (Integer) t[3], grafted, (Boolean) t[4],
+                    n -> entries.containsKey(n + ".class")));
         }
         // loader API classes, Mojang names or not, access widener
         Map<String, TreeSet<String>> apis = new TreeMap<>();
@@ -356,12 +360,30 @@ public final class Dig {
     }
 
     static Mixin mixin(String name, String side, byte[] bytes, Function<String, byte[]> game, int defaultRequire,
-                       Map<String, java.util.Set<String>> grafted) {
+                       Map<String, java.util.Set<String>> grafted, boolean strict, java.util.function.Predicate<String> own) {
         ClassModel cm = ClassFile.of().parse(bytes);
         List<Item> items = new ArrayList<>();
         List<String> targets = targets(cm);
         String self = cm.thisClass().asInternalName();
         boolean accessor = cm.flags().has(AccessFlag.INTERFACE);
+        // another mod's class, and that mod not here (in the game's classes, or the other jars given): said, not judged (since 1.44)
+        // (Fabric API's, net.fabricmc's, are Miracle Embroidery's: as before, not judged)
+        List<String> absent = game == null ? List.of() : targets.stream().filter(t -> !t.startsWith("net/minecraft/")
+                && !t.startsWith("com/mojang/") && !t.startsWith("net/fabricmc/") && !own.test(t) && game.apply(t) == null).toList();
+        if (!absent.isEmpty()) {
+            boolean pseudo = find(annotations(cm.findAttribute(Attributes.runtimeInvisibleAnnotations()),
+                    cm.findAttribute(Attributes.runtimeVisibleAnnotations())), MIXIN + "Pseudo;") != null;
+            for (String t : absent) {
+                items.add(new Item("target", "", t, pseudo ? Verdict.OK : Verdict.CAVEAT, (pseudo
+                        ? "not here (another mod's class, that mod not given): @Pseudo, so left out without a word, as Mixin does"
+                        : "not here (another mod's class, that mod not given): left out, " + (strict
+                        ? "and the game stops, as under Fabric (Mixin's error: a required config of a mod of Fabric Loader 0.19.4 on)"
+                        : "with Mixin's warning, as under Fabric"))));
+            }
+            if (absent.size() == targets.size()) {
+                return new Mixin(name, side, targets, accessor, items);     // nothing to judge it against
+            }
+        }
         if (EnumMixin.is(cm)) {
             enumMixin(cm, targets, game, items);
             return new Mixin(name, side, targets, false, items);
@@ -421,8 +443,16 @@ public final class Dig {
                         isStatic ? "the target's static method, called directly (opened by sesame if need be)" : "limb (method)"));
             } else if ((a = find(ma, MIXIN + "gen/Accessor;")) != null || (a = find(ma, MIXIN + "gen/Invoker;")) != null) {
                 String kind = a.className().stringValue().endsWith("Accessor;") ? "@Accessor" : "@Invoker";
-                items.add(new Item(kind, mname, strings(element(a, "value")).stream().findFirst().orElse(""),
-                        Verdict.OK, isStatic ? "the access itself, in its body (the member opened by sesame if need be)" : "limb"));
+                String member = strings(element(a, "value")).stream().findFirst().orElse("");
+                if (!isStatic && declares(game, targets, mname, mdesc)) {
+                    // named as the class's own method: Mixin merges it over that one (1.44)
+                    items.add(new Item(kind, mname, member, Verdict.CAVEAT, "limb, named as the class's own method: it takes"
+                            + " that one's place, as Mixin merges it" + (kind.equals("@Invoker") && (member.isEmpty() || member.equals(mname))
+                            ? ", and calls itself: a StackOverflowError when called, as under Mixin" : "")));
+                } else {
+                    items.add(new Item(kind, mname, member,
+                            Verdict.OK, isStatic ? "the access itself, in its body (the member opened by sesame if need be)" : "limb"));
+                }
             } else if (find(ma, MIXIN + "Overwrite;") != null) {
                 items.add(new Item("@Overwrite", mname, mname + mdesc, Verdict.OK,
                         "interceptHead, always cancelled with the overwrite's own result"));
@@ -752,16 +782,21 @@ public final class Dig {
     /**
      * Mixin's {@code @At("CTOR_HEAD")} (since 1.43): in a constructor, right after its super(...) or
      * this(...) (the object made, before the field initialisers); in any other method, its head.
-     * {@code enforce=PRE_BODY}, after the field initialisers: not yet.
+     * {@code enforce=PRE_BODY} (since 1.44): where its body starts, past the field initialisers, as
+     * Mixin finds it by the line numbers.
      */
     static Item ctorHead(String what, String handler, String target, List<String> methods, Annotation at, String here) {
         String enforce = strings(element(at, "args")).stream().filter(x -> x.startsWith("enforce="))
                 .map(x -> x.substring("enforce=".length())).reduce((x, y) -> y).orElse("DEFAULT");
-        if (!List.of("DEFAULT", "POST_DELEGATE").contains(enforce)) {
+        if (!List.of("DEFAULT", "POST_DELEGATE", "PRE_BODY").contains(enforce)) {
             return needs(what, handler, target, "@At(\"CTOR_HEAD\") with enforce=" + enforce);
         }
         if (methods.stream().noneMatch(x -> x.startsWith("<init>"))) {
             return ok(what, handler, target, "interceptHead: not a constructor, so its head" + here);
+        }
+        if (enforce.equals("PRE_BODY")) {
+            return ok(what, handler, target, "interceptCall at where the constructor's body starts, past its field initialisers,"
+                    + " by its line numbers, as Mixin finds it (the point RGCT names there)" + here);
         }
         return ok(what, handler, target, "interceptAfterCall(Rgct.constructorCall(...)): after the constructor's super(...) or this(...)"
                 + (enforce.equals("DEFAULT") ? ", or the last of its class's made in it" : "") + here);

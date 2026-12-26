@@ -156,6 +156,7 @@ public final class Swatches {
         }
         wired = true;
         Wire.CONFIG_TO_SERVER.register(Readable.TYPE, Readable.CODEC);
+        Wire.SERVER_CONFIG_HEARS.add(Readable.TYPE.id());
         Wire.PLAY_TO_CLIENT.register(Shared.TYPE, Shared.CODEC);
         Event<ServerLifecycleEvents.SyncDataPackContents> sync = ServerLifecycleEvents.SYNC_DATA_PACK_CONTENTS;
         sync.addPhaseOrdering(Event.DEFAULT_PHASE, PHASE);
@@ -221,8 +222,21 @@ public final class Swatches {
         return true;
     }
 
+    /** Whether the server sends recipes to a client that said it hears these (Fabric's {@code ServerPlayNetworking.canSend}). */
+    static boolean sends(Set<Identifier> clientHears) {
+        return clientHears.contains(Shared.TYPE.id());
+    }
+
+    /** Whether the client says what it reads to a server it may send these to (Fabric's {@code ClientConfigurationNetworking.canSend}). */
+    static boolean answers(java.util.function.Predicate<Identifier> canSend) {
+        return canSend.test(Readable.TYPE.id());
+    }
+
     /** {@code SYNC_DATA_PACK_CONTENTS}, in its phase: the player's client gets the recipes it can read, if any. */
     static void send(ServerPlayer player) {
+        if (!sends(Wire.playerHears(player.connection))) {
+            return;                                     // a client that didn't say it hears the sync (Fabric's canSend)
+        }
         Set<RecipeSerializer<?>> readable = READABLE.getOrDefault(connection(player.connection), Set.of());
         if (readable.isEmpty()) {
             return;                                     // a client that said nothing (the game's, or one without the sync)
@@ -336,6 +350,9 @@ public final class Swatches {
          */
         static void configuring(Object listener) {
             wire();
+            if (!answers(id -> Wire.Client.canSend(listener, id))) {
+                return;                                 // a server that didn't say it hears it (Fabric's canSend)
+            }
             Set<Identifier> ids = new LinkedHashSet<>();
             synchronized (SYNCED) {
                 for (RecipeSerializer<?> s : SYNCED) {

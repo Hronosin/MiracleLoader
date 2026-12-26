@@ -51,6 +51,14 @@ public final class Install {
             return true;
         }
 
+        /**
+         * An {@code absent} line (since 1.44): a mixin whose target, another mod's class, isn't
+         * there; {@code absent <mixin> <side> <target> <config> <strict 0|1>}. Said as Mixin says
+         * it, when the mixin's side and its config's plugin would take it.
+         */
+        default void absent(String[] f) {
+        }
+
         /** A {@code client-only} line: the mod is left out (a client mod on a dedicated server). */
         default void clientOnly() {
         }
@@ -73,8 +81,12 @@ public final class Install {
          */
         MethodHandle wrapper(String[] f, String mixin, Sugar[] sugar, int n, boolean isVoid);
 
-        /** A {@code wrap method} line's wrapper: the method's {@code n} values and its body, as {@link #wrapper}. */
-        MethodHandle wholeMethod(String[] f, String mixin, int n, int receiver, boolean isVoid);
+        /**
+         * A {@code wrap method} line's wrapper: the method's {@code n} values and its body, as
+         * {@link #wrapper}; its {@code @Share}s (since 1.44) it makes for this call of the method,
+         * for the handlers inside it too.
+         */
+        MethodHandle wholeMethod(String[] f, String mixin, int n, int receiver, boolean isVoid, Sugar[] sugar);
 
         /** The hook that makes a method's {@code @Share} frame, at its head. */
         ContextHook shareEnter(String frame);
@@ -142,6 +154,9 @@ public final class Install {
         private String targetClass;
         private String mixin;
         private final Map<String, Rgct.MethodTarget> shareFrames = new LinkedHashMap<>();
+        /** The whole methods' wraps, registered last to first (since 1.44): {@link #wholes}. */
+        private final List<Runnable> wholes = new ArrayList<>();
+        private List<Refused> refusing;
 
         Run(Rgct rgct, Side side) {
             this(rgct, side, null);
@@ -158,6 +173,7 @@ public final class Install {
             int applied = 0;
             int opened = 0;
             List<String> skipped = new ArrayList<>();
+            refusing = refused;
             for (String line : lines) {
                 if (line.isBlank() || line.startsWith("#")) {
                     continue;
@@ -194,9 +210,11 @@ public final class Install {
                             }
                         }
                         case "config" -> side.config(f);
+                        case "absent" -> side.absent(f);
                         case "mixin" -> {
                             if (fresh != null) {
                                 shares();
+                                wholes();
                                 rgct = fresh.get();
                             }
                             mixin = f[1];
@@ -259,7 +277,20 @@ public final class Install {
                 }
             }
             shares();
+            wholes();
             return new Installed(applied, skipped, opened, false);
+        }
+
+        /**
+         * The {@code @WrapMethod}s, the last one first: MixinExtras wraps each one it's offered around
+         * what's there ({@code WrapMethodApplicatorExtension.offerWrapper}), so the last applied is
+         * outermost; RGCT's first registered is.
+         */
+        private void wholes() {
+            for (Runnable w : wholes.reversed()) {
+                w.run();
+            }
+            wholes.clear();
         }
 
         /** The {@code @Share} frames' ends, after the handlers. */
@@ -289,6 +320,7 @@ public final class Install {
 
         private void wrap(String[] f) {
             String kind = f[3];
+            // a @WrapMethod's @Shares (since 1.44): the wrapper makes its frame; the body's, at its head, takes those in it
             Sugar[] sugar = sugar(f.length > 16 ? f[16] : "-", f[1], f[2]);
             Rgct.MethodTarget m = method(target, f[1], f[2]);
             if (kind.equals("returnvalue")) {
@@ -298,8 +330,18 @@ public final class Install {
             int n = Integer.parseInt(f[9]);
             boolean isVoid = f[10].equals("1");
             if (kind.equals("method")) {
-                MethodHandle body = side.wholeMethod(f, mixin, n, Integer.parseInt(f[11]), isVoid);
-                register(m, isVoid ? "wrapMethodVoid" : "wrapMethod", null, n, isVoid, body, "a method");
+                MethodHandle body = side.wholeMethod(f, mixin, n, Integer.parseInt(f[11]), isVoid, sugar);
+                String of = mixin;
+                wholes.add(() -> {
+                    try {
+                        register(m, isVoid ? "wrapMethodVoid" : "wrapMethod", null, n, isVoid, body, "a method");
+                    } catch (RuntimeException e) {
+                        if (refusing == null) {
+                            throw e;
+                        }
+                        refusing.add(new Refused(of, f, e));
+                    }
+                });
                 return;
             }
             Rgct.Call call = call(f[4], f[5], f[6], f[7]);
@@ -385,15 +427,15 @@ public final class Install {
             if (spec.equals("-")) {
                 return new Sugar[0];
             }
-            String frame = targetClass + "#" + name + desc;
+            String where = targetClass + "#" + name + desc;
             String[] toks = spec.split(",");
             Sugar[] out = new Sugar[toks.length];
             for (int i = 0; i < toks.length; i++) {
-                out[i] = Sugar.one(toks[i], frame);
-                if (out[i].shared() && !shareFrames.containsKey(frame)) {
+                out[i] = Sugar.one(toks[i], where);
+                if (out[i].shared() && !shareFrames.containsKey(where)) {
                     Rgct.MethodTarget m = method(target, name, desc);
-                    m.interceptHead(side.shareEnter(frame));    // before the handlers that share: registered first
-                    shareFrames.put(frame, m);
+                    m.interceptHead(side.shareEnter(where));    // before the handlers that share: registered first
+                    shareFrames.put(where, m);
                 }
             }
             return out;
@@ -508,7 +550,7 @@ public final class Install {
         }
 
         @Override
-        public MethodHandle wholeMethod(String[] f, String mixin, int n, int receiver, boolean isVoid) {
+        public MethodHandle wholeMethod(String[] f, String mixin, int n, int receiver, boolean isVoid, Sugar[] sugar) {
             return nothing(n + 1);
         }
 
