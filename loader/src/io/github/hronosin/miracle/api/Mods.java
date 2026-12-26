@@ -16,10 +16,35 @@ public final class Mods {
      * One loaded mod. {@code library} is true for a mod without an entrypoint: it only brings
      * classes for other mods to use. {@code depends} holds the ids from its {@code depends}
      * (without version requirements). {@code icon} is the path of its icon inside the jar, or
-     * null if it has none.
+     * null if it has none (with an icon table, the largest).
+     *
+     * <p>Since 1.47.0, what a mod says about itself for mod lists and launchers (3.2):
+     * {@code description} (empty if none), {@code contributors} (with their roles),
+     * {@code license} (or null), {@code links} (name to an http(s) address: {@code homepage},
+     * {@code source}, {@code issues}, {@code discord}, {@code wiki} or any other), {@code icons}
+     * (pixel size to path, smallest first; empty when {@code icon} was one path), {@code banner}
+     * (a wide PNG's path, or null) and {@code color} ({@code "#rrggbb"}, or null).
      */
     public record Mod(String id, String name, String version, List<String> authors, Path jar, boolean library,
-                      List<String> depends, String icon) {
+                      List<String> depends, String icon, String description, List<Contributor> contributors,
+                      String license, Map<String, String> links, Map<Integer, String> icons, String banner,
+                      String color) {
+
+        public Mod {
+            authors = authors == null ? List.of() : List.copyOf(authors);
+            depends = depends == null ? List.of() : List.copyOf(depends);
+            description = description == null ? "" : description;
+            contributors = contributors == null ? List.of() : List.copyOf(contributors);
+            links = links == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(links));
+            icons = icons == null ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(icons));
+        }
+
+        /** The record as it was before 1.47.0: no description, contributors, license, links, banner or colour. */
+        public Mod(String id, String name, String version, List<String> authors, Path jar, boolean library,
+                   List<String> depends, String icon) {
+            this(id, name, version, authors, jar, library, depends, icon, "", List.of(), null, Map.of(), Map.of(),
+                    null, null);
+        }
 
         /**
          * Whether this is a library's experimental channel ({@code channel = "experimental"}):
@@ -33,11 +58,53 @@ public final class Mods {
 
         /** The icon's bytes (a PNG), or null. Read from the jar each time; cache it if you show it often. */
         public byte[] iconBytes() {
-            if (icon == null) {
+            return read(icon);
+        }
+
+        /**
+         * The path of the icon to show {@code size} pixels wide: the smallest in the icon table that
+         * is at least that big, else the largest; {@link #icon()} when there's no table. Null if none.
+         *
+         * @since 1.47.0
+         */
+        public String icon(int size) {
+            if (icons.isEmpty()) {
+                return icon;
+            }
+            String largest = null;
+            for (var e : icons.entrySet()) {       // smallest first
+                if (e.getKey() >= size) {
+                    return e.getValue();
+                }
+                largest = e.getValue();
+            }
+            return largest;
+        }
+
+        /**
+         * The bytes of {@link #icon(int)}, or null.
+         *
+         * @since 1.47.0
+         */
+        public byte[] iconBytes(int size) {
+            return read(icon(size));
+        }
+
+        /**
+         * The banner's bytes (a wide PNG, for cards), or null.
+         *
+         * @since 1.47.0
+         */
+        public byte[] bannerBytes() {
+            return read(banner);
+        }
+
+        private byte[] read(String path) {
+            if (path == null || jar == null) {
                 return null;
             }
             try (var jf = new java.util.jar.JarFile(jar.toFile())) {
-                var e = jf.getJarEntry(icon);
+                var e = jf.getJarEntry(path);
                 if (e == null) {
                     return null;
                 }
@@ -47,6 +114,25 @@ public final class Mods {
             } catch (java.io.IOException e) {
                 return null;
             }
+        }
+    }
+
+    /**
+     * Someone who helped with a mod, and how ({@code role}, or null): {@code contributors =
+     * ["Nerkin: the idea"]} in {@code miracle.mod.toml}.
+     *
+     * @since 1.47.0
+     */
+    public record Contributor(String name, String role) {
+
+        public Contributor {
+            java.util.Objects.requireNonNull(name, "name");
+        }
+
+        /** {@code Nerkin (the idea)}, or just the name. */
+        @Override
+        public String toString() {
+            return role == null ? name : name + " (" + role + ")";
         }
     }
 

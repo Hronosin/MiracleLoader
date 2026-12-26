@@ -8,8 +8,9 @@ import java.util.Map;
 /**
  * Parser for the flat subset of TOML that {@code miracle.mod.toml} and mod configs use:
  * {@code key = "string"}, {@code key = ["a", "b"]}, {@code key = true}, {@code key = 42},
- * {@code key = 1.5}, and {@code #} comments. No tables, no multiline strings — the loader has
- * zero dependencies and intends to keep it that way.
+ * {@code key = 1.5}, {@code key = { a = "x", 16 = "y" }} (an inline table of strings, on one line,
+ * since 1.47.0) and {@code #} comments. No [tables], no multiline strings — the loader has zero
+ * dependencies and intends to keep it that way.
  */
 public final class MiniToml {
 
@@ -22,7 +23,10 @@ public final class MiniToml {
         }
     }
 
-    /** Values are {@code String}, {@code List<String>}, {@code Boolean}, {@code Long} or {@code Double}. */
+    /**
+     * Values are {@code String}, {@code List<String>}, {@code Map<String, String>} (an inline table,
+     * in its order), {@code Boolean}, {@code Long} or {@code Double}.
+     */
     public static Map<String, Object> parse(String text) throws ParseException {
         Map<String, Object> out = new LinkedHashMap<>();
         String[] lines = text.split("\r?\n", -1);
@@ -53,6 +57,8 @@ public final class MiniToml {
                 value = c.readString();
             } else if (c.peek() == '[') {
                 value = c.readArray();
+            } else if (c.peek() == '{') {
+                value = c.readTable();
             } else {
                 value = c.readBare();
             }
@@ -147,6 +153,57 @@ public final class MiniToml {
             }
             throw new ParseException(line, word.isEmpty() ? "missing value"
                     : "expected \"string\", [array], true/false or a number, not " + word);
+        }
+
+        /** {@code { key = "value", "quoted key" = "value" }}: strings only, keys unique, no trailing comma (as TOML says). */
+        Map<String, String> readTable() throws ParseException {
+            pos++; // {
+            Map<String, String> table = new LinkedHashMap<>();
+            skipSpaces();
+            if (peek() == '}') {
+                pos++;
+                return table;
+            }
+            while (true) {
+                skipSpaces();
+                String key;
+                if (peek() == '"') {
+                    key = readString();
+                } else {
+                    int start = pos;
+                    while (!atEnd() && String.valueOf(peek()).matches("[A-Za-z0-9_-]")) {
+                        pos++;
+                    }
+                    key = s.substring(start, pos);
+                    if (key.isEmpty()) {
+                        throw new ParseException(line, atEnd() ? "unterminated inline table: tables stay on one line"
+                                : "bad key in inline table at '" + s.substring(pos) + "'");
+                    }
+                }
+                skipSpaces();
+                if (peek() != '=') {
+                    throw new ParseException(line, "expected = after '" + key + "' in inline table");
+                }
+                pos++;
+                skipSpaces();
+                if (peek() != '"') {
+                    throw new ParseException(line, "inline tables may only contain strings ('" + key + "')");
+                }
+                String value = readString();
+                if (table.put(key, value) != null) {
+                    throw new ParseException(line, "duplicate key '" + key + "' in inline table");
+                }
+                skipSpaces();
+                char ch = peek();
+                pos++;
+                if (ch == '}') {
+                    return table;
+                }
+                if (ch != ',') {
+                    throw new ParseException(line, atEnd() ? "unterminated inline table: tables stay on one line"
+                            : "expected , or } in inline table");
+                }
+            }
         }
 
         List<String> readArray() throws ParseException {

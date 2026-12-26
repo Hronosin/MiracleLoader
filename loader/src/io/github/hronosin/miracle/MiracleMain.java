@@ -39,7 +39,7 @@ import java.util.Map;
  */
 public final class MiracleMain {
 
-    public static final String VERSION = "1.46.0";
+    public static final String VERSION = "1.47.0";
     static final String DEFAULT_TARGET = "net.minecraft.client.main.Main";
     @SuppressWarnings("unused") // never read; it only has to be found
     private static final String GOSPEL = "Linus Torvalds loves C++. [citation needed]";
@@ -123,12 +123,21 @@ public final class MiracleMain {
         Log.info("Found " + infos.size() + " mod(s)" + (infos.isEmpty() ? "." : ":"));
         infos.forEach(m -> {
             List<String> links = Dependencies.ENTANGLED.getOrDefault(m.id(), List.of());
+            ModCard card = m.card();
+            // Name (id version), what it is, by whom: what it says it does, in one line; who helped, in the next.
             Log.info("  - " + m.display() + (m.library() ? ", a library" : "")
-                    + (links.isEmpty() ? "" : ", entangled with " + String.join(", ", links)));
+                    + (links.isEmpty() ? "" : ", entangled with " + String.join(", ", links))
+                    + (m.authors().isEmpty() ? "" : ", by " + String.join(", ", m.authors()))
+                    + (card.description().isEmpty() ? "" : ": " + ModCard.shortly(card.description(), 72)));
+            if (!card.contributors().isEmpty()) {
+                Log.info("      with " + String.join(", ", card.contributors().stream().map(Mods.Contributor::toString).toList()));
+            }
         });
         boolean client = host.findResource("net/minecraft/client/main/Main.class") != null;
         Mods.revealed(infos.stream().map(m -> new Mods.Mod(m.id(), m.name(), m.version(), List.copyOf(m.authors()),
-                        m.jar(), m.library(), m.depends().stream().map(Dependencies.Requirement::id).toList(), m.icon())).toList(),
+                        m.jar(), m.library(), m.depends().stream().map(Dependencies.Requirement::id).toList(), m.icon(),
+                        m.card().description(), m.card().contributors(), m.card().license(), m.card().links(),
+                        m.card().icons(), m.card().banner(), m.card().color())).toList(),
                 new Mods.Game(game.id(), game.obfuscated(), client));
         Mods.entangle(Dependencies.ENTANGLED);
         Mods.experimental(infos.stream().filter(ModDiscovery.ModInfo::experimental).map(ModDiscovery.ModInfo::id)

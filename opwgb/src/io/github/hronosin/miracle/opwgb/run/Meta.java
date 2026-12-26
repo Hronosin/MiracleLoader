@@ -23,7 +23,9 @@ final class Meta {
         List<Person> out = new ArrayList<>();
         for (Object p : Json.arr(list)) {
             if (p instanceof Map<?, ?> m) {
-                out.add(person(String.valueOf(m.get("name")), contact(m.get("contact"))));
+                if (m.get("name") != null) {                // a person without a name (Fabric refuses one): left out
+                    out.add(person(String.valueOf(m.get("name")), contact(m.get("contact"))));
+                }
             } else if (p != null) {
                 out.add(person(String.valueOf(p), ContactInformation.EMPTY));
             }

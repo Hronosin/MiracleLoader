@@ -26,7 +26,7 @@ final class ModDiscovery {
      */
     record ModInfo(String id, String name, String version, String entrypoint, List<String> authors, Path jar,
                    BakeInfo bake, List<Dependencies.Requirement> depends, String icon,
-                   List<Dependencies.Requirement> entangles, boolean experimental) {
+                   List<Dependencies.Requirement> entangles, boolean experimental, ModCard card) {
         String display() {
             return name + " (" + id + " " + version + (experimental ? ", experimental" : "") + ")";
         }
@@ -174,18 +174,14 @@ final class ModDiscovery {
                 throw new DiscoveryException(jar.getFileName() + ": " + METADATA_FILE + ", entangles: " + e.getMessage());
             }
         }
-        String icon = optionalString(toml, "icon", null);
-        if (icon != null) {
-            icon = icon.replaceFirst("^/+", "");
-            try (JarFile jf = new JarFile(jar.toFile())) {
-                if (jf.getJarEntry(icon) == null) {
-                    Log.warn(jar.getFileName() + ": icon = \"" + icon + "\", but the jar has no such file. Faceless, then.");
-                    icon = null;
-                }
-            }
+        ModCard card;
+        try (JarFile jf = new JarFile(jar.toFile())) {
+            card = ModCard.read(toml, jar.getFileName().toString(), p -> jf.getJarEntry(p) != null, Log::warn);
+        } catch (IllegalArgumentException e) {
+            throw new DiscoveryException(e.getMessage());
         }
-        return new ModInfo(id, name, version, entrypoint, authors, jar, bake, List.copyOf(depends), icon, List.copyOf(entangles),
-                channel.equals("experimental"));
+        return new ModInfo(id, name, version, entrypoint, authors, jar, bake, List.copyOf(depends), card.icon(),
+                List.copyOf(entangles), channel.equals("experimental"), card);
     }
 
     private static String requireString(Map<String, Object> toml, String key, Path jar) throws DiscoveryException {

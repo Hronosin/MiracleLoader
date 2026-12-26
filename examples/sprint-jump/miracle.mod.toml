@@ -1,5 +1,6 @@
 id = "sprint-jump"
 name = "Sprint Jump"
 version = "0.1.0"
+description = "A running start helps: +0.1 jump power while sprinting, merged with Super Jump's multiplier by RGCT."
 entrypoint = "com.example.sprintjump.SprintJump"
 authors = ["Hronosin"]

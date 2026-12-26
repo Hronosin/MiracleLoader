@@ -1,4 +1,5 @@
 id = "chaos-mod"
 name = "Chaos Mod"
 version = "0.1.0"
+description = "A raw ClassFile transform: \" jumps\" becomes \" levitates\" in every method of Player. RGCT lets it through, and says who did it."
 entrypoint = "com.example.chaos.ChaosMod"

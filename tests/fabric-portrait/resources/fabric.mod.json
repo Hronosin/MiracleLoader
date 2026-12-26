@@ -1,0 +1,11 @@
+{"schemaVersion": 1, "id": "portrait", "version": "1.0.0-beta.2+build.7", "name": "Portrait \"Mod\"",
+ "description": "Says \"cheese\".\r\nLine two\twith a tab, a backslash \\ and ünïcødé ✓ 🎨\u0007",
+ "authors": ["Ann", {"name": "Bob \"B\"", "contact": {"email": "bob@example.invalid"}}],
+ "contributors": ["Cleo", {"name": "Dan", "contact": {"homepage": "https://dan.invalid"}}, {"contact": {}}],
+ "license": ["MIT", "Apache-2.0"],
+ "contact": {"email": "team@example.invalid", "irc": "irc://irc.example.invalid/portrait", "homepage": "https://example.invalid/portrait",
+   "sources": "https://github.invalid/portrait", "issues": "https://github.invalid/portrait/issues", "discord": "https://discord.invalid/x",
+   "wiki": "http://wiki.invalid/portrait", "odd key": "https://odd.invalid"},
+ "icon": {"16": "assets/portrait/16.png", "128": "assets/portrait/128.png"},
+ "entrypoints": {"main": ["test.portrait.Portrait"]},
+ "depends": {"fabricloader": ">=0.19.5"}}

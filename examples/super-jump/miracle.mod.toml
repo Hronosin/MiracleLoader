@@ -1,5 +1,6 @@
 id = "super-jump"
 name = "Super Jump"
 version = "0.1.0"
+description = "Players jump higher (1.5x, about 2.5 blocks); mobs stay grounded. Stacks with Sprint Jump instead of overwriting it."
 entrypoint = "com.example.superjump.SuperJump"
 authors = ["Hronosin"]

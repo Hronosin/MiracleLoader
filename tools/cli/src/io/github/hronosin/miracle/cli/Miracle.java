@@ -14,7 +14,7 @@ import java.util.List;
  */
 public final class Miracle {
 
-    static final String VERSION = "1.46.0";
+    static final String VERSION = "1.47.0";
 
     /** A user error: printed without a stack trace. */
     static final class Heresy extends RuntimeException {
@@ -144,6 +144,14 @@ public final class Miracle {
             case "lacuna", "gap" -> {
                 return Lacuna.run(rest);
             }
+            case "litany", "mods" -> {
+                return Litany.list(rest, option(rest, "--prism"));
+            }
+            case "hagiography", "mod" -> {
+                String prism = option(rest, "--prism");
+                String in = option(rest, "--in");
+                return Litany.card(rest, in, prism);
+            }
             case "zandatsu", "inspect" -> {
                 return Zandatsu.run(Path.of(""), rest.isEmpty() ? null : rest.getFirst());
             }
@@ -235,6 +243,11 @@ public final class Miracle {
                                          sounds.json and its subtitle; again with the same name adds a variant
                       --music                stereo and streamed, no subtitle (unless --title)
                   miracle messages                (todo)    TODO/FIXME/HACK/XXX, as messages on the ground
+                  miracle litany [folder|instance]  (mods)  the mods in a mods folder, a game folder or a Prism
+                                         instance (by name): ours, Fabric's, Quilt's, (Neo)Forge's, as a table
+                  miracle hagiography <id|jar>    (mod)     one mod's card: description, authors, contributors,
+                                                            license, links, icon, and what launchers see
+                      --in <folder|instance>   where to look the id up (default: as litany)
                   miracle zandatsu [jar]          (inspect) cut a mod jar open: patches, library use, bakes
                   miracle exorcise [--yes]        (clean)   cast out build/, logs, crash reports (worlds spared)
                   miracle exhume <fabric mod jar>...  (opwgb)  dig up a Fabric mod: what of it OPWGB would bring

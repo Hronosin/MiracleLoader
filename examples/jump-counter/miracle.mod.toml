@@ -1,5 +1,6 @@
 id = "jump-counter"
 name = "Jump Counter"
 version = "0.2.0"
+description = "Counts your jumps and shows the count above the hotbar. The count lives in the player itself, a grafted field."
 entrypoint = "com.example.jumpcounter.JumpCounter"
 authors = ["Hronosin"]

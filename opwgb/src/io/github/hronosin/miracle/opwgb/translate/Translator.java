@@ -466,14 +466,110 @@ public final class Translator {
         s.append("authors = [").append(String.join(", ", authors.stream().map(Translator::q).toList())).append("]\n");
         s.append("entrypoint = ").append(q(ENTRYPOINT)).append('\n');
         s.append("depends = [").append(String.join(", ", depends.stream().map(Translator::q).toList())).append("]\n");
-        if (icon != null) {
+        if (Json.get(mod, "icon") instanceof Map<?, ?> sizes) {
+            Map<String, String> icons = new LinkedHashMap<>();
+            sizes.forEach((k, v) -> {
+                if (v != null && String.valueOf(k).matches("[0-9]{1,5}")) {
+                    icons.put(String.valueOf(k), String.valueOf(v));
+                }
+            });
+            if (!icons.isEmpty()) {
+                s.append("icon = ").append(table(icons)).append('\n');
+            }
+        } else if (icon != null) {
             s.append("icon = ").append(q(icon)).append('\n');
+        }
+        // what Fabric's metadata shows besides (since 1.47): under the keys' boring names
+        if (Json.get(mod, "description") instanceof String d && !d.isBlank()) {
+            s.append("description = ").append(q(d)).append('\n');
+        }
+        List<String> contributors = new ArrayList<>();
+        for (Object c : Json.arr(Json.get(mod, "contributors") instanceof List<?> l ? l : null)) {
+            String n = c instanceof Map<?, ?> m ? (m.get("name") instanceof String x ? x : null) : c instanceof String x ? x : null;
+            if (n != null && !n.isBlank()) {
+                contributors.add(n);
+            }
+        }
+        if (!contributors.isEmpty()) {
+            s.append("contributors = [").append(String.join(", ", contributors.stream().map(Translator::q).toList())).append("]\n");
+        }
+        String license = license(Json.get(mod, "license"));
+        if (license != null) {
+            s.append("license = ").append(q(license)).append('\n');
+        }
+        Map<String, String> links = links(Json.get(mod, "contact"));
+        if (!links.isEmpty()) {
+            s.append("links = ").append(table(links)).append('\n');
         }
         return s.toString();
     }
 
-    private static String q(String s) {
-        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    /** A {@code license}: one, or several joined by ", "; of an object (not Fabric's, but met), its id or name. */
+    static String license(Object o) {
+        List<String> out = new ArrayList<>();
+        for (Object l : o instanceof List<?> list ? list : o == null ? List.of() : List.of(o)) {
+            Object one = l instanceof Map<?, ?> m ? (m.get("id") != null ? m.get("id") : m.get("name")) : l;
+            if (one instanceof String x && !x.isBlank()) {
+                out.add(x.strip());
+            }
+        }
+        return out.isEmpty() ? null : String.join(", ", out);
+    }
+
+    /**
+     * {@code contact}'s links: {@code homepage}, {@code sources} as {@code source}, {@code issues}
+     * first, then the rest in their order; only http(s) URLs (an email or IRC address isn't a link).
+     */
+    static Map<String, String> links(Object contact) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (!(contact instanceof Map<?, ?> m)) {
+            return out;
+        }
+        for (String k : List.of("homepage", "sources", "issues")) {
+            if (m.get(k) instanceof String url && url.strip().matches("(?i)https?://\\S+")) {
+                out.put(k.equals("sources") ? "source" : k, url.strip());
+            }
+        }
+        m.forEach((k, v) -> {
+            String key = String.valueOf(k);
+            if (!List.of("homepage", "sources", "issues", "source").contains(key) && v instanceof String url
+                    && url.strip().matches("(?i)https?://\\S+")) {
+                out.putIfAbsent(key, url.strip());
+            }
+        });
+        return out;
+    }
+
+    /** An inline table of strings: bare keys where TOML lets them be, quoted otherwise. */
+    private static String table(Map<String, String> map) {
+        List<String> items = new ArrayList<>();
+        map.forEach((k, v) -> items.add((k.matches("[A-Za-z0-9_-]+") ? k : q(k)) + " = " + q(v)));
+        return "{ " + String.join(", ", items) + " }";
+    }
+
+    /**
+     * A TOML basic string: backslashes, quotes, newlines and tabs escaped; a carriage return before
+     * a newline dropped (alone, a newline); other control characters dropped (MiracleLoader's TOML
+     * reads only those four escapes); the rest, unicode included, as it is.
+     */
+    static String q(String s) {
+        StringBuilder b = new StringBuilder("\"");
+        String t = s.replace("\r\n", "\n").replace('\r', '\n');
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            switch (c) {
+                case '\\' -> b.append("\\\\");
+                case '"' -> b.append("\\\"");
+                case '\n' -> b.append("\\n");
+                case '\t' -> b.append("\\t");
+                default -> {
+                    if (c >= 0x20 && c != 0x7f) {
+                        b.append(c);
+                    }
+                }
+            }
+        }
+        return b.append('"').toString();
     }
 
     static byte[] zip(Map<String, byte[]> entries) throws IOException {

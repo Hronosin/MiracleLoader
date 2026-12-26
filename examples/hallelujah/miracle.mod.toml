@@ -3,5 +3,10 @@ name = "Hallelujah"
 version = "1.1.1"
 entrypoint = "com.example.hallelujah.Hallelujah"
 authors = ["Hronosin"]
-icon = "icon.png"
+# Since 1.47: what mod lists and launchers show (Prism reads the mcmod.info bake makes from this).
+description = "Holy water, heretics, an altar and a reliquary: MiracleToolChain's showcase, most of the library in one mod."
+license = "MIT"
+links = { homepage = "https://github.com/Hronosin/MiracleLoader", source = "https://github.com/Hronosin/MiracleLoader/tree/main/examples/hallelujah", issues = "https://github.com/Hronosin/MiracleLoader/issues" }
+icon = { 32 = "icon32.png", 128 = "icon.png" }
+color = "#d4af37"
 depends = ["miracle-toolchain>=1.0.0"]

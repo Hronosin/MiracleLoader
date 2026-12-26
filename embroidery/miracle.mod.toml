@@ -1,8 +1,11 @@
 id = "miracle-embroidery"
 name = "Miracle Embroidery"
-version = "0.19.0"
+version = "0.20.0"
 authors = ["Hronosin"]
 icon = "icon.png"
+description = "Fabric API for translated Fabric mods, written fresh on RGCT."
+license = "MIT"
+links = { source = "https://github.com/Hronosin/MiracleLoader", issues = "https://github.com/Hronosin/MiracleLoader/issues" }
 # Fabric API, stitched back in MiracleLoader's thread: what translated Fabric mods call, written
 # fresh on RGCT. Only what it says it brings; OPWGB refuses a mod that asks for more.
 entrypoint = "io.github.hronosin.miracle.embroidery.Embroidery"

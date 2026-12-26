@@ -30,6 +30,12 @@ public final class Nested {
     private Nested() {
     }
 
+    /**
+     * In the folder of the jars let out: which mod carries each (since 1.47), "{@code <jar name
+     * without .jar> <id>}" a line; a translation of one is named starting with its name.
+     */
+    public static final String PARENTS = "parents.txt";
+
     /** What Fabric Loader accepts as a mod id. */
     private static final String FABRIC_ID = "[a-z][a-z0-9_-]{1,63}";
 
@@ -45,18 +51,22 @@ public final class Nested {
     public static List<Path> unpack(List<Path> jars, Path dir) throws IOException {
         Map<String, Found> best = new LinkedHashMap<>();
         Set<String> top = new java.util.HashSet<>();
+        Map<Path, String> ids = new LinkedHashMap<>();
         for (Path jar : jars) {
             Found self = found(jar.getFileName().toString(), Files.readAllBytes(jar), "mods/");
             if (self != null) {
                 top.add(self.id());
+                ids.put(jar, self.id());
             }
         }
         for (Path jar : jars) {
-            dig(Files.readAllBytes(jar), jar.getFileName().toString(), best, 0);
+            // from: the mod carrying it, by its id (since 1.47: what Fabric's getContainingMod answers)
+            dig(Files.readAllBytes(jar), ids.getOrDefault(jar, jar.getFileName().toString()), best, 0);
         }
         Files.createDirectories(dir);
         List<Path> out = new ArrayList<>();
-        Set<String> keep = new java.util.HashSet<>();
+        Set<String> keep = new java.util.HashSet<>(Set.of(PARENTS));
+        StringBuilder parents = new StringBuilder("# OPWGB: which mod carries each jar let out here (the jar's name, without .jar; the mod's id)\n");
         for (Found f : best.values()) {
             if (top.contains(f.id())) {
                 continue;                               // mods/ has it: that one
@@ -70,6 +80,13 @@ public final class Nested {
                 Files.move(tmp, p, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
             out.add(p);
+            if (f.from().matches(FABRIC_ID)) {
+                parents.append(p.getFileName().toString().replaceFirst("\\.jar$", "")).append(' ').append(f.from()).append('\n');
+            }
+        }
+        Path list = dir.resolve(PARENTS);
+        if (!Files.isRegularFile(list) || !Files.readString(list).contentEquals(parents)) {
+            Files.writeString(list, parents);
         }
         try (var s = Files.list(dir)) {
             for (Path old : s.filter(p -> !keep.contains(p.getFileName().toString())).toList()) {

@@ -2,5 +2,6 @@
 id = "hello-mod"
 name = "Hello Mod"
 version = "0.1.0"
+description = "The smallest mod there is: a few patches on the fake game that say hello in the log, built with javac and jar."
 entrypoint = "com.example.hello.HelloMod"
 authors = ["Hronosin"]

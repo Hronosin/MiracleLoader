@@ -1,0 +1,13 @@
+id = "card-mod"
+name = "Card Mod"
+version = "1.0.0"
+entrypoint = "org.test.card.CardMod"
+authors = ["Hronosin"]
+# Every key of the card, by its boring name (the fun ones are tested on jars test.sh makes)
+description = "Says who it is, all of it: what it does, who helped, where it lives, and how it looks in every size it comes in."
+contributors = ["Ann Scribe: the idea", "Bo", "Cy:  "]
+license = "MIT"
+links = { homepage = "https://example.org/card", "issue tracker" = "https://example.org/card/issues", discord = "discord.gg/card" }
+icon = { 16 = "card16.png", 128 = "/card128.png", 64 = "nope.png" }
+banner = "banner.png"
+color = "#D4AF37"

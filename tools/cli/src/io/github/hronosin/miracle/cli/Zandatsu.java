@@ -95,6 +95,13 @@ final class Zandatsu {
         System.out.println("  Spine:      " + mod.getOrDefault("entrypoint", "none (a library)"));
         if (mod.get("icon") instanceof String icon) {
             System.out.println("  Face:       " + icon + (hasEntry(jar, icon) ? "" : "  (missing from the jar!)"));
+        } else if (mod.get("icon") instanceof Map<?, ?> icons) {     // { 16 = "...", 128 = "..." } since 1.47
+            java.util.List<String> faces = new java.util.ArrayList<>();
+            for (var e : icons.entrySet()) {
+                String icon = e.getValue().toString().replaceFirst("^/+", "");
+                faces.add(e.getKey() + ": " + icon + (hasEntry(jar, icon) ? "" : " (missing from the jar!)"));
+            }
+            System.out.println("  Faces:      " + String.join(", ", faces));
         }
         if (mod.get("depends") != null) {
             System.out.println("  Depends on: " + mod.get("depends"));

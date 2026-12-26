@@ -1164,7 +1164,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.46.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.47.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1877,7 +1877,7 @@ cp "$T/fabric-shelf.jar" "$NEST/outer/META-INF/jars/fabric-shelf-2.0.0.jar"
 printf '{"schemaVersion": 1, "id": "nestmod", "version": "1.0.0", "name": "Nest Mod", "jars": [{"file": "META-INF/jars/fabric-shelf-2.0.0.jar"}, {"file": "META-INF/jars/plain-lib-1.2.jar"}]}' \
     > "$NEST/outer/fabric.mod.json"
 (cd "$NEST/outer" && "$JARTOOL" cfM "$NEST/fabric-nest.jar" .)
-run_with opwgb-nested "$ROOT/build/opwgb.jar" "$NEST/fabric-nest.jar"
+run_with opwgb-nested "$ROOT/build/opwgb.jar" "$NEST/fabric-nest.jar" "$T/fabric-portrait.jar"
 expect_code opwgb-nested 0
 expect opwgb-nested "OPWGB: translating fabric-nest.jar"
 expect opwgb-nested "OPWGB: translating shelfmod-"                                             # the Fabric mod inside, translated too
@@ -1885,10 +1885,12 @@ expect opwgb-nested "Nest Mod (nestmod 1.0.0)"
 expect opwgb-nested "Shelf Mod (shelfmod 2.0.0)"
 expect opwgb-nested "plain-lib (plain-lib 1.2), a library"                                       # the plain one: a library mod as it is
 expect opwgb-nested "[FakeMinecraft] pantry=y1232 count=[figs4/4/2] secret=jam!jam!"
-run_with opwgb-nested-twice "$ROOT/build/opwgb.jar" "$NEST/fabric-nest.jar" "$T/fabric-shelf.jar"
+expect opwgb-nested "[portrait] carried: [plain-lib in nestmod, shelfmod in nestmod]"                # Fabric's getContainingMod (1.47)
+run_with opwgb-nested-twice "$ROOT/build/opwgb.jar" "$NEST/fabric-nest.jar" "$T/fabric-shelf.jar" "$T/fabric-portrait.jar"
 expect_code opwgb-nested-twice 0
 expect_not opwgb-nested-twice "OPWGB: translating shelfmod-"                                   # mods/ has it: not the one inside
 expect opwgb-nested-twice "Shelf Mod (shelfmod 2.0.0)"
+expect opwgb-nested-twice "[portrait] carried: [plain-lib in nestmod]"                             # mods/'s own: carried by none
 
 # a nested jar whose id climbs out of the cache stays inside its jar (1.30): its id names a file
 rm -rf "$NEST/evil" "$NEST/climb" && mkdir -p "$NEST/evil" "$NEST/climb/META-INF/jars"
@@ -1947,6 +1949,51 @@ run_with opwgb-ghostly "$ROOT/build/opwgb.jar" "$LINGO/fabric-ghostly.jar"
 expect_code opwgb-ghostly 1
 expect opwgb-ghostly "Could not find adapter 'nowhere' (mod ghostly!)"
 expect_not opwgb-ghostly "[FakeMinecraft] done"
+
+# --- (1.47) what a mod shows of itself: Fabric's metadata carried over; a MiracleLoader mod's, as Fabric mods see it ---------
+run_with opwgb-portrait "$ROOT/build/opwgb.jar" "$T/fabric-portrait.jar" "$T/saint-mod.jar" "$T/relic-mod.jar"
+expect_code opwgb-portrait 0
+expect opwgb-portrait "Portrait \"Mod\" (portrait 1.0.0-beta.2+build.7)"
+# the translation's miracle.mod.toml, exactly: quotes, a CRLF, a tab, a backslash and unicode escaped or kept, a bell dropped;
+# a nameless contributor, an email and an IRC address left out; sources as source; the license array joined; icon sizes kept
+PORTRAIT_TOML="$(cd "$ROOT/build/test-runs/opwgb-portrait/.miracle/translated" && "$JARTOOL" xf fabric-portrait-*.jar miracle.mod.toml && cat miracle.mod.toml && rm miracle.mod.toml)"
+PORTRAIT_WANT='# Translated from fabric.mod.json by OPWGB 1: Old Problems Will Go Back
+id = "portrait"
+name = "Portrait \"Mod\""
+version = "1.0.0-beta.2+build.7"
+authors = ["Ann", "Bob \"B\""]
+entrypoint = "io.github.hronosin.miracle.opwgb.run.Translated"
+depends = ["opwgb"]
+icon = { 16 = "assets/portrait/16.png", 128 = "assets/portrait/128.png" }
+description = "Says \"cheese\".\nLine two\twith a tab, a backslash \\ and ünïcødé ✓ 🎨"
+contributors = ["Cleo", "Dan"]
+license = "MIT, Apache-2.0"
+links = { homepage = "https://example.invalid/portrait", source = "https://github.invalid/portrait", issues = "https://github.invalid/portrait/issues", discord = "https://discord.invalid/x", wiki = "http://wiki.invalid/portrait", "odd key" = "https://odd.invalid" }'
+if [ "$PORTRAIT_TOML" = "$PORTRAIT_WANT" ]; then pass=$((pass + 1)); else fail=$((fail + 1))
+    echo "FAIL [opwgb-portrait-toml]: the translated miracle.mod.toml differs:"; diff <(echo "$PORTRAIT_WANT") <(echo "$PORTRAIT_TOML"); fi
+# a MiracleLoader mod, as Fabric mods (Mod Menu) see it: its miracle.mod.toml's description, contributors (with roles), links
+# (source as sources; discord and wiki also as Mod Menu's links), license, icons by size (rooted in its jar), a library's badge
+expect opwgb-portrait "[portrait] saint-mod: miracle 'Saint \"Mod\"' 3.1.4-beta.2, 'Shows itself.\nSecond line: «ünïcødé» ✓', by [Ann, Bob], with [Cleo (artist), Dan, Eve (translator (fr))], contact {blog=https://blog.invalid/saint, discord=https://discord.invalid/saint, homepage=https://example.invalid/saint, issues=https://example.invalid/saint/issues, sources=https://example.invalid/saint/src}, license [MIT], icon 16 assets/saint/16.png, 32 assets/saint/64.png, 128 assets/saint/128.png, 512 assets/saint/128.png, there true, env UNIVERSAL, custom {modmenu={badges=[library], links={modmenu.discord=https://discord.invalid/saint, Blog=https://blog.invalid/saint}}}"
+expect opwgb-portrait "[portrait] relic-mod: miracle 'Relic Mod' 0.9, 'Kept under glass.', by [Zed], with [Yan (keeper)], contact {wiki=https://wiki.invalid/relic}, license [LGPL-3.0-only], icon 16 assets/relic/64.png, 32 assets/relic/64.png, 128 assets/relic/64.png, 512 assets/relic/64.png, there true, env UNIVERSAL, custom {modmenu={links={modmenu.wiki=https://wiki.invalid/relic}}}"   # the fun names
+# a translated mod: its fabric.mod.json, as before (a nameless contributor left out)
+expect opwgb-portrait "[portrait] portrait: fabric 'Portrait \"Mod\"' 1.0.0-beta.2+build.7, 'Says \"cheese\".\r\nLine two\twith a tab, a backslash \ and ünïcødé ✓ 🎨"
+expect opwgb-portrait ", by [Ann, Bob \"B\" {email=bob@example.invalid}], with [Cleo, Dan {homepage=https://dan.invalid}], contact {discord=https://discord.invalid/x, email=team@example.invalid, homepage=https://example.invalid/portrait, irc=irc://irc.example.invalid/portrait, issues=https://github.invalid/portrait/issues, odd key=https://odd.invalid, sources=https://github.invalid/portrait, wiki=http://wiki.invalid/portrait}, license [MIT, Apache-2.0], icon 16 assets/portrait/16.png, 32 assets/portrait/128.png, 128 assets/portrait/128.png, 512 assets/portrait/128.png, there true, env UNIVERSAL"
+# Fabric Loader's own three: unchanged (1.43)
+expect opwgb-portrait "[portrait] minecraft: builtin 'Minecraft' <version>, '', by [], with [], contact {}, license [], icon 16 -, 32 -, 128 -, 512 -, env UNIVERSAL"
+expect opwgb-portrait "[portrait] java: builtin '<java.vm.name>' <version>, '', by [], with [], contact {}, license [], icon 16 -, 32 -, 128 -, 512 -, env UNIVERSAL"
+expect opwgb-portrait "[portrait] fabricloader: fabric 'Fabric Loader' 0.20.1, 'The base mod loader.', by [FabricMC], with [], contact {homepage=https://fabricmc.net, irc=ircs://irc.esper.net:6697/fabric, issues=https://github.com/FabricMC/fabric-loader/issues, sources=https://github.com/FabricMC/fabric-loader}, license [Apache-2.0], icon 16 assets/fabricloader/icon.png"
+expect opwgb-portrait "[portrait] all mods: [fabricloader, java, minecraft, opwgb, portrait, relic-mod, saint-mod]"
+expect opwgb-portrait "[portrait] carried: []"
+# kept, then made again when OPWGB changes
+rerun opwgb-portrait
+expect_not opwgb-portrait-again "OPWGB: translating"
+expect opwgb-portrait-again "[portrait] saint-mod: miracle 'Saint \"Mod\"' 3.1.4-beta.2"
+PORTRAIT_OPWGB="$ROOT/build/test-runs/opwgb-portrait-other"
+rm -rf "$PORTRAIT_OPWGB" && mkdir -p "$PORTRAIT_OPWGB" && cp "$ROOT/build/opwgb.jar" "$PORTRAIT_OPWGB/" && echo changed > "$PORTRAIT_OPWGB/changed.txt" \
+    && (cd "$PORTRAIT_OPWGB" && "$JARTOOL" uf opwgb.jar changed.txt) && cp "$PORTRAIT_OPWGB/opwgb.jar" "$ROOT/build/test-runs/opwgb-portrait/mods/opwgb.jar"
+rerun opwgb-portrait
+expect opwgb-portrait-new-opwgb "OPWGB: translating fabric-portrait.jar (once"
+expect opwgb-portrait-new-opwgb "[portrait] relic-mod: miracle 'Relic Mod' 0.9"
 
 run_with opwgb-missing "$T/fabric-shelf.jar"
 expect_code opwgb-missing 0
@@ -2542,6 +2589,292 @@ expect consecrate-undo "MiracleLoader removed from \"Pure 26\""
 # One folder per ls: with two, ls prints their paths, and the checkout's own path may say "miracle".
 out="$(cat "$PRISM/instances/Pure 26/mmc-pack.json"; ls "$PRISM/instances/Pure 26/patches"; ls "$PRISM/instances/Pure 26/libraries")"
 expect_not consecrate-undo-clean "miracle"
+
+# --- mod cards (1.47): what a mod says about itself, in the log, through Mods, to launchers ------------
+CARDS="$ROOT/build/test-cards"
+rm -rf "$CARDS" && mkdir -p "$CARDS"
+# card <id> <toml lines...>: a library jar with that miracle.mod.toml, and an icon.png
+card() {
+    local name="$1"; shift
+    mkdir -p "$CARDS/$name"
+    printf 'id = "%s"\nlibrary = true\n' "$name" > "$CARDS/$name/miracle.mod.toml"
+    printf '%s\n' "$@" >> "$CARDS/$name/miracle.mod.toml"
+    cp docs/icon.png "$CARDS/$name/icon.png"
+    "$JARTOOL" cfM "$CARDS/$name.jar" -C "$CARDS/$name" .
+}
+size() { wc -c < "$1" | tr -d ' '; }
+
+run_with cards "$T/card-mod.jar" "$T/dep-lib.jar"
+expect_code cards 0
+expect cards "  - Card Mod (card-mod 1.0.0), by Hronosin: Says who it is, all of it: what it does, who helped, where it lives..."
+expect cards "      with Ann Scribe (the idea), Bo, Cy"                       # "Cy:  ": an empty role is none
+expect cards "  - Dependency Library (dep-lib 1.2.0), a library"
+expect_not cards "Dependency Library (dep-lib 1.2.0), a library,"                 # no authors, no description: nothing more
+expect cards "card-mod.jar: miracle.mod.toml, links.discord = \"discord.gg/card\" isn't an http(s) address. Dropped."
+expect cards "card-mod.jar: icon.64 = \"nope.png\", but the jar has no such file. Faceless, then."
+expect cards "[card] description: Says who it is, all of it: what it does, who helped, where it lives, and how it looks in every size it comes in."
+expect cards "[card] contributors: [Ann Scribe (the idea), Bo, Cy] roles: [the idea, null, null]"
+expect cards "[card] license: MIT, links: {homepage=https://example.org/card, issue tracker=https://example.org/card/issues}"
+expect cards "[card] icons: {16=card16.png, 128=card128.png}, icon: card128.png"   # "/card128.png": the slash dropped
+expect cards "[card] icon(1)=card16.png icon(16)=card16.png icon(17)=card128.png icon(4096)=card128.png"
+expect cards "[card] bytes: 16 -> $(size tests/card-mod/resources/card16.png), 200 -> 3594, plain -> 3594, banner banner.png -> $(size tests/card-mod/resources/banner.png)"
+expect cards "[card] color: #d4af37"
+expect cards "[card] dep-lib: description='' contributors=[] license=null links={} icons={} banner=null color=null icon(16)=assets/psalm.png -> 3594"
+expect cards "[card] old record: description='' contributors=[] links={} icon(16)=null bytes=null banner=null"
+
+# The fun names: gospel, apostles, relics
+card gospel-mod 'name = "Gospel"' 'version = "2.0"' 'authors = ["Hronosin"]' 'gospel = "Told by its fun name.\nAnd a second line."' \
+    'apostles = ["Ann Scribe: the idea"]' 'relics = { homepage = "ftp://example.org", source = "https://example.org/src" }' \
+    'icon = { 32 = "icon.png", 256 = "/icon.png" }' 'banner = "no-banner.png"' 'license = "CC0-1.0"'
+run_with cards-fun "$CARDS/gospel-mod.jar"
+expect_code cards-fun 0
+expect cards-fun "  - Gospel (gospel-mod 2.0), a library, by Hronosin: Told by its fun name..."
+expect cards-fun "      with Ann Scribe (the idea)"
+expect cards-fun "gospel-mod.jar: miracle.mod.toml, relics.homepage = \"ftp://example.org\" isn't an http(s) address. Dropped."
+expect cards-fun "gospel-mod.jar: banner = \"no-banner.png\", but the jar has no such file. Faceless, then."
+
+card long-card 'description = "A description that goes on and on, far past what one line of a log should hold, because some authors write essays."'
+run_with cards-long "$CARDS/long-card.jar"
+expect cards-long "  - long-card (long-card 0.0.0), a library: A description that goes on and on, far past what one line of a log..."
+
+# Both names of one key, wrong types, bad colours and sizes: refused, naming the jar and the key
+for pair in 'description gospel "x"' 'contributors apostles ["x"]' 'links relics { a = "https://x.org" }'; do
+    read -r boring fun value <<< "$pair"
+    card "both-$boring" "$boring = $value" "$fun = $value"
+    run_with "cards-both-$boring" "$CARDS/both-$boring.jar"
+    expect_code "cards-both-$boring" 1
+    expect "cards-both-$boring" "both-$boring.jar: miracle.mod.toml has both $boring and $fun: they are one key ($fun is $boring's other name). Keep one."
+done
+card bad-color 'color = "gold"'
+run_with cards-color "$CARDS/bad-color.jar"
+expect_code cards-color 1
+expect cards-color "bad-color.jar: miracle.mod.toml, color = \"gold\": a colour is \"#rrggbb\", like \"#d4af37\""
+card short-color 'color = "#fff"'
+run_with cards-color-short "$CARDS/short-color.jar"
+expect_code cards-color-short 1
+expect cards-color-short "short-color.jar: miracle.mod.toml, color = \"#fff\": a colour is \"#rrggbb\""
+card bad-size 'icon = { big = "icon.png" }'
+run_with cards-size "$CARDS/bad-size.jar"
+expect_code cards-size 1
+expect cards-size "bad-size.jar: miracle.mod.toml, icon = { big = ... }: sizes are pixels, { 16 = \"icon16.png\", 128 = \"icon.png\" }"
+card bad-type 'description = ["a", "list"]'
+run_with cards-type "$CARDS/bad-type.jar"
+expect_code cards-type 1
+expect cards-type "bad-type.jar: miracle.mod.toml, description: a string, description = \"...\""
+card bad-links 'links = "https://example.org"'
+run_with cards-links "$CARDS/bad-links.jar"
+expect_code cards-links 1
+expect cards-links "bad-links.jar: miracle.mod.toml, links: an inline table, { homepage = \"https://...\" }"
+card nameless 'contributors = [": the idea"]'
+run_with cards-nameless "$CARDS/nameless.jar"
+expect_code cards-nameless 1
+expect cards-nameless "nameless.jar: miracle.mod.toml, contributors = [..., \": the idea\"]: a contributor needs a name"
+# Inline tables: one line, strings only, keys once
+card open-table 'links = { homepage = "https://example.org"'
+run_with cards-open "$CARDS/open-table.jar"
+expect_code cards-open 1
+expect cards-open "open-table.jar: broken miracle.mod.toml, line 3: unterminated inline table: tables stay on one line"
+card number-table 'links = { homepage = 1 }'
+run_with cards-number "$CARDS/number-table.jar"
+expect cards-number "number-table.jar: broken miracle.mod.toml, line 3: inline tables may only contain strings ('homepage')"
+card twice-table 'links = { a = "https://a.org", a = "https://b.org" }'
+run_with cards-twice "$CARDS/twice-table.jar"
+expect cards-twice "twice-table.jar: broken miracle.mod.toml, line 3: duplicate key 'a' in inline table"
+
+# What other parts of MiracleLoader write into miracle.mod.toml (OPWGB's translations, its own and Embroidery's
+# files): numeric and quoted keys in inline tables, escapes, raw Unicode
+card escape-card 'name = "Esc \"Quoted\" \\ Back"' 'version = "1.0"' 'authors = ["Zoë ✨"]' \
+    'description = "Tab\there, a \"quote\", a back\\slash, and ünïcödé 🐉.\nSecond line."' \
+    'contributors = ["Ann 🎨: art, \"mostly\""]' \
+    'links = { "odd key" = "https://example.org/ödd", homepage = "https://example.org" }' \
+    'icon = { 16 = "icon.png", 128 = "/icon.png" }'
+run_with cards-escape "$CARDS/escape-card.jar"
+expect_code cards-escape 0
+expect cards-escape "  - Esc \"Quoted\" \\ Back (escape-card 1.0), a library, by Zoë ✨: Tab$(printf '\t')here, a \"quote\", a back\\slash, and ünïcödé 🐉..."
+expect cards-escape "      with Ann 🎨 (art, \"mostly\")"
+cli mod "$CARDS/escape-card.jar"
+expect hagiography-escape "  Links        odd key   https://example.org/ödd"
+expect hagiography-escape "  Icon         icon.png  (128x128)"
+
+# --- the launchers' mirror: mcmod.info, as Prism Launcher reads it (test-fixtures/PrismModInfo.java) ------
+prism_info() { out="$("$JAVA" test-fixtures/PrismModInfo.java "$@" 2>&1)"; code=$?; }
+prism_info "$M/hello-mod.jar" "$T/card-mod.jar" build/apocrypha/apocrypha-bind.jar "$CARDS/gospel-mod.jar"
+expect prism-mirror "hello-mod.jar: file=mcmod.info loader=Forge valid=true id=hello-mod name=Hello Mod version=0.1.0 homeurl= authors=[Hronosin] icon=null description=The smallest mod there is: a few patches on the fake game that say hello in the log, built with javac and jar."
+expect prism-mirror "card-mod.jar: file=mcmod.info loader=Forge valid=true id=card-mod name=Card Mod version=1.0.0 homeurl=https://example.org/card authors=[Hronosin] icon=card128.png icon-png=128x128 description=Says who it is, all of it:"
+expect prism-mirror "apocrypha-bind.jar: file=mcmod.info loader=Forge valid=true id=apocrypha-bind name=Apocrypha: The Book of Binding version=0.1.0"
+expect prism-mirror "gospel-mod.jar: file=none valid=false"          # made by jar, not by a build: no mirror
+# the mirror of escapes and raw Unicode, written by the loader's ModCard (what bake and the build call), read as Prism does
+cat > "$CARDS/Mirror.java" <<'JAVA'
+public class Mirror {
+    public static void main(String[] a) throws Exception {
+        io.github.hronosin.miracle.ModCard.mirror(java.nio.file.Path.of(a[0]), null, w -> { });
+    }
+}
+JAVA
+"$JAVA" -cp build/miracle-loader.jar "$CARDS/Mirror.java" "$CARDS/escape-card"
+"$JARTOOL" cfM "$CARDS/escape-mirrored.jar" -C "$CARDS/escape-card" .
+prism_info "$CARDS/escape-mirrored.jar"
+expect prism-escape "escape-mirrored.jar: file=mcmod.info loader=Forge valid=true id=escape-card name=Esc \"Quoted\" \\ Back version=1.0 homeurl=https://example.org authors=[Zoë ✨] icon=icon.png icon-png=128x128 description=Tab$(printf '\t')here, a \"quote\", a back\\slash, and ünïcödé 🐉."
+expect prism-escape "Second line."
+# Every mod jar the build makes carries one, and it says what its miracle.mod.toml says
+MIRRORS="$ROOT/build/test-mirrors"
+rm -rf "$MIRRORS" && mkdir -p "$MIRRORS"
+for jar in build/*.jar "$M"/*.jar build/apocrypha/*.jar; do
+    "$JARTOOL" tf "$jar" | grep -qx 'miracle.mod.toml' || continue
+    name="$(basename "$jar" .jar)"
+    mkdir -p "$MIRRORS/$name" && (cd "$MIRRORS/$name" && "$JARTOOL" xf "$ROOT/$jar" miracle.mod.toml)
+    id="$(sed -n 's/^id = "\(.*\)"/\1/p' "$MIRRORS/$name/miracle.mod.toml")"
+    version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$MIRRORS/$name/miracle.mod.toml")"
+    prism_info "$jar"
+    expect "prism-mirror-$name" "$name.jar: file=mcmod.info loader=Forge valid=true id=$id name="
+    expect "prism-mirror-$name" " version=$version homeurl="
+    if grep -q '^icon' "$MIRRORS/$name/miracle.mod.toml"; then expect "prism-mirror-$name" " icon-png=128x128 "; fi
+done
+if [ -f build/hallelujah.jar ]; then
+    prism_info build/hallelujah.jar build/miracle-toolchain.jar
+    expect prism-hallelujah "hallelujah.jar: file=mcmod.info loader=Forge valid=true id=hallelujah name=Hallelujah version=1.1.1 homeurl=https://github.com/Hronosin/MiracleLoader authors=[Hronosin] icon=icon.png icon-png=128x128 description=Holy water, heretics, an altar and a reliquary"
+    expect prism-toolchain "miracle-toolchain.jar: file=mcmod.info loader=Forge valid=true id=miracle-toolchain name=MiracleToolChain"
+    (cd "$MIRRORS" && "$JARTOOL" xf "$ROOT/build/hallelujah.jar" mcmod.info) && out="$(cat "$MIRRORS/mcmod.info")"
+    expect hallelujah-mcmod '"mcversion": "'
+    expect hallelujah-mcmod '"logoFile": "icon.png"'                     # the largest of the icon table
+    expect_not hallelujah-mcmod '"credits"'                                # no contributors, no credits
+fi
+(cd "$MIRRORS" && rm -f mcmod.info && "$JARTOOL" xf "$ROOT/$T/card-mod.jar" mcmod.info) && out="$(cat "$MIRRORS/mcmod.info")"
+expect card-mcmod '"credits": "Ann Scribe (the idea), Bo, Cy"'
+expect card-mcmod '"url": "https://example.org/card"'
+expect_not card-mcmod '"mcversion"'                                       # the fake game has no version to name
+
+# --- litany (mods) and hagiography (mod): ours and other loaders' mods, as a table and as a card ------------
+LIT="$ROOT/build/test-litany"
+rm -rf "$LIT" && mkdir -p "$LIT/mods" "$LIT/src"
+cp "$T/card-mod.jar" "$T/dep-lib.jar" "$T/fabric-fixture.jar" "$CARDS/bad-color.jar" "$LIT/mods/"
+mkdir -p "$LIT/src/quilt" "$LIT/src/forge/META-INF" "$LIT/src/neo/META-INF" "$LIT/src/old" "$LIT/src/none"
+printf '{"schema_version":1,"quilt_loader":{"group":"org.test","id":"quilted","version":"3.1.4","metadata":{"name":"Quilted","description":"A Quilt mod.","contributors":{"Ann Scribe":"Owner","Bo":"Artist"},"license":"MIT","contact":{"sources":"https://example.org/q"}}}}' > "$LIT/src/quilt/quilt.mod.json"
+cat > "$LIT/src/forge/META-INF/mods.toml" <<'TOML'
+modLoader = "javafml"
+license = "ARR"
+[[mods]]
+modId = "forged"
+version = "${file.jarVersion}"
+displayName = "Forged"
+authors = "Ann Scribe, Bo"
+description = '''
+Hammered on an anvil.
+Twice.
+'''
+[[dependencies.forged]]
+modId = "forge"
+TOML
+printf 'Manifest-Version: 1.0\nImplementation-Version: 7.7.7\n' > "$LIT/src/forge.mf"
+printf 'modLoader = "javafml"\nlicense = "MIT"\n[[mods]]\nmodId = "neoed"\nversion = "1.0"\ndisplayName = "Neoed"\ndescription = "New forge."\n' > "$LIT/src/neo/META-INF/neoforge.mods.toml"
+printf '{"modListVersion": 2, "modList": [{"modid": "mod_oldie", "name": "Oldie", "version": "1.7.10", "description": "From 2014.", "authorList": ["Ann Scribe"], "url": "example.org"}]}' > "$LIT/src/old/mcmod.info"
+printf 'nothing' > "$LIT/src/none/readme.txt"
+for d in quilt neo old none; do "$JARTOOL" cfM "$LIT/mods/$d.jar" -C "$LIT/src/$d" .; done
+"$JARTOOL" cfm "$LIT/mods/forge.jar" "$LIT/src/forge.mf" -C "$LIT/src/forge" .
+COLUMNS=100 cli mods "$LIT"
+expect_code litany 0
+expect litany "Mods in $LIT/mods (9)"
+expect litany "  NAME                            VERSION  ID         LOADER         BY"
+expect litany "  bad-color                       ?        bad-color  MiracleLoader"
+expect litany "      bad-color.jar: miracle.mod.toml, color = \"gold\": a colour is \"#rrggbb\", like \"#d4af37\""
+expect litany "  Card Mod                        1.0.0    card-mod   MiracleLoader  Hronosin"
+expect litany "      Says who it is, all of it: what it does, who helped, where it lives, and how it"
+expect litany "      ! card-mod.jar: miracle.mod.toml, links.discord = \"discord.gg/card\" isn't an http(s) address. Dropped."
+expect litany "      ! card-mod.jar: icon.64 = \"nope.png\", but the jar has no such file. Faceless, then."
+expect litany "  Dependency Library              1.2.0    dep-lib    MiracleLoader"
+expect litany "  OPWGB's test mod, Fabric-style  1.0.0    fixture    Fabric"
+expect litany "  Forged                          7.7.7    forged     Forge          Ann Scribe, Bo"
+expect litany "      Hammered on an anvil..."
+expect litany "  Neoed                           1.0      neoed      NeoForge"
+expect litany "      New forge."
+expect litany "  none                            ?        none       ?"
+expect litany "      says nothing about itself: no file any loader reads (none)"
+expect litany "  Oldie                           1.7.10   oldie      Forge (old)    Ann Scribe"
+expect litany "      From 2014."
+expect litany "  Quilted                         3.1.4    quilted    Quilt          Ann Scribe"
+expect_not litany "$(printf '\033')"                                        # not a terminal: no colour
+lit_out="$out"
+COLUMNS=100 cli litany "$LIT/mods"
+[ "$out" = "$lit_out" ] && pass=$((pass + 1)) || { fail=$((fail + 1)); echo "FAIL [litany-alias]: litany and mods differ"; }
+cli mod card-mod --in "$LIT"
+expect_code hagiography 0
+expect hagiography "Card Mod  1.0.0"
+expect hagiography "  card-mod  MiracleLoader (miracle.mod.toml, card-mod.jar)"
+expect hagiography "  Contributors Ann Scribe (the idea), Bo, Cy"
+expect hagiography "  License      MIT"
+expect hagiography "  Links        homepage       https://example.org/card"
+expect hagiography "               issue tracker  https://example.org/card/issues"
+expect hagiography "  Icon         card128.png  (128x128)"
+expect hagiography "  Banner       banner.png  (128x32)"
+expect hagiography "  Colour       #d4af37"
+expect hagiography "  Launchers    read its mcmod.info (Prism, MultiMC, ATLauncher)"
+expect hagiography "  ! card-mod.jar: miracle.mod.toml, links.discord = \"discord.gg/card\" isn't an http(s) address. Dropped."
+hag_out="$out"
+cli hagiography card-mod --in "$LIT"
+[ "$out" = "$hag_out" ] && pass=$((pass + 1)) || { fail=$((fail + 1)); echo "FAIL [hagiography-alias]: hagiography and mod differ"; }
+cli mod "$LIT/mods/quilt.jar"
+expect hagiography-quilt "  quilted  Quilt (quilt.mod.json, quilt.jar)"
+expect hagiography-quilt "  Contributors Bo (Artist)"
+expect hagiography-quilt "  Links        source  https://example.org/q"
+cli mod "$CARDS/gospel-mod.jar"
+expect hagiography-fun "  Launchers    see only the file name: no mcmod.info (miracle bake makes one)"
+cli mod nope --in "$LIT"
+expect_code hagiography-none 1
+expect hagiography-none "HERESY: no mod with the id 'nope' in $LIT/mods"
+if [ -n "${PRISM:-}" ] && [ -d "$PRISM/instances/Pure 26" ]; then
+    cli mods --prism "$PRISM" "Pure 26"
+    expect litany-prism "Mods in $PRISM/instances/Pure 26/minecraft/mods"
+    expect litany-prism "  Title Mod "
+fi
+
+cli zandatsu "$ROOT/$T/card-mod.jar"
+expect zandatsu-faces "  Faces:      16: card16.png, 128: card128.png, 64: nope.png (missing from the jar!)"
+
+# genesis leaves the card's keys and the mirror's switch where an author finds them
+out="$(cat "$CLI_HOME/holy-hops/miracle.mod.toml" "$CLI_HOME/holy-hops/miracle.project.toml")"
+expect genesis-card '# description = "One short sentence: what it does."'
+expect genesis-card '# links = { homepage = "https://...", source = "https://...", issues = "https://..." }'
+expect genesis-card '# launcher_mirror = false'
+
+# bake writes the mirror too (when Minecraft 26.3 is in the real cache)
+if [ -f "$REAL_CACHE/minecraft/versions/26.3/client.jar" ]; then
+    BK="$ROOT/build/test-card-bake"
+    rm -rf "$BK" && mkdir -p "$BK"
+    (cd "$BK" && "$JAVA" -jar "$ROOT/build/miracle.jar" genesis card-bake --ascetic --minecraft 26.3 > /dev/null 2>&1)
+    sed -i 's/^targets = .*/targets = ["26.3"]/' "$BK/card-bake/miracle.project.toml"
+    printf 'description = "Baked with a card."\nrelics = { homepage = "https://example.org/bake" }\napostles = ["Ann Scribe: the idea"]\n' >> "$BK/card-bake/miracle.mod.toml"
+    bake() { out="$(cd "$BK/card-bake" && "$JAVA" -jar "$ROOT/build/miracle.jar" "$@" 2>&1)"; code=$?; }
+    bake bake
+    expect_code card-bake 0
+    prism_info "$BK/card-bake/build/card-bake-0.1.0.jar"
+    expect card-bake-prism "card-bake-0.1.0.jar: file=mcmod.info loader=Forge valid=true id=card-bake name=Card Bake version=0.1.0 homeurl=https://example.org/bake"
+    expect card-bake-prism "description=Baked with a card."
+    mkdir -p "$BK/card-bake/resources" && printf '[{"modid": "card-bake", "version": "9.9"}]' > "$BK/card-bake/resources/mcmod.info"
+    bake build
+    expect card-bake-own "WARNING: resources/mcmod.info doesn't say version \"0.1.0\", as miracle.mod.toml does"
+    prism_info "$BK/card-bake/build/card-bake-0.1.0.jar"
+    expect card-bake-own "version=9.9 "                                    # the mod's own stays
+    rm "$BK/card-bake/resources/mcmod.info"
+    for off in launcher_mirror reflection; do
+        printf '%s = false\n' "$off" >> "$BK/card-bake/miracle.project.toml"
+        bake bake
+        expect_code "card-bake-$off" 0
+        prism_info "$BK/card-bake/build/card-bake-0.1.0.jar"
+        expect "card-bake-$off" "file=none valid=false"
+        sed -i "/^$off = /d" "$BK/card-bake/miracle.project.toml"
+    done
+    printf 'launcher_mirror = false\nreflection = true\n' >> "$BK/card-bake/miracle.project.toml"
+    bake bake
+    expect_code card-bake-both 1
+    expect card-bake-both "HERESY: miracle.project.toml has both launcher_mirror and reflection: they are one key (reflection is launcher_mirror's other name). Keep one."
+    printf 'color = "red"\n' >> "$BK/card-bake/miracle.mod.toml"
+    sed -i '/^reflection = /d' "$BK/card-bake/miracle.project.toml"
+    bake bake
+    expect_code card-bake-color 1
+    expect card-bake-color "HERESY: miracle.mod.toml, color = \"red\": a colour is \"#rrggbb\""
+else
+    echo "(card bake tests skipped: no Minecraft 26.3 in $REAL_CACHE)"
+fi
 
 echo
 echo "passed: $pass, failed: $fail"

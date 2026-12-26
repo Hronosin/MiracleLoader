@@ -1,5 +1,6 @@
 id = "dirt-diamonds"
 name = "Dirt Diamonds"
 version = "0.1.0"
+description = "Craft diamonds out of dirt: a recipe shipped as data inside the mod's own jar, found by the game like its own."
 entrypoint = "com.example.dirtdiamonds.DirtDiamonds"
 authors = ["Hronosin"]

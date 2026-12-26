@@ -310,6 +310,7 @@ public final class Build {
         String libsCp = loaderJar + SEP + join(libs);
         String mcCp = mcJar + (libs.isEmpty() ? "" : SEP + join(libs));
 
+        mirrorMc = versionId(mcJar);
         say("==> MiracleToolChain library");
         Path toolchain = OUT.resolve("miracle-toolchain.jar");
         buildJar(Paths.get("toolchain"), toolchain, loaderJar + SEP + mcCp, libsCp);
@@ -337,6 +338,8 @@ public final class Build {
             buildJar(Paths.get("examples", m), OUT.resolve(m + ".jar"), cp(loaderJar, toolchain) + SEP + mcCp,
                     libsCp + SEP + toolchain);
         }
+
+        mirrorMc = null;
 
         // OSHI: dictionaries for every supported version, fetched automatically (cached: only new
         // versions download anything).
@@ -581,6 +584,7 @@ public final class Build {
             Files.copy(src.resolve("miracle.mod.toml"), classes.resolve("miracle.mod.toml"), StandardCopyOption.REPLACE_EXISTING);
         }
         copyTree(src.resolve("resources"), classes);
+        mirror(classes);
         for (Path f : children(src.resolve("fallback"))) {
             String v = f.getFileName().toString();
             Path api = apiFor(v);
@@ -603,6 +607,38 @@ public final class Build {
                     "baked = [" + String.join(",", versions) + "]\nchecked = []\n");
         }
         runJar("--create", "--file", jarFile.toString(), "-C", classes.toString(), ".");
+    }
+
+    /** The Minecraft version the mods being built now are compiled against, for their mcmod.info; null: the fake game. */
+    static String mirrorMc;
+    static ClassLoader cardLoader;
+
+    /**
+     * The launchers' mirror of a mod's miracle.mod.toml (SPEC 8.47): mcmod.info, written by the
+     * loader's own ModCard, the one the toolchain's bake uses too. A test mod whose card is broken
+     * on purpose gets none.
+     */
+    static void mirror(Path classes) throws IOException {
+        if (!Files.isRegularFile(classes.resolve("miracle.mod.toml"))) {
+            return;
+        }
+        try {
+            if (cardLoader == null) {
+                cardLoader = new java.net.URLClassLoader(new java.net.URL[] {OUT.resolve("miracle-loader.jar").toUri().toURL()},
+                        ClassLoader.getPlatformClassLoader());
+            }
+            Class<?> card = Class.forName("io.github.hronosin.miracle.ModCard", true, cardLoader);
+            java.util.function.Consumer<String> quiet = w -> { };
+            card.getMethod("mirror", Path.class, String.class, java.util.function.Consumer.class)
+                    .invoke(null, classes, mirrorMc, quiet);
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            if (e.getCause() instanceof IllegalArgumentException) {
+                return;
+            }
+            throw new IOException("mcmod.info for " + classes + ": " + e.getCause(), e.getCause());
+        } catch (ReflectiveOperationException e) {
+            throw new IOException("the loader's ModCard: " + e, e);
+        }
     }
 
     /**

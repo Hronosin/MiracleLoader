@@ -1,5 +1,6 @@
 id = "title-mod"
 name = "Title Mod"
 version = "0.1.0"
+description = "The first mod for the real game: a line in the log when the title screen opens. Compiled against the loader alone."
 entrypoint = "com.example.title.TitleMod"
 authors = ["Hronosin"]

@@ -84,11 +84,19 @@ my-mod/
 | `entrypoint` | string | unless `library` | binary name of a class implementing `io.github.hronosin.miracle.api.MiracleMod` with a public no-arg constructor |
 | `library` | boolean | no | `true`: no entrypoint; the mod only brings classes for other mods. It MUST be said explicitly, so a forgotten entrypoint is an error, not a library. |
 | `authors` | string array | no | |
-| `icon` | string | no | path of a square PNG inside the jar (from `resources/`), for launchers, mod lists and Modrinth; a leading `/` is ignored. A path the jar doesn't have is reported and dropped. |
+| `icon` | string or inline table | no | path of a square PNG inside the jar (from `resources/`), for launchers, mod lists and Modrinth; a leading `/` is ignored. A path the jar doesn't have is reported and dropped. Since 1.47.0 also a table of sizes in pixels to paths, `{ 16 = "icon16.png", 128 = "icon.png" }`: the largest is *the* icon (what `Mods.Mod.icon()` and launchers get); a size that isn't a whole number from 1 to 99999 is refused. |
+| `description` (or `gospel`) | string | no | since 1.47.0. What the mod does, in a sentence or two: the log shows its first line (cut at 72 characters), launchers and mod lists all of it. |
+| `contributors` (or `apostles`) | string array | no | since 1.47.0. People who helped besides the `authors`, each `"Name"` or `"Name: what they did"` (`"Ann Scribe: the idea"`); a role left empty is none, a name left empty is refused. |
+| `license` | string | no | since 1.47.0. Free text; an SPDX id (`"MIT"`, `"LGPL-3.0-or-later"`) is what tools understand. |
+| `links` (or `relics`) | inline table | no | since 1.47.0. Name to address: `homepage`, `source`, `issues`, `discord` and `wiki` are the names everyone knows, others are allowed. Each MUST be an `http://` or `https://` address with a host; any other is reported and dropped. |
+| `banner` | string | no | since 1.47.0. A wide PNG inside the jar, for cards in mod lists; reported and dropped like a missing icon. |
+| `color` | string | no | since 1.47.0. The mod's accent colour, `"#rrggbb"` (stored lower-case); anything else is refused. |
 | `depends` | string array | no | `"<id>"` or `"<id> >= <version>"` (spaces optional); since 1.9.0 `"<id>@experimental"` (optionally `>= <version>`) asks for that library's experimental channel. Every entry MUST be satisfied or the game does not start (8.2). |
 | `channel` | string | no | since 1.9.0. `"stable"` (the default) or `"experimental"`: which channel of a library this jar is (8.2). Anything else is refused. |
 | `communes_since` | string | no | since 1.6.0. The oldest version of this mod that may be on the other side of a connection with this one (9.14). Default: only its own version. A version newer than the mod's own is logged and ignored. |
 | `entangles` | string array | no | since 1.1.0. The same form as `depends`, but soft: a mod listed here may be missing. If it's there, in a version that's new enough, it loads first and the two are *entangled* (`Mods.entangled`, 8.5); see 8.2. For optional links to other mods (Event Horizon's `Wormhole`, 9.15). |
+
+A key and its other name (`description` and `gospel`, `contributors` and `apostles`, `links` and `relics`) are one key: giving both is refused, naming both. Every refusal names the jar and the key (`card.jar: miracle.mod.toml, color = "gold": ...`) and stops the game, as a broken `miracle.mod.toml` does (8.2); what is reported and dropped is a warning. Launchers don't read this file; 8.47 says what they get.
 
 A mod that uses the library MUST list `"miracle-toolchain"` in `depends` (with or without a version). That is how the toolchain knows to compile against the library and ship it to `run/`, and how the library knows to prepare the mod's hooks (9.3).
 
@@ -102,6 +110,7 @@ A mod that uses the library MUST list `"miracle-toolchain"` in `depends` (with o
 | `modrinth_loaders` | string array | no | loader tags for Modrinth versions; default `["miracle"]` |
 | `modrinth_requires` | string array | no | Modrinth projects (slugs or ids) every version requires |
 | `github` | string | no | the repository (`owner/name`) `ascend github` makes releases in |
+| `launcher_mirror` (or `reflection`) | boolean | no | since 1.47.0. `false`: `bake` writes no `mcmod.info` (8.47). Default `true`. Both names at once is a heresy. |
 | `against` | string array | no | since 1.1.0. Other mods' jars (paths relative to the project) to compile against, for code that talks to mods this one `entangles`: on the class path of `bake` (fallbacks and the baker included) and of `scriptorium`'s projects, never packed into this mod's jar. `pray` copies those that are MiracleLoader mods into `run/<side>-<version>/mods/`. A path that doesn't exist is a heresy. |
 
 **Target patterns.** `"26.*"` means every release whose id starts with `26.`; `">=1.21.11"` every release that compares greater or equal (dotted numbers, 3.4); `"latest"` the latest release. Patterns are expanded against Mojang's version list, releases only, whenever the toolchain needs the targets; so a project picks up new releases by itself. A pattern that matches nothing is a heresy. `bake` prints the expansion.
@@ -111,9 +120,9 @@ A mod that uses the library MUST list `"miracle-toolchain"` in `depends` (with o
 Both files, `bake.toml`, and the library's config files use the same flat subset of TOML:
 
 - one `key = value` per line; keys `[A-Za-z0-9_-]+`; a key MUST NOT repeat;
-- values: `"strings"` (escapes `\" \\ \n \t`), `["arrays", "of", "strings"]` on one line (a trailing comma is allowed), `true`/`false`, integers (`42`, `-7`, `1_000`), decimals (`1.5`, `2e3`);
+- values: `"strings"` (escapes `\" \\ \n \t`), `["arrays", "of", "strings"]` on one line (a trailing comma is allowed), `true`/`false`, integers (`42`, `-7`, `1_000`), decimals (`1.5`, `2e3`); since 1.47.0, inline tables of strings on one line, `{ key = "value", "a key" = "value" }` (keys bare `[A-Za-z0-9_-]+` or quoted, each once, no trailing comma);
 - `#` starts a comment, on its own line or after a value;
-- no tables (`[section]`), no multi-line values, no dotted keys.
+- no tables (`[section]`), no multi-line values, no dotted keys, nothing but strings in inline tables.
 
 Anything else is a parse error that names the line.
 
@@ -596,7 +605,7 @@ Since 1.8.1, the game stops once for all the mods without a variant, naming each
 
 ### 8.4 Lifecycle
 
-1. Discover, check dependencies, order (8.2), pick variants (8.3). Publish the mod list through the `Mods` API.
+1. Discover, check dependencies, order (8.2), pick variants (8.3). Publish the mod list through the `Mods` API. The log lists the mods, one line each: `<name> (<id> <version>)`, then `, a library`, `, entangled with ...`, `, by <authors>` where they apply, and `: <description>`'s first line, cut at 72 characters at a word with `...`; since 1.47.0 a mod with `contributors` gets a second line, `      with <name> (<role>), ...`.
 2. Create each mod's entrypoint (libraries have none) and call `transform(Rgct)` on each, in load order. Game classes MUST NOT be loaded here: any class loaded now can no longer be patched, and if a mod targets one, the game stops and names it.
 3. Freeze RGCT. Print the report (who patches what, with what effects) and warnings about possible conflicts and missing target classes. Compare with `miracle.lock` (8.7). `Mods.launched()` becomes true.
 4. Call `onLaunch()` on each mod, in load order.
@@ -608,7 +617,9 @@ Available from phase 2 on.
 
 | member | returns |
 |---|---|
-| `all()` | every mod, in load order: `Mod(id, name, version, authors, jar, library, depends, icon)`; `iconBytes()` reads the icon from the jar |
+| `all()` | every mod, in load order: `Mod(id, name, version, authors, jar, library, depends, icon, description, contributors, license, links, icons, banner, color)`; `iconBytes()` reads the icon from the jar. The constructor of the first eight (before 1.47.0) remains, the rest empty or null. |
+| `Mod.description()`, `contributors()`, `license()`, `links()`, `icons()`, `banner()`, `color()` | since 1.47.0: what the mod's card says (3.2): the description (`""` if none); `Contributor(name, role)` each, `role` null if none; the license or null; the links that are http(s), in their order; the icon table, size to path, smallest first (empty when `icon` was one path); the banner's path or null; `"#rrggbb"` or null |
+| `Mod.icon(size)`, `iconBytes(size)`, `bannerBytes()` | since 1.47.0: the icon to show `size` pixels wide: the smallest in the table at least that big, else the largest; `icon()` without a table. Its bytes; the banner's bytes. Null if there's none |
 | `get(id)`, `of(id)`, `isLoaded(id)` | one mod (`of` throws if absent) |
 | `game()` | `Game(version, obfuscated, client)`; `client` is false on a dedicated server |
 | `launched()` | true from phase 3 on |
@@ -776,7 +787,7 @@ It's a label read from the code, not a verdict: a mod that changes a rule only t
 
 **The loader.** A jar in the mods folder with `fabric.mod.json` and without `miracle.mod.toml` is a Fabric mod. Without a mod of id `opwgb` in the folder, each is warned about (`<jar> is a Fabric mod. MiracleLoader runs it through OPWGB (Old Problems Will Go Back): put opwgb.jar in mods/ too. Until then, skipping it.`) and skipped. With it, each is translated by `io.github.hronosin.miracle.opwgb.translate.Translator.translate(Path in, Path out, Function<String, byte[]> classes)` from OPWGB's jar, loaded in a class loader of its own over the platform loader, before any mod's class; `classes` gives a class's bytes by internal name from the game's class path, else the JDK. The result is kept in `.miracle/translated/` beside the mods folder, as `<jar name>-<12 hex of the jar's SHA-256>-<8 hex of OPWGB's>-<game version>.jar`, or, when it can't be translated, the reasons as `<same>.why.txt`; either is reused while it exists, and files there that the current jars don't name are deleted. Translations are discovered with the folder's jars (8.2); any jar that can't be translated stops the game: `A Fabric mod can't come back yet (...)` (or `<n> Fabric mods can't...`), each jar with its reasons.
 
-**The translation.** The output keeps every entry of the input but the manifest (replaced by one without digests) and the signature files directly in `META-INF/` (`*.SF`, `*.RSA`, `*.DSA`, `*.EC`, `SIG-*`), replaces mixin classes, adds graft interfaces, `miracle.mod.toml` (id, name, version, authors and icon from `fabric.mod.json`; `entrypoint = "io.github.hronosin.miracle.opwgb.run.Translated"`; `depends` on `opwgb` and the mods `fabric.mod.json` depends on, but `minecraft`, `java`, `fabricloader`, `mixinextras` and Fabric API's) and `META-INF/opwgb/plan.txt`. Refused (with each reason): an id MiracleLoader doesn't take; anything `exhume` marks `NOT` (5.2); Fabric API classes; Fabric Loader or Mixin classes OPWGB's jar doesn't have; and what the rules below can't do. (Until 1.22.0 also nested jars, `preLaunch` entrypoints and entrypoints naming a method or field: 8.20.)
+**The translation.** The output keeps every entry of the input but the manifest (replaced by one without digests) and the signature files directly in `META-INF/` (`*.SF`, `*.RSA`, `*.DSA`, `*.EC`, `SIG-*`), replaces mixin classes, adds graft interfaces, `miracle.mod.toml` (id, name, version, authors and icon from `fabric.mod.json`, and since 1.47 its description, contributors, license and links: 8.48; `entrypoint = "io.github.hronosin.miracle.opwgb.run.Translated"`; `depends` on `opwgb` and the mods `fabric.mod.json` depends on, but `minecraft`, `java`, `fabricloader`, `mixinextras` and Fabric API's) and `META-INF/opwgb/plan.txt`. Refused (with each reason): an id MiracleLoader doesn't take; anything `exhume` marks `NOT` (5.2); Fabric API classes; Fabric Loader or Mixin classes OPWGB's jar doesn't have; and what the rules below can't do. (Until 1.22.0 also nested jars, `preLaunch` entrypoints and entrypoints naming a method or field: 8.20.)
 
 - A class mixin `M` on target `T` (each target its own) becomes the interface `M$Opwgb` (`M$Opwgb<i>` for target `i` from 1 of several), extending `M`'s interfaces: its `@Shadow` instance fields become field limbs `<prefix>limb$<M>$<name>` (`<M>` the mixin's simple name, `$` as `_`; since 1.22.0, before it without `<M>$`) (getter; setter when some code of `M` writes the field, with `@Henshin` when it's `@Mutable`), its `@Shadow` or abstract instance methods method limbs `<prefix>limb$<M>$<name>` (the `@Shadow` prefix, `shadow$` by default, stripped from the member's name), its other instance fields graft fields `<prefix>field$<M>$<name>` (the mod's prefix stripped from `name` first), whose initializers in `M`'s only constructor, when they're anything but a 0, `false` or `null` constant and use no locals or branches, become eggs `<accessor>$ovo`; its instance methods become public default methods, named `<prefix><M>$<name>` unless they implement an abstract method of `M`'s interfaces (before 1.22.0 `<prefix><name>`, or the name itself when it started with the prefix). In their code `aload 0` is followed by a `checkcast` to `T`, or `T`'s nearest public superclass; `M`'s fields and methods are reached through the interface; `M` in a type is the interface; method handles to `M`'s instance methods are the interface's. `M` keeps its static members, made public, its superclass `Object`, no interfaces and no constructor. With no instance members and no interfaces, there is no interface. Refused: a super call, a synchronized method, other classes naming `M`'s instance members, a constructor doing more than give fields their values, several constructors, a target interface, a target the game lacks (one outside `net/minecraft/` and `com/mojang/` is left out instead). (Until 1.22.0 also what `M` inherits, static `@Shadow`s and static methods using `M`'s instance members: 8.20.)
 - An accessor mixin (an interface) stays itself: each abstract `@Accessor` gets `@Limb(field = "<T>#<field>")` (the field: its `value`, else the name without `get`, `is` or `set`, as `T` has it), with `@Henshin` when `@Mutable`; each `@Invoker`, `@Limb(method = "<T>#<method>")` (`value`, else the name without `call` or `invoke`). Refused: several targets, other abstract methods (until 1.22.0 also static ones and constructor invokers: 8.20).
@@ -1252,6 +1263,61 @@ Each as Fabric Loader 0.20.1 with Mixin 0.17.5 (Mixin 0.8.7) and MixinExtras 0.5
 **An `@Invoker` named as the class's own public method.** Mixin merges it over that method too (`MixinApplicatorStandard.mergeMethod`), as over a private one (8.38): the invoker calls itself, and so does the class's every call of it, a `StackOverflowError` on Fabric. RGCT does the same with the same warning; before 1.46 the class's public method answered it. A field's accessor named as the class's own public method still finds the class's method answering it (`getXSize`).
 
 **A local set some instructions off a call or a field.** `@ModifyVariable` with `shift = BY` at `INVOKE` or `FIELD` sets the local at the point RGCT names there, as `@Inject` does (8.38): Architectury's `Gui.setScreen` sets its argument one instruction before the field's store, so the value stored is the one set.
+
+### 8.47 The launchers' mirror, and reading cards (since 1.47.0)
+
+**Why.** Launchers don't read `miracle.mod.toml`. Prism Launcher (and MultiMC, which it comes from) fills its instance's Mods page from what its `LocalModParseTask` finds in a jar, by exact path, the first of the jar's entries that is one of: `META-INF/mods.toml`, `META-INF/neoforge.mods.toml`, `mcmod.info`, `quilt.mod.json`, `fabric.mod.json`, `forgeversion.properties`. A jar with none shows as its file name, no version, no icon.
+
+**`mcmod.info`.** So `bake` writes one at the jar's root from the card (3.2), in Forge's old plain array form: `modid` (the id), `name`, `description`, `version`, `mcversion` (the project's `minecraft`), `url` (`links.homepage`, else `links.source`; left out without either), `authorList`, `credits` (the contributors, `Name (role)` joined by `, `; left out without any) and `logoFile` (the icon; the largest of a table; left out without one). Prism reads `modid`, `name`, `version`, `description`, `authorList`, `url` and `logoFile` (from the jar), so its list shows the name, version and icon, and a selected mod's name (a link to `url`), authors and description; it marks the mod's loader `Forge`, which only shows in the Loaders column and as the icon of a mod without one. Nothing loads a jar by `mcmod.info` any more: Forge since 1.13 and NeoForge read `mods.toml`, Fabric and Quilt their own files, so the mirror is only read, never followed.
+
+- A mod that brings its own `mcmod.info` in `resources/` keeps it; `bake` warns when it doesn't name the card's id and version (launchers show what it says).
+- `launcher_mirror = false` (or `reflection = false`) in `miracle.project.toml` (3.3): no mirror.
+- A card that is refused (3.2) is a heresy at `bake`, before anything is packed.
+- The build of this repository writes the same file into its own mod jars (the library, Event Horizon, Embroidery, OPWGB, Apocrypha, the examples), with the same code (`io.github.hronosin.miracle.ModCard`, the loader's, which the toolchain and the build share). `miracle-loader.jar` and `miracle.jar` are not mods and carry none.
+
+Checked on Prism Launcher 12.0.0 (an instance with MiracleLoader as its component lists its Mods page, and shows each mirrored mod's name, version, icon, authors and description), and in `test.sh` against a port of Prism's `ReadMCModInfo` and `loadIconFile` (`test-fixtures/PrismModInfo.java`).
+
+#### `litany [folder | game folder | instance]` (alias `mods`)
+
+```
+miracle litany [<mods folder> | <game folder> | <Prism instance>] [--prism <folder>]
+```
+
+Lists the jars in a mods folder, a game folder's `mods/` (`.minecraft/` and `minecraft/` too), or a Prism instance's (by folder or shown name, as `consecrate` finds it); with nothing, `./mods`, else the project's most recently used `run/<side>-<version>/mods`. One row per jar, sorted by file name: name, version, id, loader, authors; under it, the description's first line (cut to the terminal's width, `COLUMNS`), or what is wrong with the jar. Each jar is read from the first of these it has: `miracle.mod.toml` (MiracleLoader), `fabric.mod.json` (Fabric), `quilt.mod.json` (Quilt; its contributors with a role naming owner or author are the authors), `META-INF/neoforge.mods.toml` (NeoForge), `META-INF/mods.toml` (Forge: its first `[[mods]]`, `${file.jarVersion}` from the manifest's `Implementation-Version`), and `mcmod.info` only when it has none of the others (`Forge (old)`, either form, the first entry, a leading `mod_` dropped). A jar with none of them is listed by its file name with `?`.
+
+#### `hagiography <id | jar>` (alias `mod`)
+
+```
+miracle hagiography <id | jar> [--in <folder | instance>] [--prism <folder>]
+```
+
+One mod's whole card: name and version; id, loader, the file it was read from and the jar; the description, wrapped; then `Authors`, `Contributors` (with roles), `License`, `Links` (one per line), `Icon` and `Banner` (path and the PNG's size, or that it's missing), `Colour`, and for a MiracleLoader mod what launchers see (its `mcmod.info`, or only the file name). An id is looked up where `--in` says, else where `litany` looks. A jar whose card has problems prints them and exits 1; an id that isn't there is a heresy.
+
+Both print colour (bold names, dim descriptions, the loader in cyan, problems in red) only when standard output is a terminal and `NO_COLOR` is unset or empty.
+
+### 8.48 What a mod shows of itself, both ways (since 1.47.0)
+
+**Fabric's metadata, carried over.** The translation's `miracle.mod.toml` (8.19, "The translation.") takes, besides id, name, version and authors, under the keys' plain names: `description` (a string, not blank); `contributors` (the names of `fabric.mod.json`'s, strings or `{name, contact}` objects, a nameless one left out; a contact isn't kept); `license` (a string as it is, an array joined by `", "`, of an object its `id` or else its `name`); `links` from `contact`: `homepage`, `sources` as `source`, `issues`, then the other keys in their order whose value is an http(s) URL (`discord`, `wiki`, anything else; an email or IRC address isn't a link), an inline table; `icon`: a string as before, a map of sizes as an inline table (`icon = { 16 = "a.png", 128 = "b.png" }`, only numeric keys). Strings are TOML basic strings: `\\`, `\"`, `\n` and `\t` escaped, CRLF and a lone CR as `\n`, other control characters dropped (the loader's TOML reads only those four escapes), the rest (unicode) as it is; a table's key bare when it's `[A-Za-z0-9_-]+`, else quoted. A translation is made again when OPWGB's jar changes (its cache key holds OPWGB's SHA-256), so translations made before 1.47 get the new keys.
+
+**A MiracleLoader mod, as Fabric mods see it.** `FabricLoader.getModContainer`/`getAllMods` have every loaded mod; one without `fabric.mod.json` (not a translation) now answers from its own `miracle.mod.toml`, read by OPWGB's own small reader (`run.ModToml`: strings, arrays, inline tables, comments; what it can't read is skipped, the loader having said what's wrong):
+
+- `getType()`: `miracle` (Fabric's are `fabric` and `builtin`; Mod Menu treats any other as a mod like any).
+- `getName()`, `getVersion()` (Fabric's `Version.parse` of ours, as before), `getAuthors()`: the loader's.
+- `getDescription()`: `description`, or `gospel`; else `""`.
+- `getContributors()`: `contributors`, or `apostles`; `"Name: role"` (split at the first `": "`) becomes the person `"Name (role)"`, as Fabric has no roles and Mod Menu lists Fabric's contributors under "Contributors".
+- `getLicense()`: `license`, one (or each of an array).
+- `getContact()`: `links`, or `relics`, http(s) values only; `source` as Fabric's `sources`, the rest by their names.
+- `getIconPath(size)`: `icon`, one for every size, or of a table of sizes Fabric's choice: the smallest at least `size`, else the biggest; a leading `/` dropped; without one in the file, the loader's.
+- `getEnvironment()`: `*`. `getRootPaths()`: the mod's jar as a file system (a folder as it is), so `findPath(icon)` finds the icon.
+- `getCustomValues()`: a `modmenu` object for Mod Menu: `badges = ["library"]` for `library = true`, and `links` with the links past homepage, source and issues (`discord` and `wiki` under Mod Menu's own keys `modmenu.discord`, `modmenu.wiki`, so its words name them; the others by their names, the first letter capital). None when there's nothing to say.
+
+Translated mods answer from their `fabric.mod.json` as before, and Fabric Loader's own three (8.37) are as they were: the same lines on Fabric and here (the seven-mod bench, Jade's "Minecraft").
+
+**A jar let out of another.** `ModContainer.getContainingMod()` gives the mod that carried a jar inside, as Fabric's does: `Nested.unpack` writes `parents.txt` beside the jars it lets out (a line each, the jar's name without `.jar` and the carrying mod's id, a top-level jar's own id since 1.47 rather than its file name), and a container finds its jar's line there (a translation's name starts with the name of the jar it was made of). Mod Menu lists such a library under its mod (Fabric Language Kotlin's 13), as on Fabric.
+
+**Checked** by `test.sh` (`tests/fabric-portrait`, a Fabric mod with quotes, a CRLF, a tab, a backslash, unicode and a bell in its description, contributors as objects (one nameless), a license array, a contact with an email, an IRC address and a key with a space, an icon map: its translation's `miracle.mod.toml` compared whole, and what it prints of `tests/saint-mod` (every key, a table of three icons, a library), `tests/relic-mod` (the fun names), itself and the builtins; made again under a changed OPWGB jar; `[portrait] carried:` in the nested runs), and on a real 26.4.1 client with Mod Menu 22.0.0-rc.3, Sodium, Zoomify, YACL and Fabric Language Kotlin, against the same on Fabric Loader 0.20.1 with Fabric API 0.170.0 (a bench mod opening Mod Menu's screen, selecting mods and writing each of Mod Menu's entries out): Mod Menu, Sodium, Zoomify, YACL, Fabric Language Kotlin and its libraries, Fabric Loader, Java and Minecraft the same in name, version, authors, credits, description, website, issues, source, license, links, badges and parent; the details pane the same on screen; `saint-mod` shown with its description, its contributors' roles, its links (Source, Discord, Blog), its license, its icon.
+
+Not done: Fabric Loader's own icon isn't in OPWGB's jar, so Mod Menu shows its "unknown" icon for it (on Fabric, the loader's scroll); `banner` and `color` have no counterpart in Fabric's metadata; a nested jar's `ModOrigin` is still `PATH` (Fabric's is `NESTED`).
 
 ## 9. The library
 
@@ -1835,6 +1901,12 @@ A mod states what it needs with `depends` (`"miracle>=1.0.0"`, `"miracle-toolcha
 | `consecrate` | `install` | command |
 | `scriptorium` | `ide` | command |
 | `ascend` | `publish` | command |
+| `litany` | `mods` | command (8.47) |
+| `hagiography` | `mod` | command (8.47) |
+| `gospel` | `description` | `miracle.mod.toml` (3.2) |
+| `apostles` | `contributors` | `miracle.mod.toml` (3.2) |
+| `relics` | `links` | `miracle.mod.toml` (3.2) |
+| `reflection` | `launcher_mirror` | `miracle.project.toml` (3.3) |
 | `Omens` | `Events` | library |
 | `Blessings` | `Tweaks` | library |
 | `Sermons` | `ChatCommands` | library |

@@ -1,0 +1,11 @@
+# The same, under the fun names (gospel, apostles, relics), one icon
+id = "relic-mod"
+name = "Relic Mod"
+version = "0.9"
+authors = ["Zed"]
+entrypoint = "org.test.relic.Relic"
+gospel = "Kept under glass."
+apostles = ["Yan: keeper"]
+license = "LGPL-3.0-only"
+relics = { wiki = "https://wiki.invalid/relic" }
+icon = "assets/relic/64.png"

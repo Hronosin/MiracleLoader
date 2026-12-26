@@ -77,6 +77,11 @@ final class Genesis {
                 entrypoint = "%s.%s"
                 authors = ["%s"]
                 # icon = "icon.png"   # a square PNG (128x128 is plenty) in resources/, for launchers and Modrinth
+                # What mod lists and launchers show (bake writes an mcmod.info from these for Prism):
+                # description = "One short sentence: what it does."
+                # license = "MIT"
+                # links = { homepage = "https://...", source = "https://...", issues = "https://..." }
+                # contributors = ["Someone: what they did"]
                 """.formatted(id, title, pkg, cls, System.getProperty("user.name", "you"))
                 + (ascetic ? "" : horizon ? "depends = [\"miracle-toolchain>=1.0.0\", \"event-horizon>=1.0.0\"]\n"
                         : "depends = [\"miracle-toolchain>=1.0.0\"]\n"));
@@ -95,6 +100,10 @@ final class Genesis {
                 # modrinth = "your-project-slug"
                 # modrinth_loaders = ["miracle"]
                 # github = "you/your-repo"
+
+                # bake writes an mcmod.info from miracle.mod.toml, so launchers (Prism, MultiMC) show the
+                # mod's name, version, description and icon. Not wanted? (fun name: reflection)
+                # launcher_mirror = false
                 """.formatted(minecraft, minecraft));
 
         if (template != null) {

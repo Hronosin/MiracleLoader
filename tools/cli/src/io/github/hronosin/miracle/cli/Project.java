@@ -18,10 +18,11 @@ import java.util.Map;
  *                                  # Patterns (26.*, >=1.21.11, latest): see Targets
  * against = ["libs/other-mod.jar"]  # other mods' jars to compile against (for entangles bridges);
  *                                  # not packed into yours; pray puts the mods among them in run/mods
+ * launcher_mirror = false           # no mcmod.info for launchers' mod lists (fun name: reflection)
  * </pre>
  */
 record Project(Path dir, String id, String name, String version, String minecraft, List<String> targets,
-               List<String> depends, List<Path> against) {
+               List<String> depends, List<Path> against, boolean launcherMirror) {
 
     static final String PROJECT_FILE = "miracle.project.toml";
     static final String MOD_FILE = "miracle.mod.toml";
@@ -56,8 +57,18 @@ record Project(Path dir, String id, String name, String version, String minecraf
                 against.add(jar);
             }
         }
+        if (project.containsKey("launcher_mirror") && project.containsKey("reflection")) {
+            throw new Miracle.Heresy(PROJECT_FILE + " has both launcher_mirror and reflection: they are one key"
+                    + " (reflection is launcher_mirror's other name). Keep one.");
+        }
+        String mirrorKey = project.containsKey("reflection") ? "reflection" : "launcher_mirror";
+        Object mirror = project.getOrDefault(mirrorKey, Boolean.TRUE);
+        if (!(mirror instanceof Boolean)) {
+            throw new Miracle.Heresy(PROJECT_FILE + ": " + mirrorKey + " = true or false, not " + mirror);
+        }
         return new Project(dir, str(mod, "id", MOD_FILE), mod.getOrDefault("name", mod.get("id")).toString(),
-                mod.getOrDefault("version", "0.0.0").toString(), minecraft, targets, depends, List.copyOf(against));
+                mod.getOrDefault("version", "0.0.0").toString(), minecraft, targets, depends, List.copyOf(against),
+                (Boolean) mirror);
     }
 
     /** True if miracle.mod.toml says depends = ["miracle-toolchain", ...], or on Event Horizon, which brings it. */

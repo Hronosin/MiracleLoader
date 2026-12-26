@@ -518,6 +518,8 @@ public final class Loader implements FabricLoader {
         private final Mods.Mod mod;
         private volatile List<Path> roots;
         private volatile Object fabric;          // its fabric.mod.json, if it's a translated Fabric mod; else an empty map
+        private volatile boolean isFabric;
+        private volatile Native own;             // a MiracleLoader mod's: what its miracle.mod.toml shows
 
         Container(Mods.Mod mod) {
             this.mod = mod;
@@ -532,8 +534,12 @@ public final class Loader implements FabricLoader {
         public List<Path> getRootPaths() {
             if (roots == null) {
                 try {
-                    FileSystem fs = FileSystems.newFileSystem(mod.jar());
-                    roots = List.of(fs.getPath("/"));
+                    if (Files.isDirectory(mod.jar())) {
+                        roots = List.of(mod.jar());
+                    } else {
+                        FileSystem fs = FileSystems.newFileSystem(mod.jar());
+                        roots = List.of(fs.getPath("/"));
+                    }
                 } catch (IOException | RuntimeException e) {
                     roots = List.of();
                 }
@@ -548,6 +554,7 @@ public final class Loader implements FabricLoader {
                 for (Path root : getRootPaths()) {
                     Path p = root.resolve("fabric.mod.json");
                     if (Files.isRegularFile(p)) {
+                        isFabric = true;
                         try {
                             read = io.github.hronosin.miracle.opwgb.read.Json.parse(Files.readString(p));
                         } catch (IOException | RuntimeException e) {
@@ -562,6 +569,50 @@ public final class Loader implements FabricLoader {
 
         private Object get(String key) {
             return io.github.hronosin.miracle.opwgb.read.Json.get(json(), key);
+        }
+
+        /** A MiracleLoader mod's own metadata (not a translated Fabric mod's), read once; else null. */
+        private Native own() {
+            json();
+            if (isFabric) {
+                return null;
+            }
+            if (own == null) {
+                own = Native.of(mod, getRootPaths());
+            }
+            return own;
+        }
+
+        /**
+         * The mod that carried it inside (jar-in-jar), as Fabric's: from the list OPWGB keeps where
+         * it let the jars out ({@code nested/parents.txt}); a translation's name starts with the
+         * name of the jar let out. Mod Menu lists a library under it. (Since 1.47.)
+         */
+        @Override
+        public Optional<ModContainer> getContainingMod() {
+            Path jar = mod.jar();
+            if (jar == null || jar.getParent() == null) {
+                return Optional.empty();
+            }
+            String name = jar.getFileName().toString();
+            for (Path list : List.of(jar.getParent().resolve(io.github.hronosin.miracle.opwgb.translate.Nested.PARENTS),
+                    jar.getParent().resolve("nested").resolve(io.github.hronosin.miracle.opwgb.translate.Nested.PARENTS))) {
+                if (!Files.isRegularFile(list)) {
+                    continue;
+                }
+                try {
+                    for (String line : Files.readAllLines(list)) {
+                        String[] w = line.strip().split(" ");
+                        if (w.length == 2 && !line.startsWith("#") && (name.equals(w[0] + ".jar") || name.startsWith(w[0] + "-"))
+                                && !w[1].equals(mod.id())) {
+                            return INSTANCE.getModContainer(w[1]);
+                        }
+                    }
+                } catch (IOException e) {
+                    // unread: as a jar of its own
+                }
+            }
+            return Optional.empty();
         }
 
         /** Where the mod came from: its jar (a translated mod's, the translation). */
@@ -596,7 +647,7 @@ public final class Loader implements FabricLoader {
 
         @Override
         public String getType() {
-            return "fabric";
+            return own() != null ? "miracle" : "fabric";
         }
 
         @Override
@@ -611,27 +662,32 @@ public final class Loader implements FabricLoader {
 
         @Override
         public java.util.Collection<net.fabricmc.loader.api.metadata.Person> getAuthors() {
-            return Meta.people(get("authors"));
+            Native n = own();
+            return n != null ? Meta.people(mod.authors()) : Meta.people(get("authors"));
         }
 
         @Override
         public java.util.Collection<net.fabricmc.loader.api.metadata.Person> getContributors() {
-            return Meta.people(get("contributors"));
+            Native n = own();
+            return n != null ? Meta.people(n.contributors()) : Meta.people(get("contributors"));
         }
 
         @Override
         public net.fabricmc.loader.api.metadata.ContactInformation getContact() {
-            return Meta.contact(get("contact"));
+            Native n = own();
+            return Meta.contact(n != null ? n.contact() : get("contact"));
         }
 
         @Override
         public java.util.Collection<String> getLicense() {
-            return Meta.strings(get("license"));
+            Native n = own();
+            return n != null ? n.license() : Meta.strings(get("license"));
         }
 
         @Override
         public Optional<String> getIconPath(int size) {
-            return Meta.icon(get("icon"), size);
+            Native n = own();
+            return Meta.icon(n != null ? n.icon() : get("icon"), size);
         }
 
         @Override
@@ -651,12 +707,106 @@ public final class Loader implements FabricLoader {
 
         @Override
         public String getDescription() {
-            return get("description") instanceof String s ? s : "";
+            Native n = own();
+            return n != null ? n.description() : get("description") instanceof String s ? s : "";
         }
 
         @Override
         public Map<String, CustomValue> getCustomValues() {
-            return Meta.custom(get("custom"));
+            Native n = own();
+            return Meta.custom(n != null ? n.custom() : get("custom"));
+        }
+    }
+
+    /**
+     * What a MiracleLoader mod's {@code miracle.mod.toml} shows through Fabric's metadata (since
+     * 1.47): {@code description} (or {@code gospel}); {@code contributors} (or {@code apostles}),
+     * "Name: role" as "Name (role)"; {@code license}; {@code links} (or {@code relics}) as contact,
+     * {@code source} as Fabric's {@code sources}; {@code icon}, one or a table of sizes; and for Mod
+     * Menu a {@code modmenu} custom value: {@code badges = ["library"]} for a library, its {@code
+     * links} past homepage, source and issues ({@code discord} and {@code wiki} by Mod Menu's own
+     * keys, so its words name them; the others by their names, the first letter capital).
+     */
+    record Native(String description, List<String> contributors, List<String> license, Map<String, String> contact,
+                  Object icon, Map<String, Object> custom) {
+
+        static Native of(Mods.Mod mod, List<Path> roots) {
+            Map<String, Object> toml = Map.of();
+            for (Path root : roots) {
+                Path p = root.resolve("miracle.mod.toml");
+                if (Files.isRegularFile(p)) {
+                    try {
+                        toml = ModToml.parse(Files.readString(p));
+                    } catch (IOException | RuntimeException e) {
+                        // unread: the mod shows only what the loader knows
+                    }
+                    break;
+                }
+            }
+            String description = text(either(toml, "description", "gospel"));
+            List<String> contributors = new ArrayList<>();
+            if (either(toml, "contributors", "apostles") instanceof List<?> l) {
+                for (Object o : l) {
+                    String c = String.valueOf(o).strip();
+                    int sep = c.indexOf(": ");
+                    String name = sep < 0 ? c : c.substring(0, sep).strip();
+                    String role = sep < 0 ? "" : c.substring(sep + 2).strip();
+                    if (!name.isEmpty()) {
+                        contributors.add(role.isEmpty() ? name : name + " (" + role + ")");
+                    }
+                }
+            }
+            List<String> license = new ArrayList<>();
+            Object lic = toml.get("license");
+            for (Object o : lic instanceof List<?> l ? l : lic == null ? List.of() : List.of(lic)) {
+                if (!String.valueOf(o).isBlank()) {
+                    license.add(String.valueOf(o).strip());
+                }
+            }
+            Map<String, String> contact = new java.util.LinkedHashMap<>();
+            Map<String, String> more = new java.util.LinkedHashMap<>();
+            if (either(toml, "links", "relics") instanceof Map<?, ?> links) {
+                links.forEach((k, v) -> {
+                    String name = String.valueOf(k);
+                    String url = String.valueOf(v).strip();
+                    if (!url.matches("(?i)https?://\\S+")) {
+                        return;                         // not a link: the loader has said so
+                    }
+                    String fabric = name.equals("source") ? "sources" : name;
+                    contact.putIfAbsent(fabric, url);
+                    if (!List.of("homepage", "source", "sources", "issues").contains(name)) {
+                        more.putIfAbsent(name.equals("discord") || name.equals("wiki") ? "modmenu." + name
+                                : name.isEmpty() ? name : Character.toUpperCase(name.charAt(0)) + name.substring(1), url);
+                    }
+                });
+            }
+            Object icon = toml.get("icon");
+            if (icon instanceof String s) {
+                icon = s.replaceFirst("^/+", "");
+            } else if (icon instanceof Map<?, ?> sizes) {
+                Map<String, String> m = new java.util.LinkedHashMap<>();
+                sizes.forEach((k, v) -> m.put(String.valueOf(k), String.valueOf(v).replaceFirst("^/+", "")));
+                icon = m;
+            } else {
+                icon = mod.icon();
+            }
+            Map<String, Object> modmenu = new java.util.LinkedHashMap<>();
+            if (mod.library()) {
+                modmenu.put("badges", List.of("library"));
+            }
+            if (!more.isEmpty()) {
+                modmenu.put("links", more);
+            }
+            return new Native(description, List.copyOf(contributors), List.copyOf(license), contact, icon,
+                    modmenu.isEmpty() ? Map.of() : Map.of("modmenu", modmenu));
+        }
+
+        private static Object either(Map<String, Object> toml, String key, String alias) {
+            return toml.get(key) != null ? toml.get(key) : toml.get(alias);
+        }
+
+        private static String text(Object o) {
+            return o instanceof String s ? s : "";
         }
     }
 }

@@ -43,7 +43,7 @@ Checked 2026-12-21 with MiracleLoader 1.28.0 (OPWGB 1.5.1, Miracle Embroidery 0.
 | Entity Texture Features | 7.2.10 | yes | client mod | |
 | FerriteCore | 9.0.0 | yes | yes | |
 | GeckoLib | 5.6 | yes | yes | |
-| Mod Menu | 22.0.0-rc.3 | yes | client mod | |
+| Mod Menu | 22.0.0-rc.3 | yes | client mod | Since 1.47 it lists MiracleLoader's own mods with what their `miracle.mod.toml` says (below) |
 | Not Enough Animations | 1.12.8 | yes | client mod | |
 | Placeholder API | 3.3.0 | yes | yes | |
 | Simple Voice Chat | 2.6.28 | yes | yes | Its voice server starts; `/voicechat` answers |
@@ -73,6 +73,7 @@ Each checked on its own on a 26.4.1 client with the bench's mods (a world made, 
 | Veinminer (and its client part) | 2.14.1 | 1.46 | With Fabric Language Kotlin: its key held, one iron ore mined breaks the vein of six (an ore apart stays), six raw iron dropped, the pickaxe worn six, as on Fabric; its default group's `#c:ores` is Fabric API's convention tag, there since 1.46 for a mod depending on `fabric-api` |
 | Inventory Profiles Next (and libIPN) | 2.3.9 (6.10.0) | 1.46 | With Fabric Language Kotlin: its sort buttons on a chest's screen, and its sort (the cursor over the chest) merging and ordering ten stacks into the same eight, slot for slot, as on Fabric; the screens the same pixel for pixel |
 | More Culling | 1.10.0-beta.1 | 1.46 | With Sodium and Cloth Config: leaves culled through Sodium (its `CHECK` mode), the faces the game draws counted the same as on Fabric, block by block, and the screenshots the same but for particles and clouds; its config written the same. It takes its own path, not Fabric API's renderer's: Indigo isn't here (Embroidery's Applique is the renderer), so it's told `fabric-renderer-api-v1` isn't loaded |
+| Mod Menu | 22.0.0-rc.3 | 1.47 | With Sodium, Zoomify, YACL and Fabric Language Kotlin: its screen opened and mods selected; every entry it makes (name, version, authors, credits, description, website, issues, source, license, links, badges, parent) the same as on Fabric for the mods both have, Fabric Language Kotlin's libraries under it; the details pane the same on screen. MiracleLoader's own mods listed too, from their `miracle.mod.toml` (description, contributors with roles, links, license, icon; a library badged). Fabric Loader's entry has no icon here |
 
 ## Translates, but doesn't run yet
 

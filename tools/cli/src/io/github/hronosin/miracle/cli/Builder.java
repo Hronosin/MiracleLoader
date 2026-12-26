@@ -57,6 +57,7 @@ final class Builder {
 
         copyTree(p.dir().resolve("resources"), classes);
         Files.copy(p.dir().resolve(Project.MOD_FILE), classes.resolve(Project.MOD_FILE));
+        mirror(p, classes, primary.id());
 
         List<String> targets = Targets.expand(p.targets());
         if (p.targets().stream().anyMatch(Targets::isPattern)) {
@@ -123,6 +124,37 @@ final class Builder {
         System.out.println("Baked: " + p.dir().relativize(jar));
         System.out.println(style((System.nanoTime() - started) / 1_000_000));
         return jar;
+    }
+
+    /**
+     * The launchers' mirror (8.47): an mcmod.info from miracle.mod.toml, which Prism Launcher's
+     * mod list (and MultiMC's, ATLauncher's) reads for name, version, description, authors and
+     * icon. One the mod brings in resources/ stays, with a word if it says another id or version.
+     */
+    static void mirror(Project p, Path classes, String minecraft) throws IOException {
+        java.util.function.Consumer<String> warn = w -> System.out.println("WARNING: " + w);
+        io.github.hronosin.miracle.ModCard card;
+        try {
+            card = io.github.hronosin.miracle.ModCard.read(classes, warn);
+        } catch (IllegalArgumentException e) {
+            throw new Miracle.Heresy(e.getMessage());
+        }
+        Path own = classes.resolve(io.github.hronosin.miracle.ModCard.MIRROR);
+        if (Files.exists(own)) {
+            String text = Files.readString(own);
+            boolean sameId = text.contains("\"" + card.id() + "\"");
+            boolean sameVersion = text.contains("\"" + card.version() + "\"");
+            if (!sameId || !sameVersion) {
+                System.out.println("WARNING: resources/mcmod.info doesn't say " + (sameId ? "" : "id \"" + card.id() + "\"")
+                        + (!sameId && !sameVersion ? " or " : "") + (sameVersion ? "" : "version \"" + card.version() + "\"")
+                        + ", as miracle.mod.toml does; launchers show what it says. Delete it to have one made from"
+                        + " miracle.mod.toml.");
+            }
+            return;
+        }
+        if (p.launcherMirror()) {
+            io.github.hronosin.miracle.ModCard.mirror(classes, minecraft, w -> { });
+        }
     }
 
     /** Tells the author, before any player, that the mod calls OpenGL or Vulkan past the game. */

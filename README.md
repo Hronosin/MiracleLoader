@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.46.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.47.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -122,6 +122,8 @@ miracle consecrate --uninstall "My Instance"  # remove
 
 In a checkout, `./prism-install.sh "My Instance"` (Windows: `prism-install.cmd`) builds first and copies the example mods as well.
 
+The instance's Mods page lists Miracle mods with their names, versions, icons, authors and descriptions (since 1.47). Prism doesn't read `miracle.mod.toml`, so `miracle bake` also writes an `mcmod.info` from it, the old Forge file Prism, MultiMC and ATLauncher read; nothing loads a mod by it any more, so it's only read. Prism files such mods under "Forge" in its Loaders column, and gives one without an icon Forge's anvil. `launcher_mirror = false` in `miracle.project.toml` leaves it out; an `mcmod.info` of your own in `resources/` is kept. `miracle litany "My Instance"` (boring: `mods`) lists an instance's mods from the command line, other loaders' included, and `miracle hagiography <id>` (boring: `mod`) shows one mod's whole card.
+
 Tip: Mojang's 26.x launch arguments include `--enable-native-access=ALL-UNNAMED` and `--sun-misc-unsafe-memory-access=allow`. Adding them to the instance's JVM arguments silences LWJGL's startup warnings.
 
 ## Writing a mod without a toolchain
@@ -135,6 +137,20 @@ version = "0.1.0"
 entrypoint = "com.example.hello.HelloMod"
 authors = ["Hronosin"]
 ```
+
+And, for mod lists and launchers, as much as you like to say (since 1.47; `examples/hallelujah` says most of it):
+
+```toml
+description = "Holy water, heretics, an altar and a reliquary."   # fun name: gospel
+contributors = ["Ann Scribe: the idea", "Bo"]                     # fun name: apostles
+license = "MIT"
+links = { homepage = "https://example.org", source = "https://github.com/you/mod", issues = "https://github.com/you/mod/issues" }  # fun name: relics
+icon = { 32 = "icon32.png", 128 = "icon.png" }                    # or one path; the largest is the icon
+banner = "banner.png"                                             # a wide PNG for cards
+color = "#d4af37"
+```
+
+The startup log shows each mod as `Hello Mod (hello-mod 0.1.0), by Hronosin: <the description's first line>`, and the contributors on a line of their own. Mods see it all through `Mods.of(id)`: `description()`, `contributors()` (with roles), `license()`, `links()`, `icon(size)` and `iconBytes(size)`, `bannerBytes()`, `color()`.
 
 The code:
 
@@ -845,6 +861,7 @@ What a mixin becomes, everything through RGCT, so it's in the report and in `mir
 - **Fabric's entrypoints** (`preLaunch`, `main`, and `client` or `server` by side) run when Fabric runs them (since 1.23): `preLaunch` before the game's main, the others once the game's client exists (in `Minecraft`'s constructor) or, on a server, as its registries are made, which freeze after them; any other key (Mod Menu's...) is there for `FabricLoader.getEntrypoints`. `Class::method` and `Class::field` entrypoints too (since 1.22).
 - **Jars inside jars come out** (since 1.22), as Fabric Loader lets them: a nested Fabric mod is translated like any, a plain library becomes a library mod; each id once, its newest, and none that `mods/` has itself. Fabric API's modules stay inside: they're Miracle Embroidery's to bring. OPWGB stands in for what of Fabric Loader and Mixin such mods call: `FabricLoader` (mods with their `fabric.mod.json`'s metadata, entrypoints, config folder, side; every name is its own, as on 26.x), versions (`SemanticVersion`), `CallbackInfo`, `Operation`, `LocalRef`, `IMixinConfigPlugin`, Mixin's service (asked whether a class exists).
 - **The signature goes** (the translated jar isn't what was signed); the rest of the jar stays as it was.
+- **What a mod shows of itself goes both ways** (since 1.47): the translation's `miracle.mod.toml` keeps the Fabric mod's description, contributors, license, links and icon sizes; and Fabric mods see MiracleLoader's own mods through `FabricLoader` with what their `miracle.mod.toml` says, so Mod Menu lists them with their description, contributors (and roles), links, license and icon.
 
 **All or nothing.** A mod with anything the translator can't do yet isn't translated at all, and the game doesn't start, saying, for each such mod, what's in the way; half a mod is worse than none. Take it out of `mods/`, or wait. `miracle exhume` says the same without starting anything.
 
@@ -926,6 +943,8 @@ Forge's toolchain is huge and has everything you need, and plenty you don't. Our
 | `miracle lacuna <jar\|folder>... [--minecraft <v> \| --game <jar>]` | `gap` | the gaps in the manuscript: the Fabric API classes and members these Fabric mods use that Miracle Embroidery hasn't got, jars nested in `META-INF/jars` read too, Fabric API's own jars skipped; and the methods Fabric API injects into the game's classes (`Item.getCreatorNamespace`, through `FabricItem`), marked `injected`. Grouped by package, each with the mods using it, then a summary. A member counts when Embroidery's class or a supertype has it (an interface's default or a JDK method too); an injected one when Embroidery injects an interface with it. `--minecraft 26.4.1` or `--game client.jar` walks the game's classes too (injected methods called through a subclass, what Embroidery's classes inherit from the game's). Against the `miracle-embroidery.jar` beside `miracle.jar`, or `--embroidery JAR`; `--detail` names the classes using each. Exit 0 when nothing is missing, 1 when something is, 2 when it couldn't look |
 | `miracle exorcise [--yes]` | `clean` | casts out `build/`, logs and crash reports. Worlds, bonfires and configs are spared |
 | `miracle scriptorium` | `ide` | writes IntelliJ IDEA, VS Code and Eclipse project files with the class path `bake` uses, the loader's and library's sources attached, each `fallback/<version>` as its own IntelliJ module against that version's API, and run configurations for bake and pray |
+| `miracle litany [folder\|instance]` | `mods` | the mods in a mods folder, a game folder or a Prism instance, ours and Fabric's, Quilt's, (Neo)Forge's: name, version, id, loader, authors, and the description under each |
+| `miracle hagiography <id\|jar>` | `mod` | one mod's whole card: description, authors, contributors with their roles, license, links, icon and banner (with their sizes), colour, and what launchers see of it |
 | `miracle consecrate "Instance"` | `install` | puts MiracleLoader and the library into a Prism Launcher instance, on any OS; `--list`, `--uninstall` |
 | `miracle ascend github\|modrinth` | `publish` | bakes, then publishes the jar as a new version: a GitHub release, or a Modrinth version. It claims exactly the Minecraft versions the bake checked or baked for. `--dry-run` shows what would go up |
 
@@ -1461,6 +1480,7 @@ Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md]
 - [x] 1.44: OPWGB 1.12 and bug fixes: `CTOR_HEAD`'s `PRE_BODY`, `@WrapMethod` with `@Share`, invokers over the class's own, mixins into absent mods as Fabric says them, `exhume` over a mods folder; Embroidery 0.18 with Fabric's configuration handshake (a real Fabric peer, both ways); quiet where Mixin is quiet; ImmediatelyFast's map atlas checked; Reese's Sodium Options runs
 - [x] 1.45: a break from OPWGB, for modders: state machines (`Rosary`/`StateMachines`, with `Beads`/`MachineBindings`), a mod's own data in files (`Sacristy`/`ModData`) and attachments (`Phylactery`/`Attachments`); ties between sets settled (suggest, insist, yieldTo, merges, the dice, the player's pick) in RGCT, Blessings and Penrose (Event Horizon 1.1); Telepathy on 26.4 no longer judges a client's batch twice
 - [x] 1.46: Kotlin mods (language adapters as Fabric Loader has them, Fabric Language Kotlin as a library): Zoomify, Veinminer, Inventory Profiles Next; More Culling; OPWGB 1.13 with `owner.name(desc)` targets, injections into lambdas, a mixin's inner classes, config plugins reading real class nodes, invokers over public methods, `@ModifyVariable` shifted by; Embroidery 0.19 with permissions and data attachments whole
+- [x] 1.47: mod cards: `description`, `contributors` with roles, `license`, `links`, icons by size, `banner`, `color` in `miracle.mod.toml`; launchers (Prism Launcher and its kin) show MiracleLoader mods' names, versions, icons, authors and descriptions through an `mcmod.info` mirror `bake` writes; `miracle litany` (`mods`) and `hagiography` (`mod`); Fabric mods (Mod Menu) see MiracleLoader mods' cards, and translations keep Fabric's
 - [x] 1.32: tags in the Sacraments (`Sacraments.fuel("#minecraft:wool", 77)`): a word on a tag is a word on what the data puts in it, `/reload` included, on 26.x and 1.21.11; Embroidery 0.7 with Fabric's `TagKey` forms
 - [x] 1.31: Miracle Embroidery 0.6: Fabric API's content registries on `Sacraments`, every word signed with its mod's id (MiracleToolChain's `Vicar`); a mod's later word on a thing counts whichever name it used; OPWGB names a missing method's parameters
 - [x] 1.30: MiracleToolChain's `Sacraments` (`Uses`): fuel, compost, fire, and tools on blocks (strip, till, flatten, wax), the same calls before 26.3's item components and block transformers and after. And a security pass over everything that comes from outside: a nested Fabric jar could write outside the cache by its id, a native library's entry by an absolute name; a client could fill the server's memory with mod lists or queue megabyte batches, and write into its log; a server's pack could crash clients with nesting or freeze them with particles; publishing tokens followed redirects. All fixed, with tests. [Why there's still no security manager](#security-or-there-is-no-security-manager)

@@ -1,0 +1,11 @@
+# A MiracleLoader mod with everything it can show (1.47): what Fabric mods (Mod Menu) see of it
+id = "saint-mod"
+name = "Saint \"Mod\""
+version = "3.1.4-beta.2"
+authors = ["Ann", "Bob"]
+library = true
+description = "Shows itself.\nSecond line: «ünïcødé» ✓"
+contributors = ["Cleo: artist", "Dan", "Eve: translator (fr)"]
+license = "MIT"
+links = { homepage = "https://example.invalid/saint", source = "https://example.invalid/saint/src", issues = "https://example.invalid/saint/issues", discord = "https://discord.invalid/saint", blog = "https://blog.invalid/saint" }
+icon = { 16 = "assets/saint/16.png", 64 = "assets/saint/64.png", 128 = "/assets/saint/128.png" }
