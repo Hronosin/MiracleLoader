@@ -84,6 +84,38 @@ final class Stitches {
                         ctx -> Scenes.extract(2, ctx.self(), ctx.arg(0), null, null, null));
     }
 
+    /**
+     * 26.4: parse contexts hold permissions (Fabric's ParseContext mixin); ParseContext.of gives one with its
+     * owner's context; CommandBox, knowing only the game's requirements, takes Fabric's too (Fabric's CommandBox mixin).
+     */
+    static void permissionsVersioned(Rgct rgct, boolean client) {
+        rgct.target("net.minecraft.commands.ParseContext").implement("net.fabricmc.fabric.api.permission.v1.PermissionContextOwner");
+        for (String owner : new String[]{"Lnet/minecraft/commands/CommandSourceStack;", "Lnet/minecraft/server/level/ServerPlayer;"}) {
+            rgct.target("net.minecraft.commands.ParseContext").method("of", "(" + owner + ")Lnet/minecraft/commands/ParseContext;")
+                    .interceptReturn(ctx -> ctx.setReturnValue(ParsedWith.wrap(ctx.returnValue(), ctx.arg(0))));
+        }
+        String box = "net.minecraft.commands.CommandBox";
+        Rgct.Call refused = Rgct.allocate("java.lang.UnsupportedOperationException", "(Ljava/lang/String;)V");
+        rgct.target(box).method("canNodeRun", "(Lcom/mojang/brigadier/tree/CommandNode;Lnet/minecraft/server/permissions/PermissionSetSupplier;)Z")
+                .interceptCall(refused, ctx -> {
+                    Boolean r = Warrants.canRun(((com.mojang.brigadier.tree.CommandNode<?>) ctx.arg(0)).getRequirement(), ctx.arg(1));
+                    if (r != null) {
+                        ctx.cancel(r);
+                    }
+                });
+        rgct.target(box).method("convertNodePermissionCheck", "(Ljava/util/function/Predicate;)Ljava/util/function/Predicate;")
+                .interceptCall(refused, ctx -> {
+                    if (ctx.arg(0) instanceof Warrants.CommandCheck<?> check) {
+                        ctx.cancel(check.cast());
+                    }
+                });
+        for (String m : new String[]{"canNodeRun", "convertNodePermissionCheck"}) {
+            rgct.target(box).method(m).wrap(Rgct.construct("java.lang.UnsupportedOperationException", "(Ljava/lang/String;)V"),
+                    (String message, Redirect.Call1<String, Object> original) -> original.call(message.replace("PermissionProviderCheck",
+                            "vanilla's PermissionProviderCheck or fabric's PermissionPredicates")));
+        }
+    }
+
     static void commands(Rgct rgct, Pattern p, boolean client, List<String> done) {
         if (p.names("command/v2/CommandRegistrationCallback", "EVENT")) {
             // the server's tree is built by handing a fresh dispatcher to registerVanillaCommands

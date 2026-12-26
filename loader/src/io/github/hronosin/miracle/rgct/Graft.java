@@ -515,9 +515,9 @@ final class Graft {
                         for (Slot s : g.slots()) {
                             if (s.method() ? sig.equals(s.name() + s.descriptor())
                                     : sig.equals(s.name() + "()" + s.descriptor()) || sig.equals(s.name() + "(" + s.descriptor() + ")V")) {
-                                if ((s.isLimb() || s.method()) && mm.flags().has(AccessFlag.PUBLIC) && own) {
-                                    // a limb named like the class's own public method (an accessor getXSize, and the
-                                    // class's getXSize): the class answers it itself, as under Mixin
+                                if (s.isLimb() && !s.method() && mm.flags().has(AccessFlag.PUBLIC) && own) {
+                                    // a field's limb named like the class's own public method (an accessor getXSize,
+                                    // and the class's getXSize): the class answers it itself, as under Mixin
                                     answered.add(sig);
                                     continue;
                                 }
@@ -528,9 +528,9 @@ final class Graft {
                                     return;
                                 }
                                 if (s.method() && !s.up() && own) {
-                                    // a method's limb (an invoker) named like the class's own method that isn't public
-                                    // (since 1.44): Mixin merges the invoker over the method too, the class's own left
-                                    // out (MixinApplicatorStandard.mergeMethod); what calls the method calls the limb
+                                    // a method's limb (an invoker) named like the class's own method, private (since
+                                    // 1.44) or public (since 1.46): Mixin merges the invoker over the method, the class's
+                                    // own left out (MixinApplicatorStandard.mergeMethod); what calls the method calls the limb
                                     Log.warn("RGCT: " + g.modId() + "'s graft " + g.simpleName() + " on " + className + " has a limb "
                                             + s.name() + s.descriptor() + " named like the class's own method: it takes its place, as"
                                             + " Mixin merges an invoker over it" + (s.member().equals(s.name())

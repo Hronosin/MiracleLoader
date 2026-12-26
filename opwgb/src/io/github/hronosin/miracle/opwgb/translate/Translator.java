@@ -269,6 +269,8 @@ public final class Translator {
                 }
             }
         });
+        // Indigo's insides (since 1.46): never Embroidery's; the reader says whether the mod asks for Indigo first
+        fabricApiMissing.removeIf(c -> c.startsWith(Dig.INDIGO.replace('/', '.')));
         if (!fabricApi.isEmpty() && !embroidery) {
             problems.add("it needs Fabric API (" + String.join(", ", fabricApi) + "), which is Miracle Embroidery's to bring:"
                     + " put miracle-embroidery.jar into mods/ too");
@@ -304,7 +306,10 @@ public final class Translator {
                 String side = String.valueOf(e.getKey());
                 for (Object v : Json.arr(e.getValue())) {
                     String value = v instanceof Map<?, ?> m ? String.valueOf(m.get("value")) : String.valueOf(v);
-                    plan.add(String.join("\t", "entry", side, value));
+                    // the language adapter that makes it (since 1.46): Fabric's default, or one a mod brings (languageAdapters)
+                    String adapter = v instanceof Map<?, ?> m && m.get("adapter") instanceof String a ? a : "default";
+                    plan.add(adapter.equals("default") ? String.join("\t", "entry", side, value)
+                            : String.join("\t", "entry", side, value, adapter));
                 }
             }
         }

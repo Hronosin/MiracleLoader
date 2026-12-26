@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "test.kotlish.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "StillMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

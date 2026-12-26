@@ -3,11 +3,14 @@ package test.rack.mixin;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.world.level.Rack;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyArgs;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
@@ -27,6 +30,45 @@ public abstract class RackMixin implements RackDuck {
     @Override
     public String rackmod$peg() {
         return String.valueOf(rackmod$peg);
+    }
+
+    @Shadow
+    private int slots;
+
+    @Unique
+    private int rackmod$hung;
+
+    @Unique
+    private String rackmod$hang(String what) {
+        return what + "@" + slots;
+    }
+
+    /**
+     * An anonymous class reaching the mixin's own members through its outer object (More Culling's
+     * sodium mixin's emitter, calling submit and bufferQuad): a @Shadow field, a field of its own
+     * read and written, a method of its own.
+     */
+    @Override
+    public String rackmod$hangAll() {
+        java.util.function.Supplier<String> hanger = new java.util.function.Supplier<>() {
+            @Override
+            public String get() {
+                rackmod$hung += slots;
+                return rackmod$hang("coat") + " x" + rackmod$hung;
+            }
+        };
+        hanger.get();
+        return hanger.get();
+    }
+
+    /**
+     * Into a lambda of the target, at a call named owner.name(desc) without the L...; (More Culling's
+     * ModelManager_cullShapeMixin): its local and its argument by @Local.
+     */
+    @ModifyArg(method = "lambda$pegs$0", at = @At(value = "INVOKE",
+            target = "net/minecraft/world/level/Rack.box(Ljava/lang/String;I)Ljava/lang/String;"), index = 0)
+    private static String rackmod$pegged(String s, @Local int n, @Local(argsOnly = true) String arg) {
+        return arg.toUpperCase() + n;
     }
 
     /** A call of ten values (Sodium Extra's MixinFogRenderer): the last one made 100. */

@@ -97,6 +97,12 @@ final class Mixins {
     final Map<String, Set<String>> gone = new LinkedHashMap<>();
     /** A class mixin's one graft (internal names), when it has one: what its inner classes take for it (since 1.40). */
     final Map<String, String> soleGraft = new LinkedHashMap<>();
+    /**
+     * A class mixin's instance members as its one graft has them (since 1.46): {@code get:field},
+     * {@code put:field} and {@code call:name+descriptor} to the graft's method and its descriptor.
+     * What its inner classes reach through their outer object, the game's object now.
+     */
+    final Map<String, Map<String, String[]>> graftMembers = new LinkedHashMap<>();
     /** What of the game the translated code needs opened (sesame lines of the plan), whatever mixins apply. */
     final Set<String> opens = new java.util.LinkedHashSet<>();
 
@@ -744,8 +750,37 @@ final class Mixins {
             gone.put(name, instanceMembers);
             if (grafts.size() == 1) {
                 soleGraft.put(name, grafts.getFirst());
+                graftMembers.put(name, graftMembers(name, p, grafts.getFirst(), renames(p, grafted.getFirst())));
             }
         }
+    }
+
+    /** {@link #graftMembers} of a mixin with one graft, its tag the graft's. */
+    private Map<String, String[]> graftMembers(String m, Parts p, String g, Map<String, String> renamed) {
+        Map<String, String[]> out = new LinkedHashMap<>();
+        for (var e : p.shadowFields.entrySet()) {
+            String type = map(e.getValue().fieldType().stringValue(), m, g);
+            out.put("get:" + e.getKey(), new String[] {limbName(e.getKey()), "()" + type});
+            if (p.writtenShadows.contains(e.getKey())) {
+                out.put("put:" + e.getKey(), new String[] {limbName(e.getKey()), "(" + type + ")V"});
+            }
+        }
+        for (var e : p.ownFields.entrySet()) {
+            String type = map(e.getValue().fieldType().stringValue(), m, g);
+            out.put("get:" + e.getKey(), new String[] {accessorName(e.getKey()), "()" + type});
+            out.put("put:" + e.getKey(), new String[] {accessorName(e.getKey()), "(" + type + ")V"});
+        }
+        for (String key : p.shadowMethods.keySet()) {
+            if (!p.staticShadowMethods.contains(key)) {
+                String desc = key.substring(key.indexOf('('));
+                out.put("call:" + key, new String[] {limbName(key.substring(0, key.indexOf('('))), map(desc, m, g)});
+            }
+        }
+        for (var e : renamed.entrySet()) {
+            String key = e.getKey();
+            out.put("call:" + key, new String[] {e.getValue(), map(key.substring(key.indexOf('(')), m, g)});
+        }
+        return out;
     }
 
     // --- an enum mixin (since OPWGB 1.11) -----------------------------------------------------------
@@ -1572,16 +1607,16 @@ final class Mixins {
      */
     private Map<String, List<CodeElement>> eggs(String m, Parts p) {
         Map<String, List<CodeElement>> out = new LinkedHashMap<>();
-        if (p.ctors.size() > 1) {
-            problem(m, p.ctors.size() + " constructors: a mixin's fields start one way");
-            return out;
-        }
-        if (p.ctors.isEmpty() || p.ctors.getFirst().code().isEmpty()) {
+        // the constructor Mixin takes them from (MixinTargetContext.getConstructor, since 1.46): the first with line
+        // numbers, the others left (Mixin warns of them); none with line numbers (a jar stripped of them): no initializers
+        MethodModel ctor = p.ctors.stream().filter(c -> c.code().isPresent()
+                && c.code().get().elementStream().anyMatch(e -> e instanceof LineNumber)).findFirst().orElse(null);
+        if (ctor == null) {
             return out;
         }
         boolean pastSuper = false;
         List<CodeElement> pending = null;
-        for (CodeElement e : p.ctors.getFirst().code().get()) {
+        for (CodeElement e : ctor.code().get()) {
             if (e instanceof LineNumber || e instanceof LocalVariable || e instanceof LocalVariableType || e instanceof LabelTarget) {
                 if (e instanceof LabelTarget && pending != null) {
                     problem(m, "its constructor branches: only plain first values for its fields translate");
@@ -1945,7 +1980,7 @@ final class Mixins {
             case "HEAD" -> List.of(0);
             case "TAIL", "RETURN" -> Frames.returns(tm);
             default -> {
-                Call c = call(value, Dig.strings(Dig.element(at, "target")).stream().findFirst().orElse(""),
+                Call c = call(value, Dig.atTarget(at),
                         Dig.intValue(Dig.element(at, "opcode"), -1), Dig.strings(Dig.element(at, "args")));
                 yield c == null || c.kind().equals("element") ? null
                         : Frames.calls(tm, c.kind(), c.owner(), c.name(), c.desc(), nth);
@@ -2009,7 +2044,7 @@ final class Mixins {
             }
         }
         String atValue = at == null ? "" : Dig.strings(Dig.element(at, "value")).stream().findFirst().orElse("");
-        String atTarget = at == null ? "" : Dig.strings(Dig.element(at, "target")).stream().findFirst().orElse("");
+        String atTarget = at == null ? "" : Dig.atTarget(at);
         String shift = at == null ? "" : Dig.enumValue(Dig.element(at, "shift"));
         int asked = at == null ? -1 : Dig.intValue(Dig.element(at, "ordinal"), -1);
         int opcode = at == null ? -1 : Dig.intValue(Dig.element(at, "opcode"), -1);
@@ -2195,7 +2230,8 @@ final class Mixins {
                         }
                         continue;
                     }
-                } else if (shift.equals("BY") && (atValue.equals("INVOKE") || atValue.equals("FIELD")) && kind.equals("Inject")
+                } else if (shift.equals("BY") && (atValue.equals("INVOKE") || atValue.equals("FIELD"))
+                        && (kind.equals("Inject") || kind.equals("ModifyVariable"))   // a local set there (since 1.46)
                         // a field's store, shift = BEFORE (since 1.42): the value stored, the instruction before it (Sodium's VertexSortingMixin)
                         || beforeStore) {
                     // some instructions off the call: the point RGCT names there
@@ -3295,6 +3331,9 @@ final class Mixins {
         String outer = self.contains("$") ? self.substring(0, self.lastIndexOf('$')) : null;
         if (outer != null && gone.containsKey(outer) && !classes.containsKey(entry) && !isMixin(cm)) {
             inner(entry, cm, outer);
+            if (classes.containsKey(entry)) {
+                return;             // what it reached of the mixin's it reaches through the graft now (its old pool stays)
+            }
         }
         for (PoolEntry pe : cm.constantPool()) {
             if (pe instanceof MemberRefEntry ref && gone.containsKey(ref.owner().asInternalName())) {
@@ -3318,8 +3357,10 @@ final class Mixins {
     /**
      * An inner class of a class mixin (an anonymous iterator, say), since 1.40: its outer object is the
      * game's object now, the graft's type, as Mixin retargets a mixin's inner classes to its target. So
-     * where it names the mixin's type, it names the graft's; the graft's code makes it with itself. One
-     * that reaches the mixin's instance members (its {@code this$0}'s fields or methods) isn't done yet.
+     * where it names the mixin's type, it names the graft's; the graft's code makes it with itself. What
+     * it reaches of the mixin's instance members (its {@code this$0}'s fields or methods) it reaches
+     * through the graft (since 1.46): a field by its limb or its accessors, a method by the graft's.
+     * A write of a {@code @Shadow} field the mixin itself never writes isn't done yet (no setter limb).
      */
     private void inner(String entry, ClassModel cm, String m) {
         String l = "L" + m + ";";
@@ -3337,6 +3378,8 @@ final class Mixins {
             return;
         }
         String gl = "L" + g + ";";
+        ClassDesc gd = ClassDesc.ofInternalName(g);
+        Map<String, String[]> members = graftMembers.getOrDefault(m, Map.of());
         java.util.function.UnaryOperator<String> d = x -> x.replace(l, gl);
         List<String> wrong = new ArrayList<>();
         byte[] out = cf.transformClass(cm, (cb, e) -> {
@@ -3345,6 +3388,21 @@ final class Mixins {
                         mm.flags().flagsMask(), mb -> mm.forEach(me -> {
                             if (me instanceof CodeModel code) {
                                 mb.transformCode(code, (b, ce) -> {
+                                    // the mixin's instance members, through its outer object: the graft's (since 1.46), as
+                                    // Mixin's copy of the inner class reaches the target's merged members
+                                    String[] to = switch (ce) {
+                                        case InvokeInstruction ii when ii.owner().asInternalName().equals(m) && ii.opcode() != Opcode.INVOKESTATIC
+                                                && !ii.name().equalsString("<init>") -> members.get("call:" + ii.name() + ii.type());
+                                        case FieldInstruction fi when fi.owner().asInternalName().equals(m) && fi.opcode() == Opcode.GETFIELD ->
+                                                members.get("get:" + fi.name());
+                                        case FieldInstruction fi when fi.owner().asInternalName().equals(m) && fi.opcode() == Opcode.PUTFIELD ->
+                                                members.get("put:" + fi.name());
+                                        default -> null;
+                                    };
+                                    if (to != null) {
+                                        b.invokeinterface(gd, to[0], MethodTypeDesc.ofDescriptor(to[1]));
+                                        return;
+                                    }
                                     switch (ce) {
                                         case InvokeInstruction ii when ii.owner().asInternalName().equals(m) && ii.opcode() != Opcode.INVOKESTATIC ->
                                                 wrong.add(dots(self) + ", an inner class of " + dots(m) + ", calls the mixin's " + ii.name() + ": not yet");

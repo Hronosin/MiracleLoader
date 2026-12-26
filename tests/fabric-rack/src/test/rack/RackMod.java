@@ -21,6 +21,7 @@ public final class RackMod implements ModInitializer {
         access.setMaker("bea");
         System.out.println("[rackmod] rack access: " + access.getMaker()
                 + ", peg " + ((RackDuck) rack).rackmod$peg());
+        System.out.println("[rackmod] rack hangs: " + ((RackDuck) rack).rackmod$hangAll() + ", pegs " + rack.pegs());
         try {
             Object ledger = Class.forName("test.shelf.Ledger").getConstructor().newInstance();
             System.out.println("[rackmod] ledger: " + ledger.getClass().getMethod("total").invoke(ledger)

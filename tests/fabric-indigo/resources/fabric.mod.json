@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "indigomod",
+  "version": "1.0.0",
+  "name": "Indigo Mod",
+  "entrypoints": {
+    "main": ["test.indigo.IndigoMod"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16"
+  }
+}

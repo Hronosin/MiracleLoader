@@ -61,6 +61,8 @@ final class Injects {
             wanted |= iface.startsWith("net/fabricmc/fabric/api/client/renderer/v1/") && p.namesUnder("client/renderer/v1/");
             // a mod passing a player (or a connection) where a PacketContextProvider goes names neither: the context is enough
             wanted |= iface.endsWith("/PacketContextProvider") && p.namesUnder("networking/v1/context/");
+            // a mod making attachment types has its sync predicates asked with the game's objects as targets
+            wanted |= iface.startsWith("net/fabricmc/fabric/api/attachment/v1/") && p.namesUnder("attachment/v1/");
             for (String m : members.getOrDefault(iface, Set.of())) {
                 String name = m.substring(0, m.indexOf(' '));
                 wanted |= p.calls(name) || p.declares(name, m.substring(m.indexOf(' ') + 1));

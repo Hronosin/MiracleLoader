@@ -4,6 +4,7 @@ import io.github.hronosin.miracle.Log;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -12,7 +13,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.chunk.ImposterProtoChunk;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
@@ -54,6 +57,10 @@ final class Worn {
     private static final Held<Data> ENTITIES = new Held<>();
     private static final Held<Data> BLOCKS = new Held<>();
     private static final Held<Realm> REALMS = new Held<>();
+    /** Chunks still being made; their values go to the chunk each becomes. */
+    private static final Held<Data> PROTOS = new Held<>();
+    /** A server's own values (the whole world's), kept like a level's. */
+    private static final Held<Realm> SERVERS = new Held<>();
     /** Holders whose shown values changed this tick: sent when it ends. */
     private static final Set<Object> PENDING = new LinkedHashSet<>();
 
@@ -64,6 +71,8 @@ final class Worn {
     private static final int BLOCK = 1;
     private static final int CHUNK = 2;
     private static final int LEVEL = 3;
+    private static final int GLOBAL = 4;
+    private static final String CLIENT_CONNECTION = "net.minecraft.client.multiplayer.ClientPacketListener";
 
     private Worn() {
     }
@@ -76,9 +85,15 @@ final class Worn {
                     + " classes to see which of its parts they use, and saw no Phylactery (or Attachments) in any."
                     + " Make attachments in your mod's own classes, and say depends = [\"" + MiracleToolChain.ID + "\"].");
         }
+        if (holder != null && holder.getClass().getName().equals(CLIENT_CONNECTION)) {
+            return Client.global(holder);   // by name: a server hasn't the class
+        }
         return switch (holder) {
             case null -> throw new IllegalArgumentException("An attachment needs a holder, not null");
             case Entity e -> of(ENTITIES, e, create);
+            case ImposterProtoChunk i -> data(i.getWrapped(), create);
+            case ProtoChunk p -> of(PROTOS, p, create);
+            case MinecraftServer server -> serverRealm(server).level;
             case BlockEntity b -> of(BLOCKS, b, create);
             case LevelChunk c -> {
                 Realm r = realm(c.getLevel());
@@ -87,7 +102,7 @@ final class Worn {
             }
             case Level l -> realm(l).level;
             default -> throw new IllegalArgumentException("A " + holder.getClass().getName() + " can't wear attachments:"
-                    + " entities, block entities, chunks and levels can");
+                    + " entities, block entities, chunks, levels and the server can");
         };
     }
 
@@ -197,6 +212,28 @@ final class Worn {
         return r;
     }
 
+    /** The server's own values; read from its books the first time (and written into them at every save). */
+    private static Realm serverRealm(MinecraftServer server) {
+        Realm r;
+        synchronized (SERVERS) {
+            r = SERVERS.get(server);
+            if (r == null) {
+                r = new Realm();
+                SERVERS.put(server, r);
+            }
+        }
+        int made = Phylactery.made;
+        if (r.seen != made && Sacristy.hasWorld()) {
+            synchronized (r) {
+                if (r.seen != made) {
+                    r.seen = made;
+                    bind(r, "server");   // attachments/server: no dimension's, theirs have a namespace
+                }
+            }
+        }
+        return r;
+    }
+
     /** {@code <world>/miracle/<mod id>/attachments/<namespace>/<path>.txt}, one per mod with saved attachments. */
     private static void bind(Realm r, String dimension) {
         String name = "attachments/" + dimension.replace(':', '/');
@@ -246,12 +283,21 @@ final class Worn {
     // --- a value changed ---------------------------------------------------------------------------
 
     static void changed(Object holder, Phylactery.Attachment<?> a) {
+        if (holder instanceof MinecraftServer) {
+            if (a.sync != Phylactery.Sync.NONE) {
+                synchronized (PENDING) {
+                    PENDING.add(holder);
+                }
+            }
+            return;
+        }
         Level level = switch (holder) {
             case Entity e -> e.level();
             case BlockEntity b -> b.getLevel();
+            case ImposterProtoChunk i -> i.getWrapped().getLevel();
             case LevelChunk c -> c.getLevel();
             case Level l -> l;
-            default -> null;
+            default -> null;   // a chunk still being made, a client's connection
         };
         if (level == null || level.isClientSide()) {
             return;   // a client's own value, or a block entity not placed yet
@@ -286,6 +332,20 @@ final class Worn {
 
     static void restored(Object from, Object to, boolean died) {
         copy(from, to, died);
+    }
+
+    /** A mob became another (a zombie drowned, a villager struck): as a death, the new one gets what survives one. */
+    static void converted(Object from, Object to) {
+        if (to != null) {
+            copy(from, to, true);
+        }
+    }
+
+    /** A chunk made: what it had while being made goes to it. */
+    static void chunkMade(Object proto, Object chunk) {
+        if (!(proto instanceof ImposterProtoChunk)) {
+            copy(proto, chunk, false);
+        }
     }
 
     static void paired(Object tracked, Object player) {
@@ -342,20 +402,22 @@ final class Worn {
     }
 
     private static void copy(Object from, Object to, boolean died) {
-        Data src = ENTITIES.get(from);
+        Data src = data(from, false);
         Map<String, Object> snapshot = Phylactery.newValues();
         if (src != null) {
             synchronized (src) {
                 snapshot.putAll(src.values);
             }
         }
-        Data dst = of(ENTITIES, to, !snapshot.isEmpty());
+        Data dst = data(to, !snapshot.isEmpty());
         if (dst == null) {
             return;
         }
+        List<Object[]> arrived = new ArrayList<>();
         synchronized (dst) {
-            Phylactery.copy(snapshot, dst.values, died);
+            Phylactery.copy(snapshot, dst.values, died, arrived);
         }
+        Phylactery.tell(to, arrived);
     }
 
     // --- showing -------------------------------------------------------------------------------------
@@ -382,12 +444,12 @@ final class Worn {
                             continue;
                         }
                         if (e instanceof ServerPlayer self) {
-                            send(self, entityRef(e), d, true);
+                            send(self, e, entityRef(e), d, true);
                         }
                         double range = Math.max(1, e.getType().clientTrackingRange()) * 16.0;
                         for (ServerPlayer p : level.players()) {
                             if (p != e && p.distanceToSqr(e) <= range * range) {
-                                send(p, entityRef(e), d, false);
+                                send(p, e, entityRef(e), d, false);
                             }
                         }
                     }
@@ -398,7 +460,7 @@ final class Worn {
                         Data d = BLOCKS.get(b);
                         if (d != null) {
                             for (ServerPlayer p : level.getChunkSource().chunkMap.getPlayers(new ChunkPos(b.getBlockPos().getX() >> 4, b.getBlockPos().getZ() >> 4), false)) {
-                                send(p, blockRef(level, b.getBlockPos()), d, false);
+                                send(p, b, blockRef(level, b.getBlockPos()), d, false);
                             }
                         }
                     }
@@ -409,14 +471,20 @@ final class Worn {
                         Data d = realm(level).chunks.get(pack(c.getPos()));
                         if (d != null) {
                             for (ServerPlayer p : level.getChunkSource().chunkMap.getPlayers(c.getPos(), false)) {
-                                send(p, chunkRef(level, c.getPos()), d, false);
+                                send(p, c, chunkRef(level, c.getPos()), d, false);
                             }
                         }
                     }
                     case ServerLevel level -> {
                         Data d = realm(level).level;
                         for (ServerPlayer p : level.players()) {
-                            send(p, levelRef(level), d, false);
+                            send(p, level, levelRef(level), d, false);
+                        }
+                    }
+                    case MinecraftServer server -> {
+                        Data d = serverRealm(server).level;
+                        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                            send(p, server, globalRef(), d, false);
                         }
                     }
                     default -> {
@@ -433,19 +501,26 @@ final class Worn {
         Entity e = TrackedEntity.of(tracked);
         Data d = e == null ? null : ENTITIES.get(e);
         if (d != null && shows(d)) {
-            send(player, entityRef(e), d, e == player);
+            send(player, e, entityRef(e), d, e == player);
         }
     }
 
-    /** A player joined, respawned or changed dimension: their own values, and the level's. */
+    /** A player joined, respawned or changed dimension: the server's values, the level's, and their own. */
     private static void arrived(ServerPlayer player, ServerLevel level) {
-        Data own = ENTITIES.get(player);
-        if (own != null && shows(own)) {
-            send(player, entityRef(player), own, true);
+        Realm sr;
+        synchronized (SERVERS) {
+            sr = SERVERS.get(level.getServer());
+        }
+        if (sr != null && shows(sr.level)) {
+            send(player, level.getServer(), globalRef(), sr.level, false);
         }
         Data lv = realm(level).level;
         if (shows(lv)) {
-            send(player, levelRef(level), lv, false);
+            send(player, level, levelRef(level), lv, false);
+        }
+        Data own = ENTITIES.get(player);
+        if (own != null && shows(own)) {
+            send(player, player, entityRef(player), own, true);
         }
     }
 
@@ -456,7 +531,7 @@ final class Worn {
         }
         Data d = realm(level).chunks.get(pack(chunk.getPos()));
         if (d != null && shows(d)) {
-            send(player, chunkRef(level, chunk.getPos()), d, false);
+            send(player, chunk, chunkRef(level, chunk.getPos()), d, false);
         }
         if (BLOCKS.isEmpty()) {
             return;
@@ -464,7 +539,7 @@ final class Worn {
         for (BlockEntity b : chunk.getBlockEntities().values()) {
             Data bd = BLOCKS.get(b);
             if (bd != null && shows(bd)) {
-                send(player, blockRef(level, b.getBlockPos()), bd, false);
+                send(player, b, blockRef(level, b.getBlockPos()), bd, false);
             }
         }
     }
@@ -475,10 +550,10 @@ final class Worn {
         }
     }
 
-    private static void send(ServerPlayer to, Scroll ref, Data d, boolean owner) {
+    private static void send(ServerPlayer to, Object holder, Scroll ref, Data d, boolean owner) {
         Page shown;
         synchronized (d) {
-            shown = Phylactery.shown(d.values, owner);
+            shown = Phylactery.shown(d.values, holder, to, owner);
         }
         if (TRACE) {
             Log.info("Phylactery: to " + to.getName().getString() + ": " + ref + " " + shown.toString().replace('\n', ';'));
@@ -507,6 +582,10 @@ final class Worn {
         return new Scroll().writeInt(LEVEL).writeString(dimension(level));
     }
 
+    private static Scroll globalRef() {
+        return new Scroll().writeInt(GLOBAL);
+    }
+
     /** A client: what the server shows, put where it belongs. */
     private static final class Client {
         /**
@@ -518,6 +597,13 @@ final class Worn {
         private static final int PATIENCE = 100;
 
         private record Waiting(int kind, int entity, long pos, String dim, String text, int[] ticks) {
+        }
+
+        /** The server's values as this client has them: one set per connection. */
+        private static final Held<Data> GLOBALS = new Held<>();
+
+        static Data global(Object connection) {
+            return of(GLOBALS, connection, true);
         }
 
         static void received(Scroll s) {
@@ -532,6 +618,8 @@ final class Worn {
                     pos = s.readLong();
                 }
                 case LEVEL -> dim = s.readString();
+                case GLOBAL -> {
+                }
                 default -> {
                     return;
                 }
@@ -575,17 +663,20 @@ final class Worn {
                 return false;
             }
             boolean here = w.dim() == null || w.dim().equals(dimension(level));
+            Object holder = switch (w.kind()) {
+                case ENTITY -> level.getEntity(w.entity());
+                case BLOCK -> here ? level.getBlockEntity(BlockPos.of(w.pos())) : null;
+                case CHUNK -> here ? level.getChunkSource().getChunk((int) (w.pos() >> 32), (int) w.pos(), false) : null;
+                case LEVEL -> here ? level : null;
+                case GLOBAL -> Minecraft.getInstance().getConnection();
+                default -> null;
+            };
             Data d = switch (w.kind()) {
-                case ENTITY -> {
-                    Entity e = level.getEntity(w.entity());
-                    yield e == null ? null : of(ENTITIES, e, true);
-                }
-                case BLOCK -> {
-                    BlockEntity b = here ? level.getBlockEntity(BlockPos.of(w.pos())) : null;
-                    yield b == null ? null : of(BLOCKS, b, true);
-                }
+                case ENTITY -> holder == null ? null : of(ENTITIES, holder, true);
+                case BLOCK -> holder == null ? null : of(BLOCKS, holder, true);
                 case CHUNK -> here ? realm(level).chunks.computeIfAbsent(w.pos(), k -> new Data()) : null;
                 case LEVEL -> here ? realm(level).level : null;
+                case GLOBAL -> holder == null ? null : global(holder);
                 default -> null;
             };
             if (d == null) {
@@ -596,8 +687,12 @@ final class Worn {
                 return false;
             }
             Page p = Page.parse(w.text(), "the server's attachments");
+            List<Object[]> arrived = new ArrayList<>();
             synchronized (d) {
-                Phylactery.received(d.values, p);
+                Phylactery.received(d.values, p, arrived);
+            }
+            if (holder != null) {
+                Phylactery.tell(holder, arrived);
             }
             if (TRACE && w.ticks()[0] > 0) {
                 Log.info("Phylactery: arrived after " + w.ticks()[0] + " ticks (kind " + w.kind() + ")");

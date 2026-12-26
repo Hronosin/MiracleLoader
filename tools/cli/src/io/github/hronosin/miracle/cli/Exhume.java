@@ -75,6 +75,7 @@ final class Exhume {
         try {
             List<Dig.Jar> all = new ArrayList<>();
             List<Path> jars = jars(args);
+            lingo = Lingo.scan(jars);
             // the other jars' classes in sight, as the translator has them in the game (since 1.44): a mixin into
             // another mod's class is judged against it, and one whose mod isn't here is said so
             Others others = game == null ? null : new Others(jars);
@@ -183,6 +184,62 @@ final class Exhume {
         print(jar, detail, indent, null);
     }
 
+    /** The language adapters of the jars given: which each mod's entrypoints name, and which mod brings each. */
+    private static Lingo lingo = new Lingo(Map.of(), Map.of());
+
+    /**
+     * Language adapters (since 1.46): an entrypoint's {@code "adapter"} (Fabric Language Kotlin's
+     * {@code "kotlin"}), and the mods that bring them ({@code "languageAdapters"}), among the jars given and those they nest.
+     */
+    record Lingo(Map<String, java.util.Set<String>> used, Map<String, String> provided) {
+        static Lingo scan(List<Path> jars) {
+            Map<String, java.util.Set<String>> used = new TreeMap<>();
+            Map<String, String> provided = new TreeMap<>();
+            for (Path p : jars) {
+                try {
+                    read(Files.readAllBytes(p), used, provided, 0);
+                } catch (IOException | RuntimeException e) {
+                    // said when it's dug
+                }
+            }
+            return new Lingo(used, provided);
+        }
+
+        private static void read(byte[] jar, Map<String, java.util.Set<String>> used, Map<String, String> provided, int depth)
+                throws IOException {
+            if (depth > 8) {
+                return;
+            }
+            try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(jar))) {
+                for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                    String n = e.getName();
+                    if (n.startsWith("META-INF/jars/") && n.endsWith(".jar")) {
+                        read(z.readAllBytes(), used, provided, depth + 1);
+                    } else if (n.equals("fabric.mod.json")) {
+                        Object mod = io.github.hronosin.miracle.opwgb.read.Json.parse(new String(z.readAllBytes(),
+                                java.nio.charset.StandardCharsets.UTF_8));
+                        String id = io.github.hronosin.miracle.opwgb.read.Json.str(mod, "id");
+                        if (id == null) {
+                            continue;
+                        }
+                        if (io.github.hronosin.miracle.opwgb.read.Json.get(mod, "languageAdapters") instanceof Map<?, ?> m) {
+                            m.keySet().forEach(k -> provided.putIfAbsent(String.valueOf(k), id));
+                        }
+                        if (io.github.hronosin.miracle.opwgb.read.Json.get(mod, "entrypoints") instanceof Map<?, ?> eps) {
+                            for (Object list : eps.values()) {
+                                for (Object v : io.github.hronosin.miracle.opwgb.read.Json.arr(list)) {
+                                    if (v instanceof Map<?, ?> m && m.get("adapter") instanceof String a && !a.equals("default")) {
+                                        used.computeIfAbsent(id, k -> new java.util.TreeSet<>()).add(a);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /** {@code given}: the mod ids of the jars given, when other jars are in sight: a mod it needs is said to be among them, or not. */
     static void print(Dig.Jar jar, boolean detail, String indent, java.util.Set<String> given) {
         long ok = jar.count(Dig.Verdict.OK);
@@ -248,6 +305,11 @@ final class Exhume {
                 mods.add(k);
             }
         });
+        for (String a : lingo.used().getOrDefault(jar.id(), java.util.Set.of())) {
+            String by = lingo.provided().get(a);
+            System.out.println(indent + "  language adapter " + a + ": " + (by != null ? by + "'s (here)"
+                    : "no mod given brings it (\"languageAdapters\"): without one, the game stops, as under Fabric (\"Could not find adapter\")"));
+        }
         if (!mods.isEmpty()) {
             System.out.println(indent + "  needs mods: " + String.join(", ", given == null ? mods
                     : mods.stream().map(m -> m + (given.contains(m) ? " (here)" : " (not here)")).toList()));

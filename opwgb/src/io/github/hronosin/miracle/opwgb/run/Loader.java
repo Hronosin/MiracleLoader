@@ -33,8 +33,11 @@ public final class Loader implements FabricLoader {
     private final List<Entry> entries = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final Map<String, Object> made = new ConcurrentHashMap<>();
 
-    /** One entrypoint of a translated mod's fabric.mod.json: {@code key} (main, client, modmenu...) and what it names. */
-    record Entry(String modId, String key, String value, ClassLoader loader) {
+    /**
+     * One entrypoint of a translated mod's fabric.mod.json: {@code key} (main, client, modmenu...),
+     * what it names, and the language adapter that makes it ({@code "default"}, or one a mod brings: {@link Adapters}).
+     */
+    record Entry(String modId, String key, String value, String adapter, ClassLoader loader) {
     }
 
     private Loader() {
@@ -290,17 +293,64 @@ public final class Loader implements FabricLoader {
     }
 
     /** A translated mod's entrypoint, from its plan, for {@link #getEntrypoints} to make when asked. */
-    void entry(String modId, String key, String value, ClassLoader loader) {
-        entries.add(new Entry(modId, key, value, loader));
+    void entry(String modId, String key, String value, String adapter, ClassLoader loader) {
+        entries.add(new Entry(modId, key, value, adapter, loader));
+    }
+
+    private volatile boolean adaptersChecked;
+
+    /**
+     * Before the first entrypoint is made (every mod's own transform() done, so every entrypoint
+     * known): the language adapters made, and each entrypoint's there, as Fabric Loader checks
+     * them while it sets up the mods ("Could not find adapter"), so the game stops before it starts.
+     */
+    void adaptersChecked() {
+        if (adaptersChecked) {
+            return;
+        }
+        adaptersChecked = true;
+        for (Entry e : entries) {
+            Adapters.of(e.adapter(), e.modId());
+        }
+    }
+
+    /** What a mod's fabric.mod.json says for {@code key} (null for none, or for a mod that isn't Fabric's). */
+    Object fabricJson(String modId, String key) {
+        return Mods.get(modId).map(m -> ((Container) container(m)).get(key)).orElse(null);
     }
 
     @Override
     public <T> List<T> getEntrypoints(String key, Class<T> type) {
+        // as Fabric's EntrypointStorage.getEntrypoints: every one made; the first that can't be is thrown
+        // once all are tried, the others' failures suppressed in it
         List<T> out = new ArrayList<>();
-        getEntrypointContainers(key, type).forEach(c -> out.add(c.getEntrypoint()));
+        net.fabricmc.loader.api.EntrypointException failed = null;
+        for (Entry e : entries) {
+            if (!e.key().equals(key)) {
+                continue;
+            }
+            try {
+                out.add(make(e, type));
+            } catch (RuntimeException | LinkageError ex) {
+                if (failed == null) {
+                    failed = new net.fabricmc.loader.api.EntrypointException(key, e.modId(), ex);
+                } else {
+                    failed.addSuppressed(ex);
+                }
+            }
+        }
+        if (failed != null) {
+            throw failed;
+        }
         return out;
     }
 
+    /**
+     * As Fabric's (since 1.46): each container makes its entrypoint when {@link
+     * net.fabricmc.loader.api.entrypoint.EntrypointContainer#getEntrypoint() getEntrypoint()} is
+     * first called (Fabric's EntrypointContainerImpl), not here, so a mod that asks every mod's
+     * containers for a key and takes only some (its own, say) makes only those.
+     */
     @Override
     public <T> List<net.fabricmc.loader.api.entrypoint.EntrypointContainer<T>> getEntrypointContainers(String key, Class<T> type) {
         List<net.fabricmc.loader.api.entrypoint.EntrypointContainer<T>> out = new ArrayList<>();
@@ -308,16 +358,19 @@ public final class Loader implements FabricLoader {
             if (!e.key().equals(key)) {
                 continue;
             }
-            T instance;
-            try {
-                instance = make(e, type);
-            } catch (RuntimeException | LinkageError ex) {
-                throw new net.fabricmc.loader.api.EntrypointException(key, e.modId(), ex);
-            }
             ModContainer provider = getModContainer(e.modId()).orElse(null);
             out.add(new net.fabricmc.loader.api.entrypoint.EntrypointContainer<>() {
+                private T instance;
+
                 @Override
-                public T getEntrypoint() {
+                public synchronized T getEntrypoint() {
+                    if (instance == null) {
+                        try {
+                            instance = make(e, type);
+                        } catch (RuntimeException | LinkageError ex) {
+                            throw new net.fabricmc.loader.api.EntrypointException(key, e.modId(), ex);
+                        }
+                    }
                     return instance;
                 }
 
@@ -341,6 +394,9 @@ public final class Loader implements FabricLoader {
      * class's instance).
      */
     <T> T make(Entry e, Class<T> type) {
+        if (!e.adapter().equals("default")) {
+            return adapted(e, type);
+        }
         String value = e.value();
         int sep = value.indexOf("::");
         String cls = sep < 0 ? value : value.substring(0, sep);
@@ -355,6 +411,10 @@ public final class Loader implements FabricLoader {
                     f.setAccessible(true);
                     return type.cast(f.get(null));
                 }
+            }
+            if (!type.isInterface()) {
+                // Fabric's DefaultLanguageAdapter, after the fields, before the methods (since 1.46)
+                throw new IllegalStateException("Cannot proxy method " + value + " to non-interface type " + type.getName() + "!");
             }
             java.lang.reflect.Method found = null;
             for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
@@ -377,6 +437,30 @@ public final class Loader implements FabricLoader {
         } catch (ReflectiveOperationException ex) {
             throw new IllegalStateException("OPWGB: " + e.modId() + "'s " + e.key() + " entrypoint " + value + " can't be made", ex);
         }
+    }
+
+    /**
+     * An entrypoint a mod's language adapter makes: its {@code create(mod, value, type)}, once for
+     * each entrypoint and type, as Fabric's {@code EntrypointStorage.NewEntry} keeps what it made.
+     */
+    private <T> T adapted(Entry e, Class<T> type) {
+        String k = e.adapter() + "\0" + e.modId() + "\0" + e.key() + "\0" + e.value() + "\0" + type.getName();
+        Object o = made.get(k);
+        if (o == null) {
+            net.fabricmc.loader.api.LanguageAdapter a = Adapters.of(e.adapter(), e.modId());
+            ModContainer mod = getModContainer(e.modId()).orElseThrow();
+            try {
+                o = a.create(mod, e.value(), type);
+            } catch (net.fabricmc.loader.api.LanguageAdapterException ex) {
+                throw new IllegalStateException("OPWGB: " + e.modId() + "'s " + e.key() + " entrypoint " + e.value()
+                        + " can't be made by its language adapter '" + e.adapter() + "'", ex);
+            }
+            Object had = made.putIfAbsent(k, o);
+            if (had != null) {
+                o = had;
+            }
+        }
+        return type.cast(o);
     }
 
     private Object instance(String modId, Class<?> c) throws ReflectiveOperationException {

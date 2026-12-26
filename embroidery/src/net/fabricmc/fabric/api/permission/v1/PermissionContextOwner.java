@@ -1,32 +1,44 @@
 package net.fabricmc.fabric.api.permission.v1;
 
-import net.minecraft.commands.CommandSourceStack;
+import io.github.hronosin.miracle.embroidery.Warrants;
+import net.fabricmc.fabric.api.util.TriState;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.permissions.Permission;
 import net.minecraft.server.permissions.PermissionLevel;
-import net.minecraft.server.permissions.PermissionSet;
-import net.minecraft.world.entity.player.Player;
 
 /**
- * Fabric API's permission checks on whoever may hold permissions (an entity, a command source;
- * Embroidery makes them implement it). Without a permissions mod to ask, as under Fabric with none,
- * each node answers its default: the vanilla level, or the value given. Permission nodes, contexts
- * and their events aren't stitched yet.
+ * Whoever may hold permissions, as Fabric API's: entities, command sources and (26.4) parse
+ * contexts implement it (Embroidery makes them). Each check asks {@link PermissionEvents#ON_REQUEST};
+ * with no permissions mod answering, the default given is the answer, as under Fabric with none.
  */
 public interface PermissionContextOwner {
 
-    /** Whether this has {@code node}; with nobody to ask, whether it has {@code level}, as vanilla says. */
-    default boolean checkPermission(Identifier node, PermissionLevel level) {
-        PermissionSet set = switch (this) {
-            case Player p -> p.permissions();
-            case CommandSourceStack s -> s.permissions();
-            default -> PermissionSet.NO_PERMISSIONS;
-        };
-        return level == PermissionLevel.ALL || set.hasPermission(new Permission.HasCommandLevel(level));
+    /** This one's context: an entity's, a command source's, a parse context's. */
+    default PermissionContext getPermissionContext() {
+        return Warrants.contextOf(this);
     }
 
-    /** Whether this has {@code node}; with nobody to ask, {@code fallback}. */
-    default boolean checkPermission(Identifier node, boolean fallback) {
-        return fallback;
+    default TriState checkPermission(Identifier permission) {
+        Boolean value = checkPermission(PermissionNode.of(permission));
+        return TriState.of(value);
+    }
+
+    default boolean checkPermission(Identifier permission, boolean fallback) {
+        Boolean value = checkPermission(PermissionNode.of(permission));
+        return value != null ? value : fallback;
+    }
+
+    /** Whether this has {@code permission}; nobody answering, whether its level is {@code level} or above. */
+    default boolean checkPermission(Identifier permission, PermissionLevel level) {
+        PermissionLevel own = getPermissionContext().permissionLevel();
+        return checkPermission(PermissionNode.of(permission), own.isEqualOrHigherThan(level));
+    }
+
+    default <T> T checkPermission(PermissionNode<T> node) {
+        return checkPermission(node, null);
+    }
+
+    default <T> T checkPermission(PermissionNode<T> node, T fallback) {
+        T value = PermissionEvents.ON_REQUEST.invoker().handlePermissionRequest(getPermissionContext(), node);
+        return value != null ? value : fallback;
     }
 }

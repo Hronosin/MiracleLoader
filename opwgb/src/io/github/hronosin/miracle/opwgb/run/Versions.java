@@ -46,6 +46,18 @@ public final class Versions {
         return new Sem(text, c, m.group(3), m.group(4), wild);
     }
 
+    /**
+     * The first version of these numbers, before any of their prereleases ({@code 1.3.0-}): where a
+     * range ends ({@code ~1.2} is below 1.3's), as Fabric's predicates make it.
+     */
+    public static SemanticVersion lowest(int[] parts) {
+        StringBuilder b = new StringBuilder();
+        for (int p : parts) {
+            b.append(b.isEmpty() ? "" : ".").append(p);
+        }
+        return new Sem(b + "-", parts.clone(), "", null, false);
+    }
+
     /** {@code text} as a version, as written if it isn't one Fabric would read. */
     static Version of(String text) {
         try {

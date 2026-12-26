@@ -965,6 +965,50 @@ net/fabricmc/fabric/api/tag/convention/v2/TagUtil static field C_TAG_NAMESPACE L
 net/fabricmc/fabric/api/tag/convention/v2/TagUtil static field FABRIC_TAG_NAMESPACE Ljava/lang/String;
 net/fabricmc/fabric/api/tag/convention/v2/TagUtil static isIn(Lnet/minecraft/core/RegistryAccess;Lnet/minecraft/tags/TagKey;Ljava/lang/Object;)Z
 net/fabricmc/fabric/api/tag/convention/v2/TagUtil static isIn(Lnet/minecraft/tags/TagKey;Ljava/lang/Object;)Z
+== fabric-data-attachment-api-v1 2.2.55+d014d2f6ed (Fabric API 0.170.0+26.4.1)
+net/fabricmc/fabric/api/attachment/v1/AttachmentRegistry class
+net/fabricmc/fabric/api/attachment/v1/AttachmentRegistry static builder()Lnet/fabricmc/fabric/api/attachment/v1/AttachmentRegistry$Builder;
+net/fabricmc/fabric/api/attachment/v1/AttachmentRegistry static create(Lnet/minecraft/resources/Identifier;)Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;
+net/fabricmc/fabric/api/attachment/v1/AttachmentRegistry static create(Lnet/minecraft/resources/Identifier;Ljava/util/function/Consumer;)Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;
+net/fabricmc/fabric/api/attachment/v1/AttachmentRegistry static createDefaulted(Lnet/minecraft/resources/Identifier;Ljava/util/function/Supplier;)Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;
+net/fabricmc/fabric/api/attachment/v1/AttachmentRegistry static createPersistent(Lnet/minecraft/resources/Identifier;Lcom/mojang/serialization/Codec;)Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;
+net/fabricmc/fabric/api/attachment/v1/AttachmentRegistry$Builder buildAndRegister(Lnet/minecraft/resources/Identifier;)Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;
+net/fabricmc/fabric/api/attachment/v1/AttachmentRegistry$Builder class
+net/fabricmc/fabric/api/attachment/v1/AttachmentRegistry$Builder copyOnDeath()Lnet/fabricmc/fabric/api/attachment/v1/AttachmentRegistry$Builder;
+net/fabricmc/fabric/api/attachment/v1/AttachmentRegistry$Builder initializer(Ljava/util/function/Supplier;)Lnet/fabricmc/fabric/api/attachment/v1/AttachmentRegistry$Builder;
+net/fabricmc/fabric/api/attachment/v1/AttachmentRegistry$Builder persistent(Lcom/mojang/serialization/Codec;)Lnet/fabricmc/fabric/api/attachment/v1/AttachmentRegistry$Builder;
+net/fabricmc/fabric/api/attachment/v1/AttachmentRegistry$Builder syncWith(Lnet/minecraft/network/codec/StreamCodec;Lnet/fabricmc/fabric/api/attachment/v1/AttachmentSyncPredicate;)Lnet/fabricmc/fabric/api/attachment/v1/AttachmentRegistry$Builder;
+net/fabricmc/fabric/api/attachment/v1/AttachmentRegistry$Builder syncWith(Lnet/minecraft/network/codec/StreamCodec;Lnet/fabricmc/fabric/api/attachment/v1/AttachmentSyncPredicate;I)Lnet/fabricmc/fabric/api/attachment/v1/AttachmentRegistry$Builder;
+net/fabricmc/fabric/api/attachment/v1/AttachmentSyncPredicate class
+net/fabricmc/fabric/api/attachment/v1/AttachmentSyncPredicate static all()Lnet/fabricmc/fabric/api/attachment/v1/AttachmentSyncPredicate;
+net/fabricmc/fabric/api/attachment/v1/AttachmentSyncPredicate static allButTarget()Lnet/fabricmc/fabric/api/attachment/v1/AttachmentSyncPredicate;
+net/fabricmc/fabric/api/attachment/v1/AttachmentSyncPredicate static targetOnly()Lnet/fabricmc/fabric/api/attachment/v1/AttachmentSyncPredicate;
+net/fabricmc/fabric/api/attachment/v1/AttachmentTarget class
+net/fabricmc/fabric/api/attachment/v1/AttachmentTarget getAttached(Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;)Ljava/lang/Object;
+net/fabricmc/fabric/api/attachment/v1/AttachmentTarget getAttachedOrCreate(Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;)Ljava/lang/Object;
+net/fabricmc/fabric/api/attachment/v1/AttachmentTarget getAttachedOrCreate(Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;Ljava/util/function/Supplier;)Ljava/lang/Object;
+net/fabricmc/fabric/api/attachment/v1/AttachmentTarget getAttachedOrElse(Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;Ljava/lang/Object;)Ljava/lang/Object;
+net/fabricmc/fabric/api/attachment/v1/AttachmentTarget getAttachedOrGet(Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;Ljava/util/function/Supplier;)Ljava/lang/Object;
+net/fabricmc/fabric/api/attachment/v1/AttachmentTarget getAttachedOrSet(Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;Ljava/lang/Object;)Ljava/lang/Object;
+net/fabricmc/fabric/api/attachment/v1/AttachmentTarget getAttachedOrThrow(Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;)Ljava/lang/Object;
+net/fabricmc/fabric/api/attachment/v1/AttachmentTarget hasAttached(Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;)Z
+net/fabricmc/fabric/api/attachment/v1/AttachmentTarget modifyAttached(Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;Ljava/util/function/UnaryOperator;)Ljava/lang/Object;
+net/fabricmc/fabric/api/attachment/v1/AttachmentTarget onAttachedSet(Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;)Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/attachment/v1/AttachmentTarget removeAttached(Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;)Ljava/lang/Object;
+net/fabricmc/fabric/api/attachment/v1/AttachmentTarget setAttached(Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;Ljava/lang/Object;)Ljava/lang/Object;
+net/fabricmc/fabric/api/attachment/v1/AttachmentTarget static field NBT_ATTACHMENT_KEY Ljava/lang/String;
+net/fabricmc/fabric/api/attachment/v1/AttachmentTarget$OnAttachedSet class
+net/fabricmc/fabric/api/attachment/v1/AttachmentTarget$OnAttachedSet onAttachedSet(Ljava/lang/Object;Ljava/lang/Object;)V
+net/fabricmc/fabric/api/attachment/v1/AttachmentType class
+net/fabricmc/fabric/api/attachment/v1/AttachmentType copyOnDeath()Z
+net/fabricmc/fabric/api/attachment/v1/AttachmentType identifier()Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/attachment/v1/AttachmentType initializer()Ljava/util/function/Supplier;
+net/fabricmc/fabric/api/attachment/v1/AttachmentType isPersistent()Z
+net/fabricmc/fabric/api/attachment/v1/AttachmentType isSynced()Z
+net/fabricmc/fabric/api/attachment/v1/AttachmentType persistenceCodec()Lcom/mojang/serialization/Codec;
+net/fabricmc/fabric/api/attachment/v1/GlobalAttachments class
+net/fabricmc/fabric/api/attachment/v1/GlobalAttachmentsProvider class
+net/fabricmc/fabric/api/attachment/v1/GlobalAttachmentsProvider globalAttachments()Lnet/fabricmc/fabric/api/attachment/v1/GlobalAttachments;
 == fabric-entity-events-v1 6.0.12+d014d2f6ed (Fabric API 0.170.0+26.4.1)
 net/fabricmc/fabric/api/entity/event/v1/EntityElytraEvents class
 net/fabricmc/fabric/api/entity/event/v1/EntityElytraEvents static field ALLOW Lnet/fabricmc/fabric/api/event/Event;

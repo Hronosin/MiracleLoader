@@ -10,3 +10,5 @@ fabric-rendering-fluids-v1
 fabric-item-api-v1
 fabric-convention-tags-v2
 fabric-screen-api-v1
+fabric-permission-api-v1
+fabric-data-attachment-api-v1

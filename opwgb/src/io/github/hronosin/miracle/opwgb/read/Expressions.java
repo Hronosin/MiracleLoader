@@ -427,7 +427,8 @@ public final class Expressions {
                 local = an.annotation();
             }
         }
-        out.put(id, new Def(Dig.strings(Dig.element(a, "method")), Dig.strings(Dig.element(a, "field")), types, local));
+        out.put(id, new Def(Dig.strings(Dig.element(a, "method")).stream().map(Dig::target).toList(),
+                Dig.strings(Dig.element(a, "field")).stream().map(Dig::target).toList(), types, local));
     }
 
     /** The handler's expressions ({@code @Expression}, one or more). */
@@ -576,7 +577,7 @@ public final class Expressions {
                     }
                     case StackInstruction si -> {
                         switch (si.opcode()) {
-                            case DUP -> stack.push(stack.peek());
+                            case DUP -> stack.push(stack.element());     // none: a jump's stack (since 1.46)
                             case POP -> {
                                 Node x = stack.pop();
                                 if (x.kind().equals("call")) {

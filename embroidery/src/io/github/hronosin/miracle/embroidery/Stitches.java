@@ -117,6 +117,8 @@ final class Stitches {
         contents(rgct, p, done);
         transfer(rgct, p, done);
         items(rgct, p, client, done);
+        permissions(rgct, p, client, done);
+        attachments(rgct, p, client, done);
         if (p.names("resource/v1/ResourceLoader")) {
             if (client) {
                 rgct.target("net.minecraft.server.packs.resources.ReloadableResourceManager")
@@ -642,6 +644,109 @@ final class Stitches {
         if (p.names(ch, "CHUNK_LOAD") || p.names(ch, "CHUNK_UNLOAD") || blockEntities) {
             did.add("client chunks");
         }
+    }
+
+    /**
+     * fabric-data-attachment-api-v1 (Pockets): saved where Fabric's mixins save them, in Fabric's codecs and key;
+     * the rest (holding, copying, showing) is MiracleToolChain's attachments'.
+     */
+    private static void attachments(Rgct rgct, Pattern p, boolean client, List<String> done) {
+        if (!p.namesUnder("attachment/v1/")) {
+            return;
+        }
+        String entity = "net.minecraft.world.entity.Entity";
+        String in = "(Lnet/minecraft/world/level/storage/ValueInput;)V";
+        String out = "(Lnet/minecraft/world/level/storage/ValueOutput;)V";
+        rgct.target(entity).method("saveWithoutId", out)
+                .interceptCall(Rgct.call(entity, "addAdditionalSaveData", out), ctx -> Pockets.write(ctx.self(), ctx.arg(0)));
+        rgct.target(entity).method("load", in)
+                .interceptCall(Rgct.call(entity, "readAdditionalSaveData", in), ctx -> Pockets.read(ctx.self(), ctx.arg(0)));
+        String be = "net.minecraft.world.level.block.entity.BlockEntity";
+        rgct.target(be).method("loadWithComponents", in).interceptReturn(ctx -> Pockets.read(ctx.self(), ctx.arg(0)));
+        rgct.target(be).method("saveWithoutMetadata", out).interceptReturn(ctx -> Pockets.write(ctx.self(), ctx.arg(0)));
+        rgct.target("net.minecraft.world.level.block.entity.BannerBlockEntity").method("getUpdateTag")
+                .interceptReturn(ctx -> Pockets.bannerTag(ctx.returnValue()));
+        String scd = "net.minecraft.world.level.chunk.storage.SerializableChunkData";
+        rgct.target(scd).method("parse", "(Lnet/minecraft/world/level/LevelHeightAccessor;Lnet/minecraft/world/level/chunk/PalettedContainerFactory;"
+                        + "Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/world/level/chunk/storage/SerializableChunkData;")
+                .interceptReturn(ctx -> Pockets.chunkParsed(ctx.returnValue(), ctx.arg(2)));
+        rgct.target(scd).method("read", "(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/ai/village/poi/PoiManager;"
+                        + "Lnet/minecraft/world/level/chunk/storage/RegionStorageInfo;Lnet/minecraft/world/level/ChunkPos;)"
+                        + "Lnet/minecraft/world/level/chunk/ProtoChunk;")
+                .interceptReturn(ctx -> Pockets.chunkRead(ctx.self(), ctx.arg(0), ctx.returnValue()));
+        rgct.target(scd).method("copyOf", "(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/chunk/ChunkAccess;)"
+                        + "Lnet/minecraft/world/level/chunk/storage/SerializableChunkData;")
+                .interceptReturn(ctx -> Pockets.chunkCopied(ctx.arg(0), ctx.arg(1), ctx.returnValue()));
+        rgct.target(scd).method("write", "()Lnet/minecraft/nbt/CompoundTag;")
+                .interceptReturn(ctx -> Pockets.chunkWritten(ctx.self(), ctx.returnValue()));
+        rgct.target("net.minecraft.server.level.ServerLevel").method("<init>").interceptReturn(ctx -> Pockets.levelMade(ctx.self()));
+        rgct.target("net.minecraft.server.MinecraftServer").method("<init>").interceptReturn(ctx -> Pockets.serverMade(ctx.self()));
+        // a /data command's change: told and shown as sets, as Fabric's data accessor mixins
+        rgct.target("net.minecraft.server.commands.data.EntityDataAccessor").method("setData", "(Lnet/minecraft/nbt/CompoundTag;)V")
+                .wrapVoid(Rgct.call(entity, "load", in), (Object self, Object input, Redirect.Do2<Object, Object> load) ->
+                        Pockets.applyDataChange(self, input, () -> load.call(self, input)));
+        rgct.target("net.minecraft.server.commands.data.BlockDataAccessor").method("setData", "(Lnet/minecraft/nbt/CompoundTag;)V")
+                .wrapVoid(Rgct.call(be, "loadWithComponents", in), (Object self, Object input, Redirect.Do2<Object, Object> load) ->
+                        Pockets.applyDataChange(self, input, () -> load.call(self, input)));
+        // an old world's level attachments move where 26.x keeps saved data (Fabric's DimensionStorageFileFix mixin)
+        String ops = "net.minecraft.util.filefix.operations.FileFixOperations";
+        rgct.target("net.minecraft.util.filefix.fixes.DimensionStorageFileFix").method("makeFixer", "()V")
+                .wrap(Rgct.call(ops, "applyInFolders", "(Lnet/minecraft/util/filefix/access/FileRelation;Ljava/util/List;)"
+                                + "Lnet/minecraft/util/filefix/operations/ApplyInFolders;").encore(1),
+                        (Object relation, Object list, Redirect.Call2<Object, Object, Object> apply) -> apply.call(relation, Pockets.withMove(list)));
+        // saved data with no data fixes (Fabric's own, a null DataFixTypes) read as it is (fabric-object-builder-api-v1's SavedDataStorageMixin)
+        rgct.target("net.minecraft.world.level.storage.SavedDataStorage")
+                .method("readTagFromDisk", "(Ljava/nio/file/Path;Lnet/minecraft/util/datafix/DataFixTypes;I)Lnet/minecraft/nbt/CompoundTag;")
+                .wrap(Rgct.call("net.minecraft.util.datafix.DataFixTypes", "update",
+                                "(Lcom/mojang/datafixers/DataFixer;Lnet/minecraft/nbt/CompoundTag;II)Lnet/minecraft/nbt/CompoundTag;"),
+                        (Object types, Object fixer, Object tag, Object from, Object to, Redirect.Call5<Object, Object, Object, Object, Object, Object> update) ->
+                                types == null ? tag : update.call(types, fixer, tag, from, to));
+        if (client) {
+            // the client's new player gets the old one's (Fabric's ClientPacketListener mixin)
+            rgct.target("net.minecraft.client.multiplayer.ClientPacketListener")
+                    .method("handleRespawn", "(Lnet/minecraft/network/protocol/game/ClientboundRespawnPacket;)V")
+                    .atHead(self -> Pockets.Client.respawning())
+                    .interceptReturn(ctx -> Pockets.Client.respawned(ctx.arg(0)));
+        }
+        done.add("attachments");
+    }
+
+    /** fabric-permission-api-v1: a command source's type and uuid kept from its first, as Fabric's CommandSourceStack mixin. */
+    private static void permissions(Rgct rgct, Pattern p, boolean client, List<String> done) {
+        if (!p.namesUnder("permission/v1/")) {
+            return;
+        }
+        String css = "net.minecraft.commands.CommandSourceStack";
+        String vec3 = "Lnet/minecraft/world/phys/Vec3;";
+        rgct.target(css).method("<init>", "(Lnet/minecraft/commands/CommandSource;" + vec3 + "Lnet/minecraft/world/phys/Vec2;"
+                        + "Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/server/permissions/PermissionSet;"
+                        + "Lnet/minecraft/commands/CommandSourceStack$NamesProvider;Lnet/minecraft/server/MinecraftServer;"
+                        + "Lnet/minecraft/world/entity/Entity;ZLnet/minecraft/commands/CommandResultCallback;"
+                        + "Lnet/minecraft/commands/arguments/EntityAnchorArgument$Anchor;Lnet/minecraft/commands/CommandSigningContext;"
+                        + "Lnet/minecraft/util/TaskChainer;)V")
+                .interceptReturn(ctx -> Warrants.made(ctx.self(), ctx.arg(7)));
+        String r = ")Lnet/minecraft/commands/CommandSourceStack;";
+        for (String[] with : new String[][]{
+                {"withSource", "(Lnet/minecraft/commands/CommandSource;"},
+                {"withEntity", "(Lnet/minecraft/world/entity/Entity;"},
+                {"withPosition", "(" + vec3},
+                {"withRotation", "(Lnet/minecraft/world/phys/Vec2;"},
+                {"withCallback", "(Lnet/minecraft/commands/CommandResultCallback;"},
+                {"withCallback", "(Lnet/minecraft/commands/CommandResultCallback;Ljava/util/function/BinaryOperator;"},
+                {"withSuppressedOutput", "("},
+                {"withPermission", "(Lnet/minecraft/server/permissions/PermissionSet;"},
+                {"withMaximumPermission", "(Lnet/minecraft/server/permissions/PermissionSet;"},
+                {"withAnchor", "(Lnet/minecraft/commands/arguments/EntityAnchorArgument$Anchor;"},
+                {"withLevel", "(Lnet/minecraft/server/level/ServerLevel;"},
+                {"withSigningContext", "(Lnet/minecraft/commands/CommandSigningContext;Lnet/minecraft/util/TaskChainer;"}}) {
+            rgct.target(css).method(with[0], with[1] + r).interceptReturn(ctx -> Warrants.copied(ctx.self(), ctx.returnValue()));
+        }
+        permissionsVersioned(rgct, client);
+        done.add("permissions");
+    }
+
+    /** What only some versions have (26.4's parse contexts and CommandBox): its fallback. */
+    static void permissionsVersioned(Rgct rgct, boolean client) {
     }
 
     private static void players(Rgct rgct, Pattern p, boolean client, List<String> done) {

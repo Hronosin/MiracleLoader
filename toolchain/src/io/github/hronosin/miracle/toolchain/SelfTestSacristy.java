@@ -291,14 +291,14 @@ final class SelfTestSacristy {
                             && Phylactery.keep(mistyped, null).getString(faith.id).equals("three"));
 
             check.accept("attachments: others see synced values only, the owner their own too",
-                    Phylactery.shown(worn, false).keys().equals(java.util.Set.of(faith.id))
-                            && Phylactery.shown(worn, true).keys().equals(java.util.Set.of(faith.id, secret.id)));
+                    Phylactery.shown(worn, null, null, false).keys().equals(java.util.Set.of(faith.id))
+                            && Phylactery.shown(worn, null, null, true).keys().equals(java.util.Set.of(faith.id, secret.id)));
 
             Map<String, Object> portal = Phylactery.newValues();
             portal.put(fleeting.id, "brought by the saved data");
-            Phylactery.copy(worn, portal, false);
+            Phylactery.copy(worn, portal, false, new java.util.ArrayList<>());
             Map<String, Object> reborn = Phylactery.newValues();
-            Phylactery.copy(worn, reborn, true);
+            Phylactery.copy(worn, reborn, true, new java.util.ArrayList<>());
             check.accept("attachments: through a portal, all but NEVER", portal.containsKey(faith.id) && portal.containsKey(vigil.id)
                     && portal.containsKey(secret.id) && !portal.containsKey(fleeting.id) && portal.containsKey("gone:mana"));
             check.accept("attachments: through death, only what's kept on death", reborn.keySet()
@@ -307,10 +307,10 @@ final class SelfTestSacristy {
             Map<String, Object> client = Phylactery.newValues();
             client.put(faith.id, 1);
             client.put(fleeting.id, "the client's own");
-            Phylactery.received(client, Page.parse("int selftest:faith = 5\nint other:unknown = 1", "server"));
+            Phylactery.received(client, Page.parse("int selftest:faith = 5\nint other:unknown = 1", "server"), new java.util.ArrayList<>());
             Map<String, Object> cleared = Phylactery.newValues();
             cleared.put(faith.id, 5);
-            Phylactery.received(cleared, new Page());
+            Phylactery.received(cleared, new Page(), new java.util.ArrayList<>());
             check.accept("attachments: a client takes what's shown, keeps its own, ignores the unknown",
                     client.get(faith.id).equals(5) && client.get(fleeting.id).equals("the client's own")
                             && !client.containsKey("other:unknown") && cleared.isEmpty());

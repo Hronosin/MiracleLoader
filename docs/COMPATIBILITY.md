@@ -68,6 +68,11 @@ Each checked on its own on a 26.4.1 client with the bench's mods (a world made, 
 | Sodium Extra | 0.9.10 | 1.43 | With Sodium: all 49 of its mixins, Sodium's classes' too |
 | Iris | 1.12.5 | 1.43 | With Sodium and Sodium Extra, shaders off: the world drawn through its pipeline and Sodium's, its formats added to the game's |
 | Reese's Sodium Options | 2.2.9 | 1.44 | With Sodium: Sodium's video settings open as its menu, drawn as on Fabric |
+| Fabric Language Kotlin | 1.14.4+kotlin.2.5.0 | 1.46 | A library: its language adapter makes Kotlin mods' entrypoints (`"adapter": "kotlin"`), its Kotlin libraries (stdlib, reflect, coroutines, serialization, datetime, io, atomicfu) let out as Fabric lets them out |
+| Zoomify | 2.17.2 | 1.46 | With YACL and Fabric Language Kotlin: its zoom key held, the camera's field of view from 70 down to 17.5 (4x) and back, its state the same as on Fabric; the held view the same pixel for pixel; `/zoomify` opens its YACL settings screen |
+| Veinminer (and its client part) | 2.14.1 | 1.46 | With Fabric Language Kotlin: its key held, one iron ore mined breaks the vein of six (an ore apart stays), six raw iron dropped, the pickaxe worn six, as on Fabric; its default group's `#c:ores` is Fabric API's convention tag, there since 1.46 for a mod depending on `fabric-api` |
+| Inventory Profiles Next (and libIPN) | 2.3.9 (6.10.0) | 1.46 | With Fabric Language Kotlin: its sort buttons on a chest's screen, and its sort (the cursor over the chest) merging and ordering ten stacks into the same eight, slot for slot, as on Fabric; the screens the same pixel for pixel |
+| More Culling | 1.10.0-beta.1 | 1.46 | With Sodium and Cloth Config: leaves culled through Sodium (its `CHECK` mode), the faces the game draws counted the same as on Fabric, block by block, and the screenshots the same but for particles and clouds; its config written the same. It takes its own path, not Fabric API's renderer's: Indigo isn't here (Embroidery's Applique is the renderer), so it's told `fabric-renderer-api-v1` isn't loaded |
 
 ## Translates, but doesn't run yet
 
@@ -75,8 +80,7 @@ OPWGB translates the whole mod, but something else stops it.
 
 | Mod | Version | What's missing |
 |---|---|---|
-| Veinminer (and its client part) | 2.14.0 | Fabric Language Kotlin, as a library mod |
-| Zoomify | 2.17.1 | Fabric Language Kotlin, as a library mod |
+| Fzzy Config | 0.7.7 | Fabric API's configuration networking, `FabricCreativeModeTab`, `FabricRegistryBuilder`: Embroidery's to bring |
 
 ## Not yet
 
@@ -84,8 +88,8 @@ What OPWGB says the mod needs, the biggest things first. `miracle exhume <jar>` 
 
 | Mod | Version | What it needs |
 |---|---|---|
-| More Culling | 1.10.0-beta.1 | Fabric API's Indigo renderer's insides (it reaches into them); `@ModifyArg` in a lambda |
 | Architectury | 23.3.4 | Data attachments, biome modifications, more events; a field target without its type |
+| Controlify | 4.1.0 | MixinExtras expressions with a wildcard name (`?(?).build()`) or an operation; a call to its own mixin superclass's method; Mixin's `IMixinService.getClassProvider()` (read since 1.46: before, exhume stopped on it) |
 
 As `miracle exhume` read them against 26.4.1 with OPWGB 1.6.0 (their builds for 26.4).
 

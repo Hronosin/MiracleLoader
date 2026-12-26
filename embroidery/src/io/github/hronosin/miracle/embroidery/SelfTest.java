@@ -263,6 +263,18 @@ final class SelfTest {
         items();
         tags();
         packetContexts();
+        // permissions and data attachments (fabric-permission-api-v1, fabric-data-attachment-api-v1), as baked for this game
+        try {
+            String baked = "META-INF/miracle/baked/" + gameVersion() + "/";
+            ClassLoader pockets = SelfTest.class.getClassLoader().getResource(baked + "io/github/hronosin/miracle/embroidery/SelfTestPockets.class") != null
+                    ? new Baked(SelfTest.class.getClassLoader(), baked) : SelfTest.class.getClassLoader();
+            java.lang.reflect.Method run = Class.forName(SelfTestPockets.class.getName(), true, pockets)
+                    .getDeclaredMethod("run", java.util.function.BiConsumer.class);
+            run.setAccessible(true);
+            run.invoke(null, (java.util.function.BiConsumer<String, Boolean>) SelfTest::check);
+        } catch (ReflectiveOperationException e) {
+            check("permissions and attachments: tested (" + (e.getCause() == null ? e : e.getCause()) + ")", false);
+        }
         wholeModules();
         fabricApi();
         witness();
@@ -1829,6 +1841,25 @@ final class SelfTest {
 
     /** Fabric API's convention tags: the keys, how they're named, and the names and contents Embroidery's jar brings. */
     private static void tags() throws IOException {
+        // a mod that depends on all of Fabric API, or on the convention tags module, has the tags' data as under Fabric
+        // (Veinminer's "#c:ores" is in its config, not its classes); one on other modules only doesn't (since 1.46)
+        java.util.function.Function<String, Boolean> wants = depends -> {
+            try {
+                java.nio.file.Path jar = java.nio.file.Files.createTempFile("convention", ".jar");
+                try (var out = new java.util.jar.JarOutputStream(java.nio.file.Files.newOutputStream(jar))) {
+                    out.putNextEntry(new java.util.jar.JarEntry("fabric.mod.json"));
+                    out.write(("{\"schemaVersion\": 1, \"id\": \"m\", \"depends\": {" + depends + "}, \"suggests\": {\"fabric-api\": \"*\"}}").getBytes());
+                }
+                boolean w = Embroidery.wantsConventionTags(jar);
+                java.nio.file.Files.delete(jar);
+                return w;
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        };
+        check("convention tags: a mod depending on fabric-api or fabric-convention-tags-v2 has them, one on other modules (or suggesting it) doesn't",
+                wants.apply("\"minecraft\": \"~26.4\", \"fabric-api\": \"*\"") && wants.apply("\"fabric-convention-tags-v2\": \">=2\"")
+                        && !wants.apply("\"fabric-api-base\": \"*\", \"fabric-networking-api-v1\": \"*\""));
         var bosses = net.fabricmc.fabric.api.tag.convention.v2.ConventionalEntityTypeTags.BOSSES;
         check("convention tags: c:bosses, of entity types", bosses.location().equals(id("c:bosses"))
                 && bosses.registry().equals(net.minecraft.core.registries.Registries.ENTITY_TYPE));
@@ -1999,7 +2030,8 @@ final class SelfTest {
     /** The modules Embroidery stands in for whole: each of their members is here. */
     private static final Set<String> WHOLE = Set.of("fabric-lifecycle-events-v1", "fabric-events-interaction-v0",
             "fabric-api-lookup-api-v1", "fabric-transfer-api-v1", "fabric-message-api-v1",
-            "fabric-rendering-fluids-v1", "fabric-item-api-v1", "fabric-convention-tags-v2", "fabric-screen-api-v1");
+            "fabric-rendering-fluids-v1", "fabric-item-api-v1", "fabric-convention-tags-v2", "fabric-screen-api-v1",
+            "fabric-permission-api-v1", "fabric-data-attachment-api-v1");
 
     /** Public classes, or members, of ours under Fabric's api packages that Fabric API doesn't have, and why. */
     private static final Map<String, String> NOT_FABRICS = Map.of(

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "lingo",
+  "version": "1.0.0",
+  "name": "Lingo",
+  "description": "A language module, as Fabric Language Kotlin is one: an adapter, and nothing else.",
+  "languageAdapters": {
+    "lingo": "test.lingo.LingoAdapter"
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5"
+  }
+}

@@ -255,7 +255,7 @@ public final class Translated implements MiracleMod {
         public void entry(String[] f) {
             if (live) {
                 entrypoints.add(f);
-                Loader.INSTANCE.entry(id, f[1], f[2], loader);           // every key: for getEntrypoints
+                Loader.INSTANCE.entry(id, f[1], f[2], adapter(f), loader);           // every key: for getEntrypoints
             }
         }
 
@@ -435,6 +435,7 @@ public final class Translated implements MiracleMod {
      */
     @Override
     public void onLaunch() {
+        Loader.INSTANCE.adaptersChecked();
         run("preLaunch");
         if (Mods.game().client() ? !clientDeferred() : !has(REGISTRIES)) {
             run("main");
@@ -597,7 +598,7 @@ public final class Translated implements MiracleMod {
             if (!e[1].equals(side)) {
                 continue;
             }
-            Loader.Entry entry = new Loader.Entry(id, side, e[2], loader);
+            Loader.Entry entry = new Loader.Entry(id, side, e[2], adapter(e), loader);
             try {
                 switch (side) {
                     case "preLaunch" -> Loader.INSTANCE.make(entry, PreLaunchEntrypoint.class).onPreLaunch();
@@ -609,6 +610,11 @@ public final class Translated implements MiracleMod {
                 throw new IllegalStateException("OPWGB: " + id + "'s " + side + " entrypoint " + e[2] + " isn't one", ex);
             }
         }
+    }
+
+    /** An entry line's language adapter: its fourth field (since 1.46), {@code default} without one. */
+    private static String adapter(String[] entry) {
+        return entry.length > 3 && !entry[3].isEmpty() ? entry[3] : "default";
     }
 
     private static IMixinConfigPlugin plugin(String cls, String pkg, ClassLoader loader) {

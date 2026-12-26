@@ -102,13 +102,19 @@ public final class Dig {
             "net/fabricmc/loader/api/VersionParsingException", "net/fabricmc/loader/api/metadata/ModOrigin",
             "net/fabricmc/loader/api/metadata/ModOrigin$Kind", "net/fabricmc/loader/api/metadata/Person",
             "net/fabricmc/loader/api/metadata/ContactInformation", "net/fabricmc/loader/api/metadata/ModEnvironment",
+            "net/fabricmc/loader/api/LanguageAdapter", "net/fabricmc/loader/api/LanguageAdapterException",
+            "net/fabricmc/loader/language/LanguageAdapter", "net/fabricmc/loader/language/LanguageAdapterException",
+            "net/fabricmc/loader/language/LanguageAdapter$Options", "net/fabricmc/loader/language/LanguageAdapter$Options$Builder",
+            "net/fabricmc/loader/language/LanguageAdapter$MissingSuperclassBehavior",
             "com/llamalad7/mixinextras/MixinExtrasBootstrap",
             "org/spongepowered/asm/mixin/injection/callback/CallbackInfo",
             "org/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable",
             "org/spongepowered/asm/mixin/injection/callback/CancellationException",
             "org/spongepowered/asm/mixin/extensibility/IMixinConfigPlugin", "org/spongepowered/asm/mixin/extensibility/IMixinInfo",
             "org/spongepowered/asm/service/MixinService", "org/spongepowered/asm/service/IMixinService",
-            "org/spongepowered/asm/service/IClassBytecodeProvider",
+            "org/spongepowered/asm/service/IClassBytecodeProvider", "org/spongepowered/asm/util/Annotations",
+            "net/fabricmc/loader/api/metadata/version/VersionPredicate", "net/fabricmc/loader/api/metadata/version/VersionPredicate$PredicateTerm",
+            "net/fabricmc/loader/api/metadata/version/VersionInterval", "net/fabricmc/loader/api/metadata/version/VersionComparisonOperator",
             "com/llamalad7/mixinextras/injector/wrapoperation/Operation",
             "com/llamalad7/mixinextras/sugar/ref/LocalRef", "com/llamalad7/mixinextras/sugar/ref/LocalBooleanRef",
             "com/llamalad7/mixinextras/sugar/ref/LocalByteRef", "com/llamalad7/mixinextras/sugar/ref/LocalCharRef",
@@ -235,12 +241,16 @@ public final class Dig {
             issues.add(new Item("access widener", awFile, "", Verdict.NEEDS, "fabric.mod.json names it, but the jar hasn't got it"));
         }
         List<Jar> nested = new ArrayList<>();
+        boolean asksIndigo = false;
         for (Map.Entry<String, byte[]> e : entries.entrySet()) {
             String name = e.getKey();
             if (name.endsWith(".class") && !name.startsWith("META-INF/versions/")) {
                 try {
                     ClassModel cm = ClassFile.of().parse(e.getValue());
                     for (PoolEntry pe : cm.constantPool()) {
+                        if (pe instanceof java.lang.classfile.constantpool.Utf8Entry u && u.equalsString(INDIGO_ID)) {
+                            asksIndigo = true;
+                        }
                         if (pe instanceof ClassEntry ce) {
                             String n = ce.asInternalName();
                             if (n.startsWith("net/minecraft/class_")) {
@@ -264,12 +274,37 @@ public final class Dig {
                 }
             }
         }
+        indigo(apis, asksIndigo, issues);
         if (intermediary) {
             issues.add(new Item("names", "net.minecraft.class_*", "", Verdict.NEEDS,
                     "Fabric's intermediary names, from before 26.x: they'd be translated to Mojang's first"));
         }
         String minecraft = depends.get("minecraft");
         return new Jar(file, id, version, minecraft, depends, entrypoints, configs, mixins, apis, aw, intermediary, issues, nested);
+    }
+
+    /** Fabric API's Indigo renderer's module id, and its insides' package. */
+    public static final String INDIGO_ID = "fabric-renderer-indigo";
+    public static final String INDIGO = "net/fabricmc/fabric/impl/client/indigo/";
+
+    /**
+     * Fabric API's Indigo renderer's insides (since 1.46): Miracle Embroidery's Applique is the
+     * renderer, so Indigo isn't here and FabricLoader says so. A mod that asks for it by its id
+     * (anywhere in its classes: an isModLoaded, a mixin's condition) reaches into them only where it's
+     * told Indigo is there, as on Fabric without Indigo (More Culling); one that doesn't, can't run.
+     */
+    static void indigo(Map<String, TreeSet<String>> apis, boolean asks, List<Item> issues) {
+        List<String> insides = apis.getOrDefault("Fabric API: internals", new TreeSet<>()).stream()
+                .filter(c -> c.startsWith(INDIGO)).map(c -> c.substring(c.lastIndexOf('/') + 1)).toList();
+        if (insides.isEmpty()) {
+            return;
+        }
+        String what = "Indigo's insides (" + String.join(", ", insides) + ")";
+        issues.add(asks
+                ? new Item("Fabric API", INDIGO_ID, "", Verdict.CAVEAT, what + ": reached only where the mod is told " + INDIGO_ID
+                        + " is there, which it isn't (Embroidery's Applique is the renderer): left as they are, as on Fabric without Indigo")
+                : new Item("Fabric API", INDIGO_ID, "", Verdict.NEEDS, what + ": Embroidery's Applique is the renderer, Indigo isn't here,"
+                        + " and the mod doesn't ask whether it is"));
     }
 
     /** Where a referenced class would come from, for the report; null for the game, the JDK and the mod itself. */
@@ -610,7 +645,7 @@ public final class Dig {
         }
         Annotation at = ats.isEmpty() ? null : ats.getFirst();
         String atValue = at == null ? "" : strings(element(at, "value")).stream().findFirst().orElse("");
-        String atTarget = at == null ? "" : strings(element(at, "target")).stream().findFirst().orElse("");
+        String atTarget = at == null ? "" : atTarget(at);
         int ordinal = at == null ? -1 : intValue(element(at, "ordinal"), -1);
         String shift = at == null ? "" : enumValue(element(at, "shift"));
         boolean cancellable = boolValue(element(a, "cancellable"));
@@ -708,8 +743,13 @@ public final class Dig {
             case "@ModifyReturnValue" -> ok(what, handler, target, "interceptReturn, setting the return value" + here);
             case "@ModifyVariable" -> switch (atValue) {
                 case "HEAD" -> ok(what, handler, target, "interceptHead, setting it" + here);
-                case "INVOKE", "FIELD" -> call == null || call.endsWith(".element()") || shift.equals("BY")
+                case "INVOKE", "FIELD" -> call == null || call.endsWith(".element()")
                         ? needs(what, handler, target, "a target it can't read: " + atTarget)
+                        // some instructions off the call (since 1.46): set at the point RGCT names there (Architectury's
+                        // setScreen, one before the field's store: the value stored is the one set)
+                        : shift.equals("BY") ? new Item(what, handler, target, Verdict.CAVEAT, "intercept at the point "
+                                + intValue(element(at, "by"), 0) + " instructions off " + call + enc
+                                + ", as RGCT names it there (a call, a field, a store, a load), setting it" + here)
                         : ok(what, handler, target, (shift.equals("AFTER") ? "interceptAfterCall(" : "interceptCall(") + call + enc
                         + "), setting it" + here);
                 case "INVOKE_ASSIGN" -> assign(what, handler, target, atTarget, at, enc, ", setting it" + here);
@@ -1231,6 +1271,31 @@ public final class Dig {
             return List.of();
         }
         return v instanceof AnnotationValue.OfArray arr ? arr.values() : List.of(v);
+    }
+
+    /** An @At's target, as {@link #target} reads it. */
+    public static String atTarget(Annotation at) {
+        return target(strings(element(at, "target")).stream().findFirst().orElse(""));
+    }
+
+    /**
+     * A member's selector as Mixin's {@code MemberInfo.parse} reads it, said the one way the
+     * translator reads: {@code Lowner;name(desc)}. Mixin takes the part before the descriptor's
+     * {@code (} (or a field's {@code :}); when it has a dot, its owner is before the last one, in
+     * slashes or in dots ({@code com/mojang/datafixers/util/Pair.of(...)}, {@code a.b.C.d(...)}).
+     * Else it's left as it is ({@code Lowner;name(desc)}, or a name alone).
+     */
+    public static String target(String t) {
+        String s = t.replaceAll("\\s", "");
+        int paren = s.indexOf('(');
+        int colon = s.indexOf(':');
+        int end = paren > -1 ? paren : colon > -1 ? colon : s.length();
+        String head = s.substring(0, end);
+        int dot = head.lastIndexOf('.');
+        if (dot <= 0 || head.contains(";")) {
+            return t;
+        }
+        return "L" + head.substring(0, dot).replace('.', '/') + ";" + head.substring(dot + 1) + s.substring(end);
     }
 
     public static List<String> strings(AnnotationValue v) {

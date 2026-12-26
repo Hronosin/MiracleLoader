@@ -3,7 +3,8 @@ package net.minecraft.world.level;
 /**
  * A rack: what Iris and Sodium Extra ask of the game, for translated mixins. A call and a method of
  * ten values, a super call, a field only written, a final field an access widener makes mutable, and
- * a method named like a mod's accessor that isn't public.
+ * a method named like a mod's accessor that isn't public. Pegs made in a lambda (More Culling's
+ * ModelManager), each boxed with its length.
  */
 public class Rack extends Cupboard {
     private final String maker;
@@ -37,6 +38,17 @@ public class Rack extends Cupboard {
     @Override
     public String label() {
         return "rack/" + super.label();
+    }
+
+    public String pegs() {
+        return java.util.stream.Stream.of("ash", "elm").map(s -> {
+            int n = s.length();
+            return box(s, n);
+        }).collect(java.util.stream.Collectors.joining(","));
+    }
+
+    static String box(String s, int n) {
+        return s + "/" + n;
     }
 
     String getMaker() {

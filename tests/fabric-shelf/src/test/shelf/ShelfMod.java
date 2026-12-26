@@ -104,6 +104,18 @@ public final class ShelfMod implements ModInitializer {
         } catch (StackOverflowError e) {
             System.out.println("[shelfmod] safe opened: StackOverflowError");
         }
+        net.minecraft.world.level.Till till = new net.minecraft.world.level.Till();
+        try {
+            System.out.println("[shelfmod] public invoker: " + ((test.shelf.mixin.TillAccess) (Object) till).count());
+        } catch (StackOverflowError e) {
+            System.out.println("[shelfmod] public invoker: StackOverflowError");
+        }
+        try {
+            System.out.println("[shelfmod] till: " + till.tally());
+        } catch (StackOverflowError e) {
+            System.out.println("[shelfmod] till: StackOverflowError");
+        }
+        System.out.println("[shelfmod] till: " + till.stash("coin"));
         Pantry made = PantryAccess.pantry$create();
         PantryAccess.pantry$setMade(PantryAccess.pantry$made() + 40);
         System.out.println("[shelfmod] static accessors: made " + PantryAccess.pantry$made() + ", brand " + PantryAccess.pantry$brand()

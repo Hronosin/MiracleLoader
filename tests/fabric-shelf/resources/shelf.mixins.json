@@ -24,7 +24,9 @@
     "ChurnMixin",
     "PotMixin",
     "JugMixin",
-    "SafeAccess"
+    "SafeAccess",
+    "TillAccess",
+    "TillMixin"
   ],
   "injectors": {
     "defaultRequire": 1

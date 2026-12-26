@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "kotlish",
+  "version": "1.0.0",
+  "name": "Kotlish",
+  "description": "A mod shaped as kotlinc makes one (hand-written in Java: objects, a companion, top-level functions, $default), its entrypoints made by a language adapter another mod brings.",
+  "entrypoints": {
+    "main": [{"value": "test.kotlish.KotlishMod", "adapter": "lingo"}],
+    "client": [{"value": "test.kotlish.KotlishBoot", "adapter": "lingo"}],
+    "preLaunch": [{"value": "test.kotlish.KotlishKt::early", "adapter": "lingo"}],
+    "kotlish:greet": [{"value": "test.kotlish.KotlishBoot::greet", "adapter": "lingo"}],
+    "kotlish:greeter": [{"value": "test.kotlish.KotlishBoot::greeter", "adapter": "lingo"}],
+    "kotlish:plain": ["test.kotlish.KotlishKt::plain"]
+  },
+  "mixins": ["kotlish.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16",
+    "minecraft": "*"
+  }
+}

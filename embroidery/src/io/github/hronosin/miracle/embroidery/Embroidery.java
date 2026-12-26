@@ -42,7 +42,8 @@ public final class Embroidery implements MiracleMod {
         }
         List<String> done = new ArrayList<>(Stitches.install(rgct, pattern, Mods.game().client()));
         if (pattern.namesUnder("tag/convention/") || pattern.names("tag/FabricTagKey")
-                || pattern.game("net/minecraft/tags/TagKey", "getName") || pattern.game("net/minecraft/tags/TagKey", "getTranslationKey")) {
+                || pattern.game("net/minecraft/tags/TagKey", "getName") || pattern.game("net/minecraft/tags/TagKey", "getTranslationKey")
+                || fabric.stream().anyMatch(Embroidery::wantsConventionTags)) {
             conventionTags = true;
             done.add("convention tags");
         }
@@ -62,6 +63,26 @@ public final class Embroidery implements MiracleMod {
     public void onLaunch() {
         if (conventionTags) {
             Scripture.reveal();
+        }
+    }
+
+    /**
+     * Whether a Fabric mod depends on all of Fabric API ({@code "fabric-api"}) or on its convention tags module
+     * ({@code "fabric-convention-tags-v2"}) in its fabric.mod.json: under Fabric the module's data pack is then
+     * there, so a mod may name a {@code c:} tag only as data (Veinminer's {@code "#c:ores"} in its config),
+     * which no class of it shows (since 1.46).
+     */
+    static boolean wantsConventionTags(Path jar) {
+        try (JarFile jf = new JarFile(jar.toFile())) {
+            var e = jf.getJarEntry("fabric.mod.json");
+            if (e == null) {
+                return false;
+            }
+            String json = new String(jf.getInputStream(e).readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            var m = java.util.regex.Pattern.compile("\"depends\"\\s*:\\s*\\{([^}]*)\\}").matcher(json);
+            return m.find() && java.util.regex.Pattern.compile("\"(fabric-api|fabric-convention-tags-v2)\"\\s*:").matcher(m.group(1)).find();
+        } catch (IOException e) {
+            return false;
         }
     }
 

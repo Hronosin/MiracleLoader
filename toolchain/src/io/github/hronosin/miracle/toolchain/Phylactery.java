@@ -52,8 +52,12 @@ import java.util.function.UnaryOperator;
  * {@link Copy} rule: by default a value survives a dimension change and a player's way back from
  * the End, but not death; {@link Attachment#keptOnDeath()} keeps it through death too.
  *
- * <p>Holders: an {@code Entity} (players included), a {@code BlockEntity}, a {@code LevelChunk}, a
- * {@code Level}. Make attachments once, in static fields. Safe from any thread.
+ * <p>Holders: an {@code Entity} (players included), a {@code BlockEntity}, a {@code LevelChunk}
+ * (and, since 1.46, a {@code ProtoChunk} still being made: its values go to the chunk it becomes),
+ * a {@code Level}, and (since 1.46) the {@code MinecraftServer}, for what belongs to the whole
+ * world: saved in {@code <world>/miracle/<mod id>/attachments/server.txt}, shown to every player.
+ * On a client, the server's are on its connection, the {@code ClientPacketListener}. Make
+ * attachments once, in static fields. Safe from any thread.
  */
 public class Phylactery {
 
@@ -87,7 +91,17 @@ public class Phylactery {
 
     /** Who sees a value besides the server. */
     enum Sync {
-        NONE, EVERYONE, OWNER
+        NONE, EVERYONE, OWNER, CHOSEN
+    }
+
+    /**
+     * Told when a value arrives other than by the attachment's own {@code set}, {@code update},
+     * {@code remove} or {@code exchange}: shown by the server (on a client), or copied to a new
+     * holder made from an old one. {@code old} and {@code now} are null for none. Since 1.46.
+     */
+    @FunctionalInterface
+    public interface Arrival<T> {
+        void arrived(Object holder, T old, T now);
     }
 
     // --- making them --------------------------------------------------------------------------
@@ -157,6 +171,46 @@ public class Phylactery {
         return made(Faithful.caller(what).id(), name, fallback, kind);
     }
 
+    /**
+     * An attachment for a library standing in for another loader's API, as {@link Vicar} does for
+     * content (Miracle Embroidery's Fabric attachments are these): named by that API's own id, no
+     * fallback (a holder without a value has null), values kept as given (not copied) and compared
+     * with {@code equals}. Never saved here: the library saves them its own way. If shown to
+     * clients, they go as the bytes {@code show} makes and come back through {@code read}. Made again
+     * with the same id, the new one takes the old one's place. Not for mods: make yours with the
+     * {@code of...} above. Since 1.46.
+     */
+    public static <T> Attachment<T> standIn(String id, Function<T, byte[]> show, Function<byte[], T> read) {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(show, "show");
+        Objects.requireNonNull(read, "read");
+        Attachment<T> a = new Attachment<>(id, null, Kind.standIn(show, read));
+        ALL.put(id, a);
+        made++;
+        return a;
+    }
+
+    /**
+     * The attachments {@code holder} has a value of (not just the fallback) and that are here,
+     * in the order they were given. Since 1.46.
+     */
+    public static List<Attachment<?>> worn(Object holder) {
+        Worn.Data d = Worn.data(holder, false);
+        List<Attachment<?>> out = new ArrayList<>();
+        if (d == null) {
+            return out;
+        }
+        synchronized (d) {
+            for (var e : d.values.entrySet()) {
+                Attachment<?> a = ALL.get(e.getKey());
+                if (a != null && !(e.getValue() instanceof Raw)) {
+                    out.add(a);
+                }
+            }
+        }
+        return out;
+    }
+
     /** An attachment in {@code namespace}'s name: for the library's own parts and the self-test. */
     static <T> Attachment<T> made(String namespace, String name, T fallback, Kind<T> kind) {
         String id = namespace + ":" + name;
@@ -181,6 +235,8 @@ public class Phylactery {
         volatile boolean saved;
         volatile Sync sync = Sync.NONE;
         volatile Copy copy = Copy.UNLESS_DIED;
+        volatile java.util.function.BiPredicate<Object, Object> shownTo;
+        volatile Arrival<T> arrival;
 
         private Attachment(String id, T fallback, Kind<T> kind) {
             this.id = id;
@@ -204,6 +260,22 @@ public class Phylactery {
         /** Shown only to the player wearing it (on any other holder, to nobody). */
         public Attachment<T> syncedToOwner() {
             sync = Sync.OWNER;
+            return this;
+        }
+
+        /**
+         * Shown to the players {@code who} picks, asked with the holder and each player (a
+         * {@code ServerPlayer}) who sees it, those who come later included. Since 1.46.
+         */
+        public Attachment<T> syncedTo(java.util.function.BiPredicate<Object, Object> who) {
+            shownTo = Objects.requireNonNull(who, "who");
+            sync = Sync.CHOSEN;
+            return this;
+        }
+
+        /** Told when a value arrives other than by this attachment's own calls: see {@link Arrival}. Since 1.46. */
+        public Attachment<T> whenArrived(Arrival<T> listener) {
+            arrival = Objects.requireNonNull(listener, "listener");
             return this;
         }
 
@@ -251,6 +323,30 @@ public class Phylactery {
         /** Sets the value to what {@code f} makes of the current one, in one step; returns it. */
         public T update(Object holder, UnaryOperator<T> f) {
             return change(holder, f);
+        }
+
+        /**
+         * Gives the holder this value ({@code null} takes it away) and returns the one it had (null
+         * if none of its own), in one step. Since 1.46.
+         */
+        public T exchange(Object holder, T value) {
+            Worn.Data d = Worn.data(holder, true);
+            Object old;
+            boolean changed;
+            synchronized (d) {
+                old = d.values.get(id);
+                changed = put(d, value);
+                if (!changed && value != null && kind.asGiven) {
+                    d.values.put(id, value);   // the same, but this one: as the other API keeps it
+                }
+            }
+            if (changed) {
+                Worn.changed(holder, this);
+            }
+            if (old instanceof Raw r) {
+                return decode(r.value());
+            }
+            return kind.copy(cast(old));
         }
 
         /** Takes the holder's value away: it has the fallback again. */
@@ -337,7 +433,7 @@ public class Phylactery {
             if (old != null && !(old instanceof Raw) && kind.same(cast(old), value)) {
                 return false;
             }
-            if (kind.toRaw(value) instanceof Page p && p.height() > MAX_HEIGHT) {
+            if (!kind.asGiven && kind.toRaw(value) instanceof Page p && p.height() > MAX_HEIGHT) {
                 // kept in an entity's data, or in a chunk's page of a level's book: room for those levels too
                 throw new IllegalArgumentException(id + ": pages in an attachment nest " + (MAX_HEIGHT + 1) + " deep at most");
             }
@@ -375,12 +471,28 @@ public class Phylactery {
         final Function<T, Object> toRaw;
         final Function<Object, T> fromRaw;
         final UnaryOperator<T> copy;
+        /** A stand-in's: kept as given, shown as bytes, never weighed as a page. */
+        final boolean asGiven;
 
         private Kind(Class<?> type, Function<T, Object> toRaw, Function<Object, T> fromRaw, UnaryOperator<T> copy) {
+            this(type, toRaw, fromRaw, copy, false);
+        }
+
+        private Kind(Class<?> type, Function<T, Object> toRaw, Function<Object, T> fromRaw, UnaryOperator<T> copy, boolean asGiven) {
             this.type = type;
             this.toRaw = toRaw;
             this.fromRaw = fromRaw;
             this.copy = copy;
+            this.asGiven = asGiven;
+        }
+
+        static <T> Kind<T> standIn(Function<T, byte[]> show, Function<byte[], T> read) {
+            return new Kind<>(Object.class, v -> Objects.requireNonNull(show.apply(v), "show gave null"), raw -> {
+                if (!(raw instanceof byte[] b)) {
+                    throw new IllegalStateException("it's a " + Page.type(raw) + ", not bytes");
+                }
+                return Objects.requireNonNull(read.apply(b), "read gave null");
+            }, v -> v, true);
         }
 
         static <T> Kind<T> plain(Class<T> type) {
@@ -437,6 +549,9 @@ public class Phylactery {
         }
 
         boolean same(T a, T b) {
+            if (asGiven) {
+                return Objects.equals(a, b);
+            }
             if (a instanceof byte[] x && b instanceof byte[] y) {
                 return Arrays.equals(x, y);
             }
@@ -469,12 +584,16 @@ public class Phylactery {
         return out;
     }
 
-    /** The values a client should see: synced ones, and the owner's own when {@code owner}. */
-    static Page shown(Map<String, Object> values, boolean owner) {
+    /**
+     * The values {@code player} should see of {@code holder}'s: synced ones, the owner's own when
+     * {@code owner}, and those whose {@code syncedTo} picks the player.
+     */
+    static Page shown(Map<String, Object> values, Object holder, Object player, boolean owner) {
         Page out = new Page();
         values.forEach((id, v) -> {
             Attachment<?> a = ALL.get(id);
-            if (a != null && !(v instanceof Raw) && (a.sync == Sync.EVERYONE || owner && a.sync == Sync.OWNER)) {
+            if (a != null && !(v instanceof Raw) && (a.sync == Sync.EVERYONE || owner && a.sync == Sync.OWNER
+                    || a.sync == Sync.CHOSEN && a.shownTo.test(holder, player))) {
                 out.putAny(id, a.encode(v));
             }
         });
@@ -491,11 +610,18 @@ public class Phylactery {
         }
     }
 
-    /** A client gets what the server shows: synced values replaced, its own local ones left. */
-    static void received(Map<String, Object> into, Page from) {
+    /**
+     * A client gets what the server shows: synced values replaced, its own local ones left. What
+     * changed is added to {@code arrived}, for the attachments' {@link Arrival}s once unlocked.
+     */
+    static void received(Map<String, Object> into, Page from, List<Object[]> arrived) {
         into.entrySet().removeIf(e -> {
             Attachment<?> a = ALL.get(e.getKey());
-            return a != null && a.sync != Sync.NONE && !from.has(e.getKey());
+            boolean gone = a != null && a.sync != Sync.NONE && !from.has(e.getKey());
+            if (gone && a.arrival != null && !(e.getValue() instanceof Raw)) {
+                arrived.add(new Object[]{a, e.getValue(), null});
+            }
+            return gone;
         });
         for (String id : from.keys()) {
             Attachment<?> a = ALL.get(id);
@@ -504,7 +630,26 @@ public class Phylactery {
             }
             Object typed = a.decode(from.getAny(id));
             if (typed != null) {
-                into.put(id, typed);
+                Object old = into.put(id, typed);
+                if (a.arrival != null) {
+                    arrived.add(new Object[]{a, old instanceof Raw ? null : old, typed});
+                }
+            }
+        }
+    }
+
+    /** Tells the attachments' {@link Arrival}s what {@link #received} or {@link #copy} gathered; not holding any lock. */
+    @SuppressWarnings("unchecked")
+    static void tell(Object holder, List<Object[]> arrived) {
+        for (Object[] x : arrived) {
+            Attachment<Object> a = (Attachment<Object>) x[0];
+            Arrival<Object> listener = a.arrival;
+            if (listener != null) {
+                try {
+                    listener.arrived(holder, a.kind.copy(x[1]), a.kind.copy(x[2]));
+                } catch (RuntimeException e) {
+                    Log.error("MiracleToolChain: " + a.id + "'s arrival on " + holder + " failed: " + e);
+                }
             }
         }
     }
@@ -513,14 +658,21 @@ public class Phylactery {
      * A new holder made from an old one: the old one's values go along by each attachment's rule;
      * {@code died} says whether the old one died. Values of attachments not here always go along.
      */
-    static void copy(Map<String, Object> from, Map<String, Object> to, boolean died) {
-        to.keySet().removeIf(id -> ALL.containsKey(id) && !goes(ALL.get(id), died));
+    static void copy(Map<String, Object> from, Map<String, Object> to, boolean died, List<Object[]> arrived) {
+        to.entrySet().removeIf(e -> {
+            Attachment<?> a = ALL.get(e.getKey());
+            // a stand-in's new holder keeps its own (the API it stands in for only adds)
+            return a != null && !a.kind.asGiven && !goes(a, died);
+        });
         from.forEach((id, v) -> {
             Attachment<?> a = ALL.get(id);
             if (a == null || v instanceof Raw) {
                 to.put(id, v);
             } else if (goes(a, died)) {
-                to.put(id, v);   // values are fixed (bytes and pages are copied on the way out)
+                Object old = to.put(id, v);   // values are fixed (bytes and pages are copied on the way out)
+                if (a.arrival != null) {
+                    arrived.add(new Object[]{a, old instanceof Raw ? null : old, v});
+                }
             }
         });
     }
@@ -576,6 +728,16 @@ public class Phylactery {
         rgct.target("net.minecraft.server.level.ServerPlayer")
                 .method("restoreFrom", "(Lnet/minecraft/server/level/ServerPlayer;Z)V")
                 .interceptReturn(ctx -> Worn.restored(ctx.arg(0), ctx.self(), !(Boolean) ctx.arg(1)));
+        // made from others: a mob converted (as a death), a chunk from the one being made (since 1.46)
+        rgct.target("net.minecraft.world.entity.Mob")
+                .method("convertTo", "(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/ConversionParams;"
+                        + "Lnet/minecraft/world/entity/EntitySpawnReason;Lnet/minecraft/world/entity/ConversionParams$AfterConversion;)"
+                        + "Lnet/minecraft/world/entity/Mob;")
+                .interceptReturn(ctx -> Worn.converted(ctx.self(), ctx.returnValue()));
+        rgct.target("net.minecraft.world.level.chunk.LevelChunk")
+                .method("<init>", "(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/chunk/ProtoChunk;"
+                        + "Lnet/minecraft/world/level/chunk/LevelChunk$PostLoadProcessor;)V")
+                .interceptReturn(ctx -> Worn.chunkMade(ctx.arg(1), ctx.self()));
         // shown: changes at the end of each tick, everything to whoever comes into view
         rgct.target("net.minecraft.server.MinecraftServer")
                 .method("tickServer", "(Ljava/util/function/BooleanSupplier;)V")

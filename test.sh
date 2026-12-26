@@ -1164,7 +1164,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.45.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.46.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1528,18 +1528,20 @@ expect exhume "NOT   @WrapMethod fixture\$wholeCrock [<init>(Ljava/lang/String;)
 expect exhume "ok    @Inject@CTOR_HEAD fixture\$preBody [<init>(Ljava/lang/String;I)V]: interceptCall at where the constructor's body starts, past its field initialisers, by its line numbers, as Mixin finds it"   # (1.44)
 EX_FIXTURE="$out"
 out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$ROOT/build/test-mods/fabric-shelf.jar" 2>&1)"; code=$?
-expect exhume-shelf "24 mixin(s): 136 translate, 4 with a caveat, 0 not yet"
+expect exhume-shelf "26 mixin(s): 136 translate, 6 with a caveat, 0 not yet"
 # CTOR_HEAD with enforce=PRE_BODY (1.44): where Mixin finds the body by the line numbers; @WrapMethod with @Share; an
 # @Invoker named as the class's own private method, merged over it as Mixin does
 expect exhume-shelf "ok    @Inject@CTOR_HEAD shelfmod\$preBody [<init>(Ljava/lang/String;)V]: interceptCall at where the constructor's body starts, past its field initialisers, by its line numbers, as Mixin finds it (the point RGCT names there)"
 expect exhume-shelf "ok    @Inject@CTOR_HEAD shelfmod\$preBodyThis [<init>()V]: interceptCall at where the constructor's body starts"
 expect exhume-shelf "ok    @WrapMethod shelfmod\$first [fill]: wrapMethod, its body as original"
 expect exhume-shelf "ok*   @Invoker secret [secret]: limb, named as the class's own method: it takes that one's place, as Mixin merges it, and calls itself: a StackOverflowError when called, as under Mixin"
+expect exhume-shelf "ok*   @Invoker count [count]: limb, named as the class's own method: it takes that one's place, as Mixin merges it, and calls itself"   # public (1.46)
+expect exhume-shelf "ok*   @ModifyVariable@FIELD shelfmod\$stash [stash]: intercept at the point -1 instructions off Rgct.sow(\"net.minecraft.world.level.Till\", \"drawer\", \"Ljava/lang/String;\"), as RGCT names it there (a call, a field, a store, a load), setting it"
 # Mixin's CTOR_HEAD (ImmediatelyFast's MixinFontTexture, since 1.43): after super(...)/this(...) in a constructor, else the head
 expect exhume-shelf "ok    @Inject@CTOR_HEAD shelfmod\$headStart [<init>(Ljava/lang/String;I)V]: interceptAfterCall(Rgct.constructorCall(...)): after the constructor's super(...) or this(...), or the last of its class's made in it"
 expect exhume-shelf "ok    @Inject@CTOR_HEAD shelfmod\$copyHead [copy]: interceptHead: not a constructor, so its head"
 expect exhume-shelf "ok    @ModifyArg@INVOKE damson [<init>()V]: modifyArg(Rgct.constructorCall(\"net.minecraft.world.level.Crock\", \"(Ljava/lang/String;I)V\") or a new's Rgct.construct("
-expect exhume-shelf "Mixin itself: 5 class(es), OPWGB's own"                                    # opwgb.jar's, not a list of them
+expect exhume-shelf "Mixin itself: 6 class(es), OPWGB's own"                                    # opwgb.jar's, not a list of them
 expect exhume-shelf "verdict: translates, and needs nothing but OPWGB"
 expect exhume-shelf "ok    @Inject@INVOKE +locals pantry\$touring [tour]: interceptCall("
 expect exhume-shelf "ok    @ModifyExpressionValue@CONSTANT +@Local pantry\$quota [quota]: modifyResult(Rgct.constant(7:I)), locals by name"
@@ -1667,10 +1669,13 @@ expect_code opwgb-shelf 0
 expect opwgb-shelf "OPWGB: translating fabric-shelf.jar (once; then it waits in"
 expect opwgb-shelf "Shelf Mod (shelfmod 2.0.0)"
 expect opwgb-shelf "[shelfmod] plugin loaded for test.shelf.off: shelf true, lithium false"     # a config plugin, asking Mixin's service
+expect opwgb-shelf "[shelfmod] plugin: OffMixin needs shelfmod >=2.1 <3: false"   # (1.46) a mixin's own annotation read through Mixin's service and
+expect opwgb-shelf "[shelfmod] plugin: OnMixin needs shelfmod 2.0.x: true"         # Annotations, the versions by VersionPredicate (conditional-mixin's way)
+expect opwgb-shelf "[shelfmod] predicates: 2.0.x on 2.0.5: true 1 2.0-[ 2.1-); ~1.2.3 on 1.3.0: false 1 1.2.3[ 1.3-); ^1.2.3 on 2.0.0-beta.1: false 1 1.2.3[ 2-); >=1.2 <2 on 1.9.9: true 2 1.2[ 2); * on x: true 0 null( null);"   # as Fabric Loader 0.20.1 reads them
 expect opwgb-shelf "sound()Ljava/lang/String;    replaceBody       <- shelfmod  [test.shelf.mixin.ShelfMixin\$Opwgb.shelfmod\$ShelfMixin\$sound]"   # an @Overwrite compiled in (1.41)
 expect opwgb-shelf "[java.lang.String.valueOf(I)Ljava/lang/String; #1, compiled in as test.shelf.mixin.PantryMixin\$Opwgb.shelfmod\$PantryMixin\$pantry\$tin]"   # a @Redirect too
 expect_not opwgb-shelf "new java.lang.StringBuilder(), compiled in"                 # a new stays wrapped
-expect opwgb-shelf "[OPWGB] shelfmod: 24 mixin(s) applied, 1 left out by the mod's own config (OffMixin), 9 thing(s) of the game opened for it (its access widener, what its mixins reach)"
+expect opwgb-shelf "[OPWGB] shelfmod: 26 mixin(s) applied, 1 left out by the mod's own config (OffMixin), 9 thing(s) of the game opened for it (its access widener, what its mixins reach)"
 expect opwgb-shelf "harvest net.minecraft.world.level.Shelf.items[]:Ljava/lang/String;"         # @At(args = "array=get")
 expect opwgb-shelf "limb owner String (henshin!)"                                               # @Accessor @Mutable
 expect opwgb-shelf "field\$ShelfMixin\$reads int (ab ovo)"                                                  # @Unique with a first value
@@ -1739,6 +1744,10 @@ expect opwgb-shelf "[shelfmod] depth: 2 [depth-head:2,d=20, depth-body:2, depth-
 expect opwgb-shelf "RGCT: shelfmod's graft SafeAccess on net.minecraft.world.level.Safe has a limb secret()Ljava/lang/String; named like the class's own method: it takes its place"
 expect opwgb-shelf "[shelfmod] invoker: StackOverflowError"
 expect opwgb-shelf "[shelfmod] safe opened: StackOverflowError"
+expect opwgb-shelf "[shelfmod] public invoker: StackOverflowError"          # (1.46) an @Invoker named as the class's own public method:
+expect opwgb-shelf "[shelfmod] till: StackOverflowError"                    # merged over it as Mixin does (a probe on Fabric says the same)
+expect opwgb-shelf "[shelfmod] till: drawer COIN of COIN"                  # (1.46) @ModifyVariable one before a field's store (shift BY): as on Fabric
+expect opwgb-shelf "RGCT: shelfmod's graft TillAccess on net.minecraft.world.level.Till has a limb count()Ljava/lang/String; named like the class's own method: it takes its place"
 expect opwgb-shelf "<init>(Ljava/lang/String;I)V intercept@AFTER_CALL this(...) or super(...) of net.minecraft.world.level.Cupboard() #0 <- shelfmod"
 expect opwgb-shelf "[shelfmod] crock duck: seen ducked, copy fig+/6/-"        # a duck answered by a class mixin's @Accessor, @Invoker
 expect opwgb-shelf "[shelfmod] a pantry is kept: kept"                       # a mixin with only an interface of the mod's
@@ -1785,13 +1794,21 @@ expect opwgb-shelf-again "sound=squeak x102 biggest=30 shout=ALEX4!"
 # field only written, a first value made with the object, an accessor named like the class's own method, a setter of a
 # final field a class tweaker made mutable; and a mixin into another Fabric mod's class, with that mod there or not
 out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-rack.jar" 2>&1)"; code=$?
-expect exhume-rack "6 mixin(s): 12 translate, 4 with a caveat, 0 not yet"
+expect exhume-rack "6 mixin(s): 17 translate, 4 with a caveat, 0 not yet"
+# (1.46) into a lambda of the target at a call named owner.name(desc), as Mixin's MemberInfo reads it (More Culling's
+# ModelManager_cullShapeMixin); an anonymous class of the mixin reaching its members (More Culling's sodium mixin's emitter)
+expect exhume-rack "ok    @ModifyArg@INVOKE +@Local rackmod\$pegged [lambda\$pegs\$0]: modifyArg(Rgct.call(\"net.minecraft.world.level.Rack\", \"box\", \"(Ljava/lang/String;I)Ljava/lang/String;\"), 0), locals by name"
+expect_not exhume-rack "an inner class of"
 # a mixin into another mod's class, that mod not given (1.44): left out, said as Mixin says it; a @Pseudo one silently
 expect exhume-rack "ok*   target [test/shelf/Ledger]: not here (another mod's class, that mod not given): left out, with Mixin's warning, as under Fabric"
 expect exhume-rack "ok    target [test/shelf/Ledger]: not here (another mod's class, that mod not given): @Pseudo, so left out without a word, as Mixin does"
 expect exhume-rack "ok    enum constant RACKMOD_QUINCE: enumConstant: added to the enum as it loads, made in its static initializer with its constructor (Ljava/lang/String;II)V"
 expect exhume-rack "enum constants added (extend-enum), made by the mod's enum mixins"
 expect exhume-rack "ok    @Inject@FIELD rackmod\$filling [fill]: interceptCall(Rgct.harvest+sow("
+# (1.46) Indigo's insides, reached by a mod that asks for fabric-renderer-indigo (More Culling): left as they are
+out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail "$T/fabric-indigo.jar" 2>&1)"; code=$?
+expect exhume-indigo "ok*   Fabric API fabric-renderer-indigo: Indigo's insides (MutableQuadViewImpl): reached only where the mod is told fabric-renderer-indigo is there, which it isn't (Embroidery's Applique is the renderer): left as they are, as on Fabric without Indigo"
+expect exhume-indigo "verdict: translates; runs once Miracle Embroidery covers the Fabric API it calls"
 run_with opwgb-rack "$ROOT/build/opwgb.jar" "$T/fabric-rack.jar"
 expect_code opwgb-rack 0
 expect opwgb-rack "[rackmod] jam: RACKMOD_QUINCE #2 sweet 9, 3 jams, last RACKMOD_QUINCE, plum still 0"   # the enum's constant, last
@@ -1799,6 +1816,7 @@ expect opwgb-rack "[rackmod] rack: total 145, [woven19], width 306, rack/cupboar
 expect opwgb-rack "[rackmod] after the cupboard's label"                     # at super.label()
 expect opwgb-rack "[rackmod] filling 4 slots"                                # @At("FIELD") at a write, no opcode said
 expect opwgb-rack "[rackmod] rack access: bea, peg a peg"                    # the accessor over the class's getMaker; the setter of a final field
+expect opwgb-rack "[rackmod] rack hangs: coat@4 x8, pegs ASH3/3,ELM3/3"      # (1.46) an inner class through the graft: a @Shadow, its own field and method; the lambda's argument
 expect opwgb-rack "[rackmod] no ledger: ClassNotFoundException"              # the shelf mod isn't there: its class neither
 expect opwgb-rack "[OPWGB] rackmod: 3 mixin(s) applied"
 # a mixin into a class of a mod that isn't here (1.44): Mixin's warning, as under Fabric (Loader 0.20.1, Mixin 0.17.5: a
@@ -1841,7 +1859,7 @@ expect exhume-rack-strict "ok*   target [test/shelf/Ledger]: not here (another m
 # exhume of several jars, or a mods folder (1.44): a mixin into another mod's class is judged against that mod's
 out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-rack.jar" "$T/fabric-shelf.jar" 2>&1)"; code=$?
 expect_code exhume-rack-shelf 0
-expect exhume-rack-shelf "6 mixin(s): 14 translate, 2 with a caveat, 0 not yet"
+expect exhume-rack-shelf "6 mixin(s): 19 translate, 2 with a caveat, 0 not yet"
 expect exhume-rack-shelf "ok    @Accessor getEntries [entries]: limb"
 expect exhume-rack-shelf "ok    @Inject@HEAD rackmod\$counted [total]: interceptHead"
 expect_not exhume-rack-shelf "not here"
@@ -1849,7 +1867,7 @@ rm -rf "$STRICT/mods" && mkdir -p "$STRICT/mods" && cp "$T/fabric-rack.jar" "$T/
 out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --game "$ROOT/build/fake-minecraft.jar" "$STRICT/mods" 2>&1)"; code=$?
 expect exhume-mods-folder "rackmod 1.0.0 (fabric-rack.jar)"
 expect exhume-mods-folder "shelfmod 2.0.0 (fabric-shelf.jar)"
-expect exhume-mods-folder "6 mixin(s): 14 translate, 2 with a caveat, 0 not yet"
+expect exhume-mods-folder "6 mixin(s): 19 translate, 2 with a caveat, 0 not yet"
 
 # jar-in-jar: a Fabric mod carrying a Fabric mod and a plain library, let out as Fabric Loader would
 NEST="$ROOT/build/nest-src"
@@ -1883,6 +1901,52 @@ run_with opwgb-climb "$ROOT/build/opwgb.jar" "$NEST/fabric-climb.jar"
 expect opwgb-climb "Climber (climber 1.0.0)"
 out="$(find "$ROOT/build" -name 'escaped-*' 2>/dev/null)"
 expect_not opwgb-climb "escaped-"                                                               # nowhere at all
+
+# Language adapters (1.46): a mod's entrypoints made by the adapter another mod brings ("languageAdapters"), as Fabric
+# Language Kotlin's "kotlin" makes Zoomify's. lingo is such a module (KotlinAdapter's ways, javap of FLK 1.14.4, in Java);
+# kotlish a mod shaped as kotlinc makes one, hand-written in Java and checked against FLK's, Zoomify's, Veinminer's and
+# Inventory Profiles Next's javap: an object (INSTANCE), its method and property, a class, top-level functions, $default
+out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-kotlish.jar" "$T/fabric-lingo.jar" 2>&1)"; code=$?
+expect_code exhume-kotlish 0
+expect exhume-kotlish "language adapter lingo: lingo's (here)"
+expect exhume-kotlish "Fabric Loader: 4 class(es), OPWGB's own: LanguageAdapter, LanguageAdapterException, ModContainer, ModMetadata"
+# a mixin of two constructors (kotlinc's second, with a DefaultConstructorMarker): Mixin's first with line numbers starts the fields
+expect exhume-kotlish "1 mixin(s): 4 translate, 2 with a caveat, 0 not yet"
+# an expression read back through a dup a jump's stack lands on (Controlify's case): read, not a crash
+expect exhume-kotlish "ok    @ModifyExpressionValue@MIXINEXTRAS:EXPRESSION kotlish\$doubled [brew]: modifyResult(Rgct.call(\"java.lang.Math\", \"max\", \"(II)I\").encore(0))"
+out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-kotlish.jar" 2>&1)"; code=$?
+expect exhume-kotlish-alone "language adapter lingo: no mod given brings it (\"languageAdapters\"): without one, the game stops, as under Fabric (\"Could not find adapter\")"
+run_with opwgb-kotlish "$ROOT/build/opwgb.jar" "$T/fabric-kotlish.jar" "$T/fabric-lingo.jar"
+expect_code opwgb-kotlish 0
+expect opwgb-kotlish "[lingo] adapter made"                                                      # once, from lingo's fabric.mod.json
+expect opwgb-kotlish "[lingo] kotlish: test.kotlish.KotlishKt::early as PreLaunchEntrypoint"      # the adapter's create, the type asked
+expect opwgb-kotlish "[kotlish] preLaunch: a top-level function, through the adapter's default"   # LanguageAdapter.getDefault()
+expect opwgb-kotlish "[lingo] kotlish: test.kotlish.KotlishMod as ModInitializer"                 # a class: made
+expect opwgb-kotlish "[kotlish] main: koko! proof 105061, batch 3"                               # $default; the expression; the first constructor's 3
+expect opwgb-kotlish "[lingo] kotlish: test.kotlish.KotlishBoot::greet as Runnable, an object"
+expect opwgb-kotlish "[kotlish] greeted by the object's method"
+expect opwgb-kotlish "[kotlish] greeted by the object's property"
+expect opwgb-kotlish "[kotlish] a top-level function, Fabric's default adapter"                  # no "adapter": the default, untouched
+expect opwgb-kotlish "[kotlish] containers asked as Object: 1 (test.kotlish.KotlishKt::plain), taken: Cannot proxy method test.kotlish.KotlishKt::plain to non-interface type java.lang.Object!"   # made when taken (libIPN's case)
+expect opwgb-kotlish "[kotlish] client entrypoint asked again: test.kotlish.KotlishBoot the object true"
+expect opwgb-kotlish "[kotlish] client: the object's own INSTANCE true"                         # an object is its INSTANCE, not a new one
+expect_not opwgb-kotlish "[lingo] kotlish: test.kotlish.KotlishKt::plain"
+out="made $(grep -c "\[lingo\] adapter made" <<< "$out") time(s)"
+expect opwgb-kotlish-once "made 1 time(s)"
+run_with opwgb-kotlish-alone "$ROOT/build/opwgb.jar" "$T/fabric-kotlish.jar"
+expect_code opwgb-kotlish-alone 1
+expect opwgb-kotlish-alone "Could not find adapter 'lingo' (mod kotlish!): no mod here brings it"     # Fabric's words: the game stops
+expect_not opwgb-kotlish-alone "[kotlish] preLaunch"
+# an adapter only an entrypoint nobody asks for names: the game still stops, before it starts, as Fabric checks them all
+LINGO="$ROOT/build/lingo-src"
+rm -rf "$LINGO" && mkdir -p "$LINGO/ghost"
+printf '{"schemaVersion": 1, "id": "ghostly", "version": "1.0.0", "entrypoints": {"modmenu": [{"value": "x.Nowhere", "adapter": "nowhere"}]}}' \
+    > "$LINGO/ghost/fabric.mod.json"
+(cd "$LINGO/ghost" && "$JARTOOL" cfM "$LINGO/fabric-ghostly.jar" .)
+run_with opwgb-ghostly "$ROOT/build/opwgb.jar" "$LINGO/fabric-ghostly.jar"
+expect_code opwgb-ghostly 1
+expect opwgb-ghostly "Could not find adapter 'nowhere' (mod ghostly!)"
+expect_not opwgb-ghostly "[FakeMinecraft] done"
 
 run_with opwgb-missing "$T/fabric-shelf.jar"
 expect_code opwgb-missing 0
@@ -2178,9 +2242,9 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    Event and EventFactory: nothing more, nothing less (42 members)"
     expect embroidery-selftest "ok    interaction events: nothing more, nothing less (58 members)"
     # every stand-in against Fabric API's jar (test-fixtures/fabric-api-members.txt), and how much of each module is here
-    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1's reference read: 23 modules, 554 classes, 2596 members"
-    expect embroidery-selftest "ok    every public class of ours under net/fabricmc/fabric/api/ is Fabric API's (353 classes, 2 classes or members known otherwise)"
-    expect embroidery-selftest "ok    every public or protected member of theirs is Fabric API's own, signature and all (2038 members)"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1's reference read: 24 modules, 562 classes, 2631 members"
+    expect embroidery-selftest "ok    every public class of ours under net/fabricmc/fabric/api/ is Fabric API's (370 classes, 2 classes or members known otherwise)"
+    expect embroidery-selftest "ok    every public or protected member of theirs is Fabric API's own, signature and all (2128 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-api-base: 69 of 82 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-api-lookup-api-v1: whole (50 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-block-api-v1: 6 of 33 members"
@@ -2196,7 +2260,8 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-message-api-v1: whole (63 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-model-loading-api-v1: 48 of 104 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-networking-api-v1: 86 of 210 members"
-    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-permission-api-v1: 2 of 57 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-permission-api-v1: whole (57 members)"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-data-attachment-api-v1: whole (35 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-renderer-api-v1: 241 of 252 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-recipe-api-v1: 15 of 35 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-rendering-v1: 39 of 189 members"
@@ -2348,14 +2413,22 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    enchantments: one nobody changed stays the very one loaded"
     expect embroidery-selftest "ok    tag names: tag.<registry>.<namespace>.<path>, the game's registries without their namespace, slashes as dots"
     expect embroidery-selftest "ok    tag names: Embroidery's jar names every convention tag in English but the two Fabric's doesn't either (526 tags): [tag.block.c.dyeable.simple, tag.block.c.dyeable.dynamic]"
+    expect embroidery-selftest "ok    convention tags: a mod depending on fabric-api or fabric-convention-tags-v2 has them, one on other modules (or suggesting it) doesn't"   # Veinminer's "#c:ores" (since 1.46)
     expect embroidery-selftest "ok    convention tags: their contents come along (c:bosses has the wither and the ender dragon)"
     expect embroidery-selftest "ok    convention tags' data: every entry but Embroidery's own c: tags is optional, so another game version loads it (2243 entries)"
     expect embroidery-selftest "ok    packet contexts: nothing more, nothing less (16 members)"
+    expect embroidery-selftest "ok    permissions: the first listener with an answer gives it; the others aren't asked after"
+    expect embroidery-selftest "ok    permissions: a command source's context: its name, place, the source itself; system, nobody's"
+    expect embroidery-selftest "ok    permissions: a requirement asks an owner, and anyone else gets the fallback"
+    expect embroidery-selftest "ok    attachments: set returns what was there; each set is told, the same value too (Fabric's OnAttachedSet)"
+    expect embroidery-selftest "ok    attachments: saved under fabric:attachments, by id, in the types' codecs; not the unsaved ones"
+    expect embroidery-selftest "ok    attachments: read back, what was saved takes the place of all it had; unknown and unsaved types skipped"
+    expect embroidery-selftest "ok    attachments: a new target from an old one gets them all; after a death, only those copied on death"
     expect embroidery-selftest "ok    packet context: one per connection, the same from its listener and its player, holding the connection from the start"
     expect embroidery-selftest "ok    packet context: a value set is there, null removes it, orElse and orElseThrow as Fabric's"
     expect embroidery-selftest "ok    packet context: in scope while running with it, hidden without, none outside"
     expect embroidery-selftest "ok    packet context: a packet coded on a connection's pipeline has the connection's context in scope"
-    expect embroidery-selftest "ok    the modules Embroidery says are whole (fabric-api-lookup-api-v1, fabric-convention-tags-v2, fabric-events-interaction-v0, fabric-item-api-v1, fabric-lifecycle-events-v1, fabric-message-api-v1, fabric-rendering-fluids-v1, fabric-screen-api-v1, fabric-transfer-api-v1) are those checked whole"
+    expect embroidery-selftest "ok    the modules Embroidery says are whole (fabric-api-lookup-api-v1, fabric-convention-tags-v2, fabric-data-attachment-api-v1, fabric-events-interaction-v0, fabric-item-api-v1, fabric-lifecycle-events-v1, fabric-message-api-v1, fabric-permission-api-v1, fabric-rendering-fluids-v1, fabric-screen-api-v1, fabric-transfer-api-v1) are those checked whole"
     expect embroidery-selftest "ok    ADD_SUPPRESSED: an answer that decides early still throws what was kept, the rest not asked"
     expect embroidery-selftest "ok    CHAIN: each listener given what the one before returned, in the parameter of the return type; the value itself if nobody listens"
     expect embroidery-selftest "ok    exceptions: SUPPRESS skips the listener, SUPPRESS_AND_LOG too, ADD_SUPPRESSED throws the first when all are done with the rest added, PROPAGATE at once, and an Error always goes on"

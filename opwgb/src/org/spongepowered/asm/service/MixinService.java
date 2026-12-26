@@ -1,11 +1,17 @@
 package org.spongepowered.asm.service;
 
+import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
+
+import java.io.IOException;
+import java.io.InputStream;
 
 /**
  * OPWGB's stand-in for Mixin's: config plugins ask it whether a class exists (another mod's, to
- * stand aside for it). A class exists if the game's or the mods' class loader has its file;
- * nothing gets loaded.
+ * stand aside for it), or read a class as a tree (a mixin's own annotations: conditional-mixin's
+ * {@code @Restriction}s, since 1.46). A class is read from the file the game's or the mods' class
+ * loader has for it (a mixin's is OPWGB's translation, which keeps its annotations); nothing gets
+ * loaded.
  */
 public final class MixinService {
 
@@ -23,12 +29,16 @@ public final class MixinService {
                 if (loader == null) {
                     loader = MixinService.class.getClassLoader();
                 }
-                if (loader.getResource(file) == null) {
-                    throw new ClassNotFoundException(name);
+                try (InputStream in = loader.getResourceAsStream(file)) {
+                    if (in == null) {
+                        throw new ClassNotFoundException(name);
+                    }
+                    ClassNode node = new ClassNode();          // ASM's own
+                    new ClassReader(in.readAllBytes()).accept(node, ClassReader.SKIP_FRAMES);
+                    return node;
+                } catch (IOException e) {
+                    throw new ClassNotFoundException(name, e);
                 }
-                ClassNode node = new ClassNode();          // ASM's own, empty but for its name
-                node.name = name.replace('.', '/');
-                return node;
             };
         }
     };
