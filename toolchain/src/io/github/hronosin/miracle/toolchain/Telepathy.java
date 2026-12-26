@@ -336,6 +336,11 @@ public class Telepathy {
             }
             ServerPlayer player = ((ServerGamePacketListenerImpl) self).player;
             MinecraftServer server = player.level().getServer();
+            if (server.isSameThread()) {
+                // 26.4 hands the packet to the server's thread itself (ensureRunningOnSameThread) and
+                // the method runs again there: the network thread's call already queued it
+                return;
+            }
             if (e.data().length > MAX_UP + 1024) {
                 // Judged here, on the network's thread: a megabyte (what the codec lets through, as a
                 // server may send that much) mustn't wait in the server's queue to be found too big.

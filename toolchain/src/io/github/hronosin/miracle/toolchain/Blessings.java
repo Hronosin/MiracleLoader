@@ -1,5 +1,6 @@
 package io.github.hronosin.miracle.toolchain;
 
+import io.github.hronosin.miracle.api.Ties;
 import io.github.hronosin.miracle.rgct.ContextHook;
 import io.github.hronosin.miracle.rgct.Rgct;
 import net.minecraft.world.entity.LivingEntity;
@@ -32,10 +33,10 @@ public class Blessings {
 
     /** The values. */
     enum Value {
-        JUMP_POWER("jumpPower", "jump power", 'F', -1),
-        MOVEMENT_SPEED("movementSpeed", "movement speed", 'F', -1),
-        FALL_DAMAGE("fallDamage", "fall damage", 'I', -1),
-        DAMAGE_TAKEN("damageTaken", "damage taken", 'F', 2);
+        JUMP_POWER("jumpPower", "jump power", 'F', -1, Ties.Merge.DICE),
+        MOVEMENT_SPEED("movementSpeed", "movement speed", 'F', -1, Ties.Merge.DICE),
+        FALL_DAMAGE("fallDamage", "fall damage", 'I', -1, Ties.Merge.HURT),
+        DAMAGE_TAKEN("damageTaken", "damage taken", 'F', 2, Ties.Merge.HURT);
 
         final String method;
         final String label;
@@ -43,12 +44,19 @@ public class Blessings {
         final char kind;
         /** Which argument holds the value, or -1 for the return value. */
         final int arg;
+        /**
+         * How two mods' different sets of it fold (since 1.45), neutral: damage as the game takes two
+         * blows inside the invulnerability frames (the bigger one), the rest by the dice (the start's
+         * seed, never the load order). Said in the log when it happens.
+         */
+        final Ties.Merge merge;
 
-        Value(String method, String label, char kind, int arg) {
+        Value(String method, String label, char kind, int arg, Ties.Merge merge) {
             this.method = method;
             this.label = label;
             this.kind = kind;
             this.arg = arg;
+            this.merge = merge;
         }
 
         static Value byMethod(String name) {
@@ -63,7 +71,7 @@ public class Blessings {
 
     /** What a blessing does to its value. */
     enum Op {
-        MULTIPLY, ADD, CLAMP, SET;
+        MULTIPLY, ADD, CLAMP, SET, SUGGEST, INSIST;
 
         static Op byMethod(String name) {
             return switch (name) {
@@ -71,8 +79,15 @@ public class Blessings {
                 case "add" -> ADD;
                 case "clamp" -> CLAMP;
                 case "set" -> SET;
+                case "suggest" -> SUGGEST;
+                case "insist" -> INSIST;
                 default -> null;
             };
+        }
+
+        /** Whether it replaces the value, so priority matters (set, suggest, insist). */
+        boolean decides() {
+            return this == SET || this == SUGGEST || this == INSIST;
         }
     }
 
@@ -119,8 +134,8 @@ public class Blessings {
     static void install(Rgct rgct, Key key) {
         Faithful.foresee(rgct.modId(), key);
         List<Blessing.Rite> rites = Faithful.list(rgct.modId(), key);
-        ContextHook hook = key.value().arg < 0 ? onReturn(key.op(), key.value().kind, rites)
-                : onArg(key.op(), key.value().kind, key.value().arg, rites);
+        ContextHook hook = key.value().arg < 0 ? onReturn(key.op(), key.value().kind, key.value().merge, rites)
+                : onArg(key.op(), key.value().kind, key.value().arg, key.value().merge, rites);
         int p = key.priority();
         switch (key.value()) {
             case JUMP_POWER -> rgct.target("net.minecraft.world.entity.LivingEntity")
@@ -144,7 +159,7 @@ public class Blessings {
      * Separate lambdas per operation, so RGCT's startup scan sees exactly which effect each
      * hook can have ("modifies return", "sets return") and warns only about real clashes.
      */
-    private static ContextHook onReturn(Op op, char kind, List<Blessing.Rite> rites) {
+    private static ContextHook onReturn(Op op, char kind, Ties.Merge merge, List<Blessing.Rite> rites) {
         return switch (op) {
             case MULTIPLY -> ctx -> {
                 for (Blessing.Rite r : rites) {
@@ -170,14 +185,28 @@ public class Blessings {
             case SET -> ctx -> {
                 for (Blessing.Rite r : rites) {
                     if (r.applies(ctx.self())) {
-                        ctx.setReturnValue(box(kind, r.amount(ctx.self())));
+                        ctx.setReturnValue(box(kind, r.amount(ctx.self())), merge);
+                    }
+                }
+            };
+            case SUGGEST -> ctx -> {
+                for (Blessing.Rite r : rites) {
+                    if (r.applies(ctx.self())) {
+                        ctx.suggestReturnValue(box(kind, r.amount(ctx.self())), merge);
+                    }
+                }
+            };
+            case INSIST -> ctx -> {
+                for (Blessing.Rite r : rites) {
+                    if (r.applies(ctx.self())) {
+                        ctx.insistReturnValue(box(kind, r.amount(ctx.self())));
                     }
                 }
             };
         };
     }
 
-    private static ContextHook onArg(Op op, char kind, int arg, List<Blessing.Rite> rites) {
+    private static ContextHook onArg(Op op, char kind, int arg, Ties.Merge merge, List<Blessing.Rite> rites) {
         return switch (op) {
             case MULTIPLY -> ctx -> {
                 for (Blessing.Rite r : rites) {
@@ -203,7 +232,21 @@ public class Blessings {
             case SET -> ctx -> {
                 for (Blessing.Rite r : rites) {
                     if (r.applies(ctx.self())) {
-                        ctx.setArg(arg, box(kind, r.amount(ctx.self())));
+                        ctx.setArg(arg, box(kind, r.amount(ctx.self())), merge);
+                    }
+                }
+            };
+            case SUGGEST -> ctx -> {
+                for (Blessing.Rite r : rites) {
+                    if (r.applies(ctx.self())) {
+                        ctx.suggestArg(arg, box(kind, r.amount(ctx.self())), merge);
+                    }
+                }
+            };
+            case INSIST -> ctx -> {
+                for (Blessing.Rite r : rites) {
+                    if (r.applies(ctx.self())) {
+                        ctx.insistArg(arg, box(kind, r.amount(ctx.self())));
                     }
                 }
             };

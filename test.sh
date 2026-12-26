@@ -431,6 +431,7 @@ expect clash "mods 'clash-a', 'clash-b' may all set its return value (net.minecr
 expect clash "NO MIRACLE OCCURRED"
 expect clash "RgctConflictException: RGCT conflict at net.minecraft.world.entity.player.Player#motd()Ljava/lang/String;, return value (priority 0): 'clash-a' sets \"A\", 'clash-b' sets \"B\""
 expect_not clash "motd="
+expect clash "Or the player picks the winner in config/miracle/ties.toml"   # nothing new declared: the conflict it was, a pick offered (1.45)
 
 JAVA_OPTS=-Dclash.b=A run_with agree "$T/clash-a.jar" "$T/clash-b.jar"
 expect_code agree 0
@@ -441,6 +442,134 @@ expect_code prio 0
 expect prio "motd=HI"                                               # priority 5 beats the tie at 0
 expect prio "<- clash-hi  [sets return, priority 5]"
 
+# --- layers: ties between sets, settled (1.45) ------------------------------------------------
+# tie-a, tie-b and tie-c are one mod under three ids (tests/tie-*): -Dtie.<id>=<how>:<value>[@<prio>]
+# for Player#motd, -Dtie.<id>.jump=... for getJumpPower, -Dtie.<id>.yield=<mod>. tie_orders hands the
+# same words to the three in all six orders (load order is by id, so each word runs first, second
+# and third), and wants the same outcome each time. A word "<w>|yield><n>" yields to the mod given word n.
+# What follows a tie_orders call looks at its last order, cba: tie-c has word 1, tie-b word 2, tie-a word 3.
+TIE_ORDERS=("a b c" "a c b" "b a c" "b c a" "c a b" "c b a")
+tie_orders() {     # tie_orders <name> <property suffix> <code> <want> <word1> <word2> <word3>
+    local name="$1" suffix="$2" want_code="$3" want="$4" p i opts w m n
+    shift 4
+    local words=("$@")
+    for p in "${TIE_ORDERS[@]}"; do
+        read -r -a ids <<< "$p"
+        opts=""
+        for i in 0 1 2; do
+            w="${words[$i]}"; m="tie-${ids[$i]}"
+            [ "$w" = "-" ] && continue
+            if [[ "$w" == *"|yield>"* ]]; then
+                n="${w##*|yield>}"; opts+=" -Dtie.$m.yield=tie-${ids[$n]}"; w="${w%%|*}"
+            fi
+            opts+=" -Dtie.$m$suffix=$w"
+        done
+        JAVA_OPTS="$opts ${TIE_EXTRA:-}" run_with "$name-${p// /}" "$T/tie-a.jar" "$T/tie-b.jar" "$T/tie-c.jar"
+        TIE_SEEN="${TIE_SEEN:-}$(grep -oE '(motd|jumpPower)=[^ ]*' <<< "$out" | head -1)
+"
+        expect_code "$name-${p// /}" "$want_code"
+        expect "$name-${p// /}" "$want"
+    done
+}
+# a suggestion counts only when nobody sets, whatever its priority
+tie_orders tie-suggest "" 0 "motd=X" "suggest:S@9" "set:X" "-"
+expect tie-suggest-cba "settled by a set over a suggestion: 'tie-b' sets \"X\"; 'tie-c' suggests \"S\" only suggested"
+tie_orders tie-suggest-alone "" 0 "motd=S" "suggest:S" "-" "-"
+expect_not tie-suggest-alone-cba "Ties:"                                   # one word: no tie, nothing said
+tie_orders tie-suggests "" 1 "suggests \"T\"" "suggest:S" "suggest:T" "-"    # two suggestions, nothing settles
+# an insist wins a tie over plain sets; two insists that disagree still conflict
+tie_orders tie-insist "" 0 "motd=I" "insist:I" "set:X" "set:Y"
+expect tie-insist-cba "[Miracle] Ties: net.minecraft.world.entity.player.Player#motd()Ljava/lang/String;, return value: settled by insist: 'tie-c' insists on \"I\"; 'tie-a' sets \"Y\", 'tie-b' sets \"X\" only set."
+tie_orders tie-insists "" 1 "RgctConflictException: RGCT conflict at net.minecraft.world.entity.player.Player#motd()Ljava/lang/String;, return value (priority 0): " "insist:I" "insist:J" "set:X"
+expect tie-insists-cba "'tie-a' sets \"X\", 'tie-b' insists on \"J\", 'tie-c' insists on \"I\"."
+expect tie-insists-cba "Ties: written to config/miracle/ties.toml: net.minecraft.world.entity.player.Player#motd()Ljava/lang/String;, return value: 'tie-b' insists on \"J\", 'tie-c' insists on \"I\"."
+expect tie-insists-cba "Or the player picks the winner in config/miracle/ties.toml"
+# a priority still comes first: the higher set beats an insist below it
+tie_orders tie-insist-low "" 0 "motd=H" "insist:I" "set:H@3" "set:Y"
+# a mod that yields steps out; yields in a circle settle nothing
+tie_orders tie-yield "" 0 "motd=Y" "set:X|yield>1" "set:Y" "-"
+expect tie-yield-cba "settled by yield: 'tie-c' yields to 'tie-b': 'tie-b''s \"Y\" stands."
+expect tie-yield-cba "RGCT: mods 'tie-b', 'tie-c' may all set its return value (net.minecraft.world.entity.player.Player#motd) at priority 0; a tie between them is settled by yield: 'tie-c' yields to 'tie-b'"
+expect_not tie-yield-cba "Fine while they agree"                        # settled before the game starts: no warning
+tie_orders tie-yields "" 1 "RGCT conflict at net.minecraft.world.entity.player.Player#motd()Ljava/lang/String;, return value (priority 0)" "set:X|yield>1" "set:Y|yield>0" "-"
+tie_orders tie-yield3 "" 0 "motd=Z" "set:X|yield>2" "set:Y|yield>2" "set:Z"
+# a merge every set gives: max, min, mean (in any order the same bits); merges that differ don't settle
+tie_orders tie-max ".jump" 0 "jumpPower=5.0" "max:2" "max:5" "max:3"
+expect tie-max-cba "settled by merge max: 'tie-a' sets 3.0, 'tie-b' sets 5.0, 'tie-c' sets 2.0; the max (given by each) is 5.0."
+tie_orders tie-min ".jump" 0 "jumpPower=2.0" "min:2" "min:5" "min:3"
+tie_orders tie-mean ".jump" 0 "jumpPower=3.3333333" "mean:2" "mean:5" "mean:3"
+# a mean summed smallest first: the same bits in every order (in load order, -1e16 + 1e16 + 1 or 1e16 + 1 - 1e16 differ)
+tie_orders tie-mean-bits ".jump" 0 "jumpPower=0.0" "mean:1e16" "mean:1" "mean:-1e16"
+tie_orders tie-mean-not ".jump" 1 "RGCT conflict at net.minecraft.world.entity.player.Player#getJumpPower()F, return value (priority 0)" "mean:2" "set:5" "mean:3"
+tie_orders tie-merges ".jump" 1 "RGCT conflict" "max:2" "min:5" "-"
+# damage as the game takes two blows inside the invulnerability frames: the bigger one (1.45)
+tie_orders tie-hurt ".jump" 0 "jumpPower=5.0" "hurt:2" "hurt:5" "hurt:3"
+expect tie-hurt-cba "settled by merge hurt: 'tie-a' sets 3.0, 'tie-b' sets 5.0, 'tie-c' sets 2.0; as two blows inside the invulnerability frames (given by each), the bigger, 5.0, is taken."
+# the dice (1.45): one of the values by the start's seed and the tie, never the load order: one pick in
+# all six orders; another seed may pick another; each says its seed
+tie_same() {    # tie_same <name>: every order of the last tie_orders settled on the same, and on something
+    local n; n="$(printf '%s' "$TIE_SEEN" | sort -u | grep -c .)"
+    if [ "$n" = 1 ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL [$1]: the orders didn't agree: $(printf '%s' "$TIE_SEEN" | tr '\n' ' ')"; fi
+}
+TIE_SEEN=""; TIE_EXTRA="-Dmiracle.ties.seed=7" tie_orders tie-dice ".jump" 0 "; the dice (given by each, seed 7) gave '" "dice:2" "dice:5" "dice:3"
+tie_same tie-dice; DICE7="$(printf '%s' "$TIE_SEEN" | head -1)"
+DICE_PICKS="$DICE7"
+for seed in 1 2 3 4 5 6 8 9 10 11 12 13; do
+    TIE_SEEN=""; TIE_ORDERS_SAVED=("${TIE_ORDERS[@]}"); TIE_ORDERS=("a b c" "c b a")
+    TIE_EXTRA="-Dmiracle.ties.seed=$seed" tie_orders "tie-dice-$seed" ".jump" 0 "seed $seed) gave" "dice:2" "dice:5" "dice:3"
+    tie_same "tie-dice-$seed"; DICE_PICKS+=$'\n'"$(printf '%s' "$TIE_SEEN" | head -1)"; TIE_ORDERS=("${TIE_ORDERS_SAVED[@]}")
+done
+n="$(printf '%s\n' "$DICE_PICKS" | sort -u | grep -c .)"
+if [ "$n" -ge 2 ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL [tie-dice-seeds]: thirteen seeds, one pick: $DICE_PICKS"; fi
+# a mod's own dice: a tie nothing else settles is rolled for when every mod in it asked; else the conflict
+ALL_DICE="-Dtie.tie-a.dice=true -Dtie.tie-b.dice=true -Dtie.tie-c.dice=true"
+TIE_SEEN=""; TIE_EXTRA="$ALL_DICE -Dmiracle.ties.seed=7" tie_orders tie-dice-mods "" 0 "every one of them asked for dice, and the dice (seed 7) gave" "set:X" "set:Y" "set:Z"
+tie_same tie-dice-mods
+expect tie-dice-mods-cba "may all set its return value (net.minecraft.world.entity.player.Player#motd) at priority 0; each asked for dice, so a tie nothing else settles is rolled for (seed 7)."
+TIE_EXTRA="-Dtie.tie-a.dice=true -Dtie.tie-b.dice=true -Dmiracle.ties.seed=7" tie_orders tie-dice-some "" 1 "RGCT conflict at net.minecraft.world.entity.player.Player#motd()Ljava/lang/String;, return value (priority 0)" "set:X" "set:Y" "set:Z"
+TIE_EXTRA="$ALL_DICE" tie_orders tie-dice-insists "" 1 "RGCT conflict" "insist:I" "insist:J" "-"
+TIE_EXTRA="$ALL_DICE" tie_orders tie-dice-yield "" 0 "motd=Y" "set:X|yield>1" "set:Y" "-"
+expect_not tie-dice-yield-cba "settled by dice"
+# a mod that depends on another goes after it: the dependent's set stands
+JAVA_OPTS="-Dtie.tie-a=set:A -Dtie.tie-dep=set:D" run_with tie-dep "$T/tie-a.jar" "$T/tie-dep.jar"
+expect_code tie-dep 0
+expect tie-dep "motd=D"
+expect tie-dep "settled by yield: 'tie-a' is a dependency of 'tie-dep'"
+# the player as the judge: the tie is written to config/miracle/ties.toml, the game stops saying where;
+# the pick written there settles it from the next start on
+JAVA_OPTS="-Dtie.tie-a=set:A -Dtie.tie-b=set:B" run_with tie-player "$T/tie-a.jar" "$T/tie-b.jar"
+expect_code tie-player 1
+expect tie-player "NO MIRACLE OCCURRED"
+expect tie-player "Ties: written to config/miracle/ties.toml: net.minecraft.world.entity.player.Player#motd()Ljava/lang/String;, return value: 'tie-a' sets \"A\", 'tie-b' sets \"B\". Pick the winner there (pick-1)"
+TIES_TOML="$ROOT/build/test-runs/tie-player/config/miracle/ties.toml"
+out="$(cat "$TIES_TOML" 2>&1)"
+expect tie-player-file 'tie-1 = "net.minecraft.world.entity.player.Player#motd()Ljava/lang/String;, return value | tie-a, tie-b"'
+expect tie-player-file 'pick-1 = ""'
+expect tie-player-file "#   'tie-a' sets \"A\""
+expect tie-player-file "#   'tie-b' sets \"B\""
+JAVA_OPTS="-Dtie.tie-a=set:A -Dtie.tie-b=set:B" rerun tie-player
+expect_code tie-player-again 1                                         # no pick yet: still a conflict...
+expect_not tie-player-again "Ties: written to"                         # ...and the tie isn't written twice
+[ "$(grep -c '^tie-' "$TIES_TOML")" = 1 ] && pass=$((pass + 1)) || { fail=$((fail + 1)); echo "FAIL [tie-player]: the tie was written twice"; }
+sed -i 's/^pick-1 = ""/pick-1 = "tie-b"/' "$TIES_TOML"
+JAVA_OPTS="-Dtie.tie-a=set:A -Dtie.tie-b=set:B" rerun tie-player
+expect_code tie-player-picked 0
+expect tie-player-picked "motd=B"
+expect tie-player-picked "settled by the player: 'tie-a' sets \"A\", 'tie-b' sets \"B\"; the player picked 'tie-b' in config/miracle/ties.toml."
+cp "$T/tie-c.jar" "$ROOT/build/test-runs/tie-player/mods/"
+JAVA_OPTS="-Dtie.tie-a=set:A -Dtie.tie-b=set:B -Dtie.tie-c=set:C" rerun tie-player
+expect_code tie-player-third 1                                         # a third mod in it: another tie
+expect tie-player-third "(pick-2)"
+sed -i 's/^pick-2 = ""/pick-2 = "nobody"/' "$TIES_TOML"
+JAVA_OPTS="-Dtie.tie-a=set:A -Dtie.tie-b=set:B -Dtie.tie-c=set:C" rerun tie-player
+expect_code tie-player-wrong 1
+expect tie-player-wrong "The player's pick in config/miracle/ties.toml, 'nobody', isn't one of them: pick one of 'tie-a', 'tie-b', 'tie-c'."
+rm "$ROOT/build/test-runs/tie-player/mods/tie-c.jar"
+echo 'this is not toml' >> "$TIES_TOML"
+JAVA_OPTS="-Dtie.tie-a=set:A -Dtie.tie-b=set:B" rerun tie-player
+expect_code tie-player-broken 1                                        # a broken file: no pick counts, nothing overwritten
+expect tie-player-broken "can't be read"
+grep -q "this is not toml" "$TIES_TOML" && pass=$((pass + 1)) || { fail=$((fail + 1)); echo "FAIL [tie-player-broken]: the file was overwritten"; }
 # --- OSHI: bring-your-own bytecode tools ----------------------------------------------------
 run_with oshi "$T/oshi-mod.jar" "$T/clash-hi.jar"
 expect_code oshi 0
@@ -939,6 +1068,8 @@ if [ -f build/miracle-toolchain.jar ]; then
     expect selftest "ok    a missing mod is named"
     expect selftest "ok    one-sided mods are nobody's business"
     expect selftest "ok    sacraments: load order doesn't matter"
+    expect selftest "ok    blessings: what Prophecy reads of a tie's words (1.45): suggest and insist, at a priority like set"
+    expect selftest "ok    blessings: each value's merge is neutral: damage as two blows in the frames, the rest by the dice"
     expect selftest "ok    sacraments: a disagreement is reported once, naming both"
     expect selftest "ok    sacraments: a mod's later word stands, by whichever of two names it came"
     expect selftest "ok    sacraments: a word taken back leaves the others' standing"
@@ -960,6 +1091,52 @@ if [ -f build/miracle-toolchain.jar ]; then
     expect selftest "ok    tags: so a datapack taking birch out of the tag takes it out of the word"
     expect selftest "ok    tags: 300 load orders of words on tags and things, one outcome"
     expect selftest "ok    sacraments: every method's sacrament, and nothing else's (Vicar.prepare's names)"
+    expect selftest "ok    rosary: a subject starts in the initial state, its entering hooks run as START"
+    expect selftest "ok    rosary: an event moves, leaving and entering in order, then onMove"
+    expect selftest "ok    rosary: after(ACTIVE, 3) moves on the third tick, whileIn running on each of the three"
+    expect selftest "ok    rosary: a move's own hook runs after leaving and before entering"
+    expect selftest "ok    rosary: a guard refuses, and the next move that fits is taken"
+    expect selftest "ok    rosary: a timer its guard refuses is tried again each tick; its ticks asked of the subject"
+    expect selftest "ok    rosary: onAny moves from whatever state, after the state's own moves"
+    expect selftest "ok    rosary: stay() handles the event without leaving, and the time in the state goes on"
+    expect selftest "ok    rosary: a move to the same state leaves and enters it again, its time from zero"
+    expect selftest "ok    rosary: entering a state inside another enters the outer one first"
+    expect selftest "ok    rosary: a move between two states inside one leaves the outer one alone, and its time goes on"
+    expect selftest "ok    rosary: an event the inner state doesn't handle goes to the outer one, leaving inner first"
+    expect selftest "ok    rosary: the outer state's timer counts from entering it, through moves inside"
+    expect selftest "ok    rosary: an event fired from a hook waits until the move under way is done"
+    expect selftest "ok    rosary: hooks firing into each other forever are stopped, saying so"
+    expect selftest "ok    rosary: subjects are ticked in the order they appeared; those refused are forgotten"
+    expect selftest "ok    rosary: describing a machine after it went to work is refused"
+    expect selftest "ok    rosary: two states that print the same are refused when it goes to work"
+    expect selftest "ok    rosary: a hook that throws is named, with the machine, the subject and the move"
+    expect selftest "ok    rosary: restored where it was, the entering hooks run again (outer first)"
+    expect selftest "ok    rosary: a keeper's memory is where a subject starts, resuming"
+    expect selftest "ok    rosary: eight threads at one subject: every event and tick counted"
+    # mod data (Sacristy, or ModData) and attachments (Phylactery, or Attachments), since 1.45
+    for c in "data: every type survives the text form" \
+             "data: reading the wrong type says what's there" \
+             "data: a broken file names its line" \
+             "data: putting the same value changes nothing" \
+             "data: names that would leave the folder are refused" \
+             "data: mod ids are checked" \
+             "data: links out of the folder are refused" \
+             "data: unchanged books aren't written again" \
+             "data: saved, read back; the old file is the backup" \
+             "data: kept state is written when it changes, and read back" \
+             "data: a power cut mid-write leaves the old file whole" \
+             "data: a power cut between the moves loses nothing" \
+             "data: an unreadable file is set aside, the backup read, and it says so" \
+             "data: no end line, no trust" \
+             "data: a book has a size limit" \
+             "attachments: saved ones are kept, unsaved ones aren't, a missing mod's stay" \
+             "attachments: a saved value of the wrong type is kept as it was, not lost" \
+             "attachments: others see synced values only, the owner their own too" \
+             "attachments: through a portal, all but NEVER" \
+             "attachments: through death, only what's kept on death" \
+             "attachments: a client takes what's shown, keeps its own, ignores the unknown"; do
+        expect selftest "ok    $c"
+    done
 fi
 
 cli confess
@@ -987,7 +1164,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.44.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.45.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1932,6 +2109,8 @@ if [ -f build/event-horizon.jar ]; then
     expect_code horizon-selftest 0
     expect horizon-selftest "failed"
     expect_not horizon-selftest "FAIL:"
+    expect horizon-selftest "Ties: Penrose selftest:tie_insist: settled by insist: 'b' insists on 3.0; 'a' sets 2.0, 'c' sets 4.0 only set."
+    expect horizon-selftest "Ties: Penrose selftest:tie_judged: settled by the player: 'left' sets 2.0, 'right' sets 3.0; the player picked 'right'"
     out="$("$JAVA" -cp build/miracle-loader.jar:build/miracle-toolchain.jar:build/event-horizon-experimental.jar \
         io.github.hronosin.miracle.horizon.SelfTest 2>&1)"; code=$?
     expect_code horizon-x-selftest 0

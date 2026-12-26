@@ -119,10 +119,27 @@ public final class Blessing<E> {
 
     /**
      * Replaces the value outright; other mods' adds and factors still apply on top. Two mods
-     * setting different values at the same priority is a conflict.
+     * setting different values at the same priority is a tie, which the library settles by the
+     * value's merge (since 1.45), neutral: fall damage and damage taken as the game takes two blows
+     * inside the invulnerability frames (the bigger one), jump power and movement speed by the dice
+     * (the start's seed, never the load order); the log says so.
      */
     public void set(double v) {
         rite("set", Blessings.Op.SET, self -> v, 0, 0);
+    }
+
+    /** Replaces the value only if no mod sets it, at any priority (since 1.45): a weaker word than {@link #set}. */
+    public void suggest(double v) {
+        rite("suggest", Blessings.Op.SUGGEST, self -> v, 0, 0);
+    }
+
+    /**
+     * Replaces the value, asking to win a tie at this priority over plain sets (since 1.45). Two
+     * mods insisting on different values still conflict, and the player picks in
+     * {@code config/miracle/ties.toml}.
+     */
+    public void insist(double v) {
+        rite("insist", Blessings.Op.INSIST, self -> v, 0, 0);
     }
 
     @Override
@@ -136,7 +153,7 @@ public final class Blessing<E> {
     }
 
     private void rite(String op, Blessings.Op kind, ToDoubleFunction<Object> amount, double min, double max) {
-        int p = kind == Blessings.Op.SET ? priority : 0;
+        int p = kind.decides() ? priority : 0;
         String what = "Blessings." + value.method + "()..." + op + "()" + (p != 0 ? " at priority " + p : "");
         Faithful.join(what, new Blessings.Key(value, kind, p), new Rite(who, amount, min, max));
     }

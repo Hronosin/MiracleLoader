@@ -1,6 +1,7 @@
 package io.github.hronosin.miracle.horizon;
 
 import io.github.hronosin.miracle.api.Mods;
+import io.github.hronosin.miracle.api.Ties;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -43,7 +44,12 @@ import java.util.regex.Pattern;
  * <ul>
  * <li>{@code set} replaces the base. The highest priority wins; within one mod, its last {@code set}
  *     at that priority. Two mods setting different values at the same (highest) priority is a
- *     conflict, and then nobody wins: the declared base stays.</li>
+ *     tie, settled by MiracleLoader's {@link Ties} rules (with MiracleLoader 1.45): a {@code suggest}
+ *     counts only if nobody sets, an {@code insist} wins a tie over plain sets, a mod that
+ *     {@code yieldTo}s another (or that another depends on) steps out, the owner's
+ *     {@link Number#merge merge} folds the values, and the player's pick in
+ *     {@code config/miracle/ties.toml} settles the rest. A tie nothing settles is a conflict, and
+ *     then nobody wins: the declared base stays.</li>
  * <li>{@code add}s are summed, {@code multiply} factors multiplied, both in an order fixed by mod id,
  *     so the result is the same to the last bit whatever order mods were loaded in.</li>
  * <li>{@code clamp} ranges all apply (their intersection). Ranges that don't overlap are a
@@ -184,10 +190,12 @@ public final class Penrose {
         final int priority;
         final Class<?> type;
         final Predicate<Object> when;
+        final Ties.Strength strength;
+        final Set<String> yields;
         final long seq = SEQ.incrementAndGet();
 
         private Layer(Slot slot, String mod, Op op, double amount, ToDoubleFunction<Object> formula, double min, double max,
-                Object value, int priority, Class<?> type, Predicate<Object> when) {
+                Object value, int priority, Class<?> type, Predicate<Object> when, Ties.Strength strength, Set<String> yields) {
             this.slot = slot;
             this.mod = mod;
             this.op = op;
@@ -199,6 +207,8 @@ public final class Penrose {
             this.priority = priority;
             this.type = type;
             this.when = when;
+            this.strength = strength;
+            this.yields = yields;
         }
 
         /** Takes this change back. */
@@ -257,7 +267,9 @@ public final class Penrose {
         /** What it does, without whose it is. */
         String what() {
             String what = switch (op) {
-                case SET -> "set " + show(value) + (priority != 0 ? " at priority " + priority : "");
+                case SET -> (strength == Ties.Strength.SUGGEST ? "suggest " : strength == Ties.Strength.INSIST ? "insist on " : "set ")
+                        + show(value) + (priority != 0 ? " at priority " + priority : "")
+                        + (yields.isEmpty() ? "" : ", yielding to " + String.join(", ", new java.util.TreeSet<>(yields)));
                 case ADD -> formula != null ? "add (formula)" : "add " + num(amount);
                 case MULTIPLY -> formula != null ? "multiply by (formula)" : "multiply by " + num(amount);
                 case CLAMP -> "clamp " + num(min) + ".." + num(max);
@@ -274,13 +286,19 @@ public final class Penrose {
         private final Predicate<Object> when;
         private final int priority;
         private final String by;
+        private final Set<String> yields;
 
         private Touch(Slot slot, Class<C> type, Predicate<Object> when, int priority, String by) {
+            this(slot, type, when, priority, by, Set.of());
+        }
+
+        private Touch(Slot slot, Class<C> type, Predicate<Object> when, int priority, String by, Set<String> yields) {
             this.slot = slot;
             this.type = type;
             this.when = when;
             this.priority = priority;
             this.by = by;
+            this.yields = yields;
         }
 
         /** Only when this holds, checked every time the value is read. Conditions add up: all must hold. */
@@ -288,17 +306,28 @@ public final class Penrose {
         public Touch<C> when(Predicate<? super C> condition) {
             Predicate<Object> c = o -> ((Predicate<Object>) (Predicate<?>) condition).test(o);
             Predicate<Object> outer = when;
-            return new Touch<>(slot, type, outer == null ? c : o -> outer.test(o) && c.test(o), priority, by);
+            return new Touch<>(slot, type, outer == null ? c : o -> outer.test(o) && c.test(o), priority, by, yields);
         }
 
         /** Priority for {@code set} (default 0): the highest wins. Adding, multiplying and clamping always all apply. */
         public Touch<C> priority(int p) {
-            return new Touch<>(slot, type, when, p, by);
+            return new Touch<>(slot, type, when, p, by, yields);
         }
 
         /** In whose name; by default the mod whose code calls. */
         public Touch<C> by(String modId) {
-            return new Touch<>(slot, type, when, priority, Objects.requireNonNull(modId));
+            return new Touch<>(slot, type, when, priority, Objects.requireNonNull(modId), yields);
+        }
+
+        /**
+         * The sets made from here step out of a tie with {@code mod} (with MiracleLoader 1.45): its value stands
+         * where both set different things at the same priority. A mod's {@code Rgct#yieldTo} counts
+         * here too, for all its layers.
+         */
+        public Touch<C> yieldTo(String mod) {
+            Set<String> y = new java.util.TreeSet<>(yields);
+            y.add(Objects.requireNonNull(mod));
+            return new Touch<>(slot, type, when, priority, by, Set.copyOf(y));
         }
 
         public Layer add(double amount) {
@@ -340,9 +369,44 @@ public final class Penrose {
             return put(Op.SET, 0, null, 0, 0, Objects.requireNonNull(value, "set(null)"));
         }
 
+        /** A set that counts only if nobody sets this value, at any priority (with MiracleLoader 1.45). */
+        public Layer suggest(double value) {
+            return put(Op.SET, finite(value), null, 0, 0, value, Ties.Strength.SUGGEST);
+        }
+
+        /** {@link #suggest(double)} for a flag. */
+        public Layer suggest(boolean value) {
+            return put(Op.SET, 0, null, 0, 0, value, Ties.Strength.SUGGEST);
+        }
+
+        /** {@link #suggest(double)} for a choice. */
+        public Layer suggest(Object value) {
+            return put(Op.SET, 0, null, 0, 0, Objects.requireNonNull(value, "suggest(null)"), Ties.Strength.SUGGEST);
+        }
+
+        /** A set that asks to win a tie at its priority (with MiracleLoader 1.45); two insists that disagree still tie. */
+        public Layer insist(double value) {
+            return put(Op.SET, finite(value), null, 0, 0, value, Ties.Strength.INSIST);
+        }
+
+        /** {@link #insist(double)} for a flag. */
+        public Layer insist(boolean value) {
+            return put(Op.SET, 0, null, 0, 0, value, Ties.Strength.INSIST);
+        }
+
+        /** {@link #insist(double)} for a choice. */
+        public Layer insist(Object value) {
+            return put(Op.SET, 0, null, 0, 0, Objects.requireNonNull(value, "insist(null)"), Ties.Strength.INSIST);
+        }
+
         private Layer put(Op op, double amount, ToDoubleFunction<Object> formula, double min, double max, Object value) {
+            return put(op, amount, formula, min, max, value, Ties.Strength.SET);
+        }
+
+        private Layer put(Op op, double amount, ToDoubleFunction<Object> formula, double min, double max, Object value,
+                          Ties.Strength strength) {
             Layer l = new Layer(slot, by != null ? by : caller(), op, amount, formula, min, max, value,
-                    op == Op.SET ? priority : 0, type, when);
+                    op == Op.SET ? priority : 0, type, when, strength, op == Op.SET ? yields : Set.of());
             slot.layers.add(l);
             slot.changed();
             return l;
@@ -362,6 +426,7 @@ public final class Penrose {
     public abstract static sealed class Value<T> permits Number, Choice {
         final Slot slot;
         final String owner;
+        volatile Ties.Merge merge;
 
         Value(Slot slot, String owner) {
             this.slot = slot;
@@ -396,10 +461,15 @@ public final class Penrose {
 
         abstract Object fold(Object context, List<String> conflicts, List<String> steps);
 
-        /** Picks the winning set among the layers, or null (none, or a tie: then nobody wins). */
+        /**
+         * Picks the winning set among the layers, or null (none, or a tie nothing settles: then nobody
+         * wins). A settled tie comes back as a layer of the winner's (or, merged, a layer of its own
+         * carrying the merged value), and says how in {@code steps}.
+         */
         Layer winningSet(Layer[] layers, Object ctx, Predicate<Object> fits, List<String> conflicts, List<String> steps) {
             // each mod's last applicable set per priority
             Map<Integer, Map<String, Layer>> byPriority = new TreeMap<>(Comparator.reverseOrder());
+            boolean plain = true;
             for (Layer l : layers) {
                 if (l.op != Op.SET || !l.applies(ctx)) {
                     continue;
@@ -417,26 +487,55 @@ public final class Penrose {
             if (byPriority.isEmpty()) {
                 return null;
             }
+            List<Layer> all = new ArrayList<>();
+            byPriority.values().forEach(m -> all.addAll(m.values()));
+            for (Layer l : all) {
+                plain &= l.strength == Ties.Strength.SET;
+            }
             var top = byPriority.entrySet().iterator().next();
-            Layer first = null;
-            boolean agree = true;
-            for (Layer l : top.getValue().values()) {
-                if (first == null) {
-                    first = l;
-                } else if (!same(first.value, l.value)) {
-                    agree = false;
-                }
-            }
-            if (!agree) {
-                StringBuilder sb = new StringBuilder(slot.id + ": a tie at priority " + top.getKey() + ":");
+            if (plain) {        // as before: the top agrees, or there is a tie to settle
+                Layer first = null;
+                boolean agree = true;
                 for (Layer l : top.getValue().values()) {
-                    sb.append(" '").append(l.mod).append("' sets ").append(show(l.value)).append(';');
+                    if (first == null) {
+                        first = l;
+                    } else if (!same(first.value, l.value)) {
+                        agree = false;
+                    }
                 }
-                sb.append(" nobody wins, so the base stays. One of them needs a higher priority.");
-                conflict(sb.toString(), conflicts);
-                return null;
+                if (agree) {
+                    return first;
+                }
             }
-            return first;
+            List<Ties.Candidate> words = new ArrayList<>(all.size());
+            for (Layer l : all) {
+                words.add(new Ties.Candidate(l.mod, l.value, l.priority, l.strength, null, l.yields));
+            }
+            Ties.Outcome o = Ties.settle("Penrose " + slot.id, words, merge);
+            if (o.settled()) {
+                if (o.rule() != null && steps != null) {
+                    steps.add("(" + o.message() + ")");
+                }
+                boolean anySet = all.stream().anyMatch(l -> l.strength != Ties.Strength.SUGGEST);
+                int topPriority = all.stream().filter(l -> !anySet || l.strength != Ties.Strength.SUGGEST)
+                        .mapToInt(l -> l.priority).max().orElse(0);
+                for (Layer l : all) {
+                    if ((!anySet || l.strength != Ties.Strength.SUGGEST) && l.priority == topPriority && same(l.value, o.value())) {
+                        return l;
+                    }
+                }
+                // merged into a value nobody set: a layer of its own, in the merge's name
+                return new Layer(slot, o.rule(), Op.SET, 0, null, 0, 0, o.value(), topPriority, null, null,
+                        Ties.Strength.SET, Set.of());
+            }
+            StringBuilder sb = new StringBuilder(slot.id + ": a tie at priority " + o.candidates().getFirst().priority() + ":");
+            for (Ties.Candidate c : o.candidates()) {
+                sb.append(" '").append(c.mod()).append("' ").append(c.strength() == Ties.Strength.INSIST ? "insists on "
+                        : c.strength() == Ties.Strength.SUGGEST ? "suggests " : "sets ").append(show(c.value())).append(';');
+            }
+            sb.append(" nobody wins, so the base stays. One of them needs a higher priority. ").append(o.message());
+            conflict(sb.toString(), conflicts);
+            return null;
         }
 
         void mismatch(Layer l, List<String> conflicts, List<String> steps) {
@@ -457,6 +556,7 @@ public final class Penrose {
         private volatile double low = Double.NEGATIVE_INFINITY;
         private volatile double high = Double.POSITIVE_INFINITY;
         private volatile long cachedVersion = -1;
+        private volatile long cachedTies = -1;
         private volatile double cached;
 
         private Number(Slot slot, String owner, double base) {
@@ -482,6 +582,20 @@ public final class Penrose {
             return base;
         }
 
+        /**
+         * How a tie between mods' different sets folds (with MiracleLoader 1.45): {@code MAX}, {@code MIN} or
+         * {@code MEAN}. Yours to pick, as the value's owner; without one, a tie nothing else settles
+         * is a conflict.
+         */
+        public Number merge(Ties.Merge how) {
+            if (how != Ties.Merge.MAX && how != Ties.Merge.MIN && how != Ties.Merge.MEAN) {
+                throw new IllegalArgumentException(slot.id + " is a number: its merge is max, min or mean, not " + how.word() + ".");
+            }
+            merge = how;
+            slot.changed();
+            return this;
+        }
+
         @Override
         public Double get() {
             return getAsDouble(null);
@@ -496,12 +610,14 @@ public final class Penrose {
         public double getAsDouble(Object context) {
             if (context == null && slot.constant) {
                 long v = slot.version;
-                if (cachedVersion == v) {
+                long t = Ties.changes();
+                if (cachedVersion == v && cachedTies == t) {
                     return cached;
                 }
                 double d = (double) fold(null, null, null);
                 cached = d;
                 cachedVersion = v;
+                cachedTies = t;
                 return d;
             }
             return (double) fold(context, null, null);
@@ -619,7 +735,8 @@ public final class Penrose {
         private Choice(Slot slot, String owner, T base) {
             super(slot, owner);
             this.base = base;
-            this.type = base instanceof Enum<?> e ? e.getDeclaringClass() : base.getClass();
+            this.type = base instanceof Enum<?> e ? e.getDeclaringClass() : base instanceof List<?> ? List.class
+                    : base instanceof Set<?> ? Set.class : base.getClass();
         }
 
         /** The value for a context. */
@@ -629,6 +746,23 @@ public final class Penrose {
 
         public T base() {
             return base;
+        }
+
+        /**
+         * How a tie between mods' different sets folds (with MiracleLoader 1.45): for a flag, {@code ANY} or
+         * {@code ALL}; for a choice whose values are lists or sets, {@code UNION}. Yours to pick, as the
+         * value's owner.
+         */
+        public Choice<T> merge(Ties.Merge how) {
+            boolean ok = type == Boolean.class ? how == Ties.Merge.ANY || how == Ties.Merge.ALL
+                    : how == Ties.Merge.UNION && Collection.class.isAssignableFrom(type);
+            if (!ok) {
+                throw new IllegalArgumentException(slot.id + " is a " + kind() + ": " + how.word() + " doesn't fold its values"
+                        + (type == Boolean.class ? " (a flag takes any or all)." : " (only a choice of lists or sets takes union)."));
+            }
+            merge = how;
+            slot.changed();
+            return this;
         }
 
         @Override

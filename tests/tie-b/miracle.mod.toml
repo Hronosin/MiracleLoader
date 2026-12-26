@@ -1,0 +1,3 @@
+id = "tie-b"
+entrypoint = "test.tieb.TieB"
+

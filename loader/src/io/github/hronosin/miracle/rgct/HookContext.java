@@ -1,5 +1,7 @@
 package io.github.hronosin.miracle.rgct;
 
+import io.github.hronosin.miracle.api.Ties;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -13,7 +15,9 @@ import java.util.List;
  *
  * <ol>
  *   <li><b>set</b> replaces the base value. Several mods may set it only if they agree, or if one
- *       has a higher {@code priority}. Otherwise: a conflict error naming both mods.</li>
+ *       has a higher {@code priority}. A tie between different values at the top priority is settled
+ *       by {@link Ties}' rules (a suggestion, an insist, a yield, a merge the sets give, the player's
+ *       pick) where something declares one; otherwise: a conflict error naming both mods.</li>
  *   <li><b>addTo</b> amounts are summed onto the base.</li>
  *   <li><b>multiply</b> factors are all multiplied in.</li>
  *   <li><b>clamp</b> ranges are intersected and applied last.</li>
@@ -33,8 +37,16 @@ public final class HookContext {
 
     enum Op { SET, ADD, MULTIPLY, CLAMP, CANCEL }
 
-    /** One requested change. {@code slot} is an argument index or {@link #RETURN}. */
-    record Effect(Op op, int slot, Object a, Object b, int hookId, String modId, int priority) {
+    /**
+     * One requested change. {@code slot} is an argument index or {@link #RETURN}. For a set:
+     * {@code strength} (suggest, set, insist) and the {@code merge} it gives, or null (since 1.45).
+     */
+    record Effect(Op op, int slot, Object a, Object b, int hookId, String modId, int priority,
+                  Ties.Strength strength, Ties.Merge merge) {
+
+        Effect(Op op, int slot, Object a, Object b, int hookId, String modId, int priority) {
+            this(op, slot, a, b, hookId, modId, priority, Ties.Strength.SET, null);
+        }
     }
 
     static final int RETURN = -1;
@@ -84,6 +96,7 @@ public final class HookContext {
     private int decisionHook;
     private String decisionMod;
     private int decisionPriority;
+    private Ties.Merge decisionMerge;
 
     private int hookId = -1;
     private String modId = "?";
@@ -250,6 +263,42 @@ public final class HookContext {
         decide(Op.SET, i, value);
     }
 
+    /**
+     * Replaces argument {@code i}, and says how a tie with another mod's different set folds
+     * (since 1.45): {@code Ties.Merge.MAX}, say. The merge counts when every set in the tie gives
+     * the same one.
+     */
+    public void setArg(int i, Object value, Ties.Merge merge) {
+        requireHead("setArg");
+        checkIndex(i);
+        checkType(argKinds.charAt(i), value, "argument " + i);
+        decide(Op.SET, i, value, java.util.Objects.requireNonNull(merge, "merge"));
+    }
+
+    /** Argument {@code i}, only if no mod sets it (since 1.45): a weaker word than {@link #setArg}. */
+    public void suggestArg(int i, Object value) {
+        requireHead("suggestArg");
+        checkIndex(i);
+        checkType(argKinds.charAt(i), value, "argument " + i);
+        add(Op.SET, i, value, null, Ties.Strength.SUGGEST, null);
+    }
+
+    /** {@link #suggestArg(int, Object)}, with the merge a tie between suggestions folds by (since 1.45). */
+    public void suggestArg(int i, Object value, Ties.Merge merge) {
+        requireHead("suggestArg");
+        checkIndex(i);
+        checkType(argKinds.charAt(i), value, "argument " + i);
+        add(Op.SET, i, value, null, Ties.Strength.SUGGEST, java.util.Objects.requireNonNull(merge, "merge"));
+    }
+
+    /** Sets argument {@code i}, asking to win a tie at this priority (since 1.45); two insists still tie. */
+    public void insistArg(int i, Object value) {
+        requireHead("insistArg");
+        checkIndex(i);
+        checkType(argKinds.charAt(i), value, "argument " + i);
+        add(Op.SET, i, value, null, Ties.Strength.INSIST, null);
+    }
+
     /** Adds {@code amount} to numeric argument {@code i}. Stacks with other mods. */
     public void addToArg(int i, Number amount) {
         requireHead("addToArg");
@@ -281,6 +330,38 @@ public final class HookContext {
         requireReturn("setReturnValue");
         checkType(returnKind, value, "return value");
         decide(Op.SET, RETURN, value);
+    }
+
+    /**
+     * Replaces the return value, and says how a tie with another mod's different set folds (since
+     * 1.45): {@code ctx.setReturnValue(4f, Ties.Merge.MAX)}. The merge counts when every set in the
+     * tie gives the same one.
+     */
+    public void setReturnValue(Object value, Ties.Merge merge) {
+        requireReturn("setReturnValue");
+        checkType(returnKind, value, "return value");
+        decide(Op.SET, RETURN, value, java.util.Objects.requireNonNull(merge, "merge"));
+    }
+
+    /** The return value, only if no mod sets it (since 1.45): a weaker word than {@link #setReturnValue}. */
+    public void suggestReturnValue(Object value) {
+        requireReturn("suggestReturnValue");
+        checkType(returnKind, value, "return value");
+        add(Op.SET, RETURN, value, null, Ties.Strength.SUGGEST, null);
+    }
+
+    /** {@link #suggestReturnValue(Object)}, with the merge a tie between suggestions folds by (since 1.45). */
+    public void suggestReturnValue(Object value, Ties.Merge merge) {
+        requireReturn("suggestReturnValue");
+        checkType(returnKind, value, "return value");
+        add(Op.SET, RETURN, value, null, Ties.Strength.SUGGEST, java.util.Objects.requireNonNull(merge, "merge"));
+    }
+
+    /** Replaces the return value, asking to win a tie at this priority (since 1.45); two insists still tie. */
+    public void insistReturnValue(Object value) {
+        requireReturn("insistReturnValue");
+        checkType(returnKind, value, "return value");
+        add(Op.SET, RETURN, value, null, Ties.Strength.INSIST, null);
     }
 
     /** Adds {@code amount} to a numeric return value. Stacks with other mods. */
@@ -370,7 +451,12 @@ public final class HookContext {
 
     /** A set or a cancel: the decision if it's the first thing that needs one, else the list. */
     private void decide(Op op, int slot, Object value) {
+        decide(op, slot, value, null);
+    }
+
+    private void decide(Op op, int slot, Object value, Ties.Merge merge) {
         if (effects == null && decision == null) {
+            decisionMerge = merge;
             decision = op;
             decisionSlot = slot;
             decisionValue = value;
@@ -379,19 +465,23 @@ public final class HookContext {
             decisionPriority = priority;
             return;
         }
-        add(op, slot, value, null);
+        add(op, slot, value, null, Ties.Strength.SET, merge);
     }
 
     private void add(Op op, int slot, Object a, Object b) {
+        add(op, slot, a, b, Ties.Strength.SET, null);
+    }
+
+    private void add(Op op, int slot, Object a, Object b, Ties.Strength strength, Ties.Merge merge) {
         if (effects == null) {
             effects = new ArrayList<>(4);
             if (decision != null) {
                 effects.add(new Effect(decision, decisionSlot, decisionValue, null, decisionHook, decisionMod,
-                        decisionPriority));
+                        decisionPriority, Ties.Strength.SET, decisionMerge));
                 decision = null;
             }
         }
-        effects.add(new Effect(op, slot, a, b, hookId, modId, priority));
+        effects.add(new Effect(op, slot, a, b, hookId, modId, priority, strength, merge));
     }
 
     private void requireHead(String what) {

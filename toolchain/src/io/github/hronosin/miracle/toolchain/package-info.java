@@ -29,10 +29,17 @@
  *       — messages between client and server, batched per tick, watched by the Inquisition.</li>
  *   <li>{@link io.github.hronosin.miracle.toolchain.Gestures} / {@link io.github.hronosin.miracle.toolchain.Keybinds}
  *       — keys in the controls screen.</li>
+ *   <li>{@link io.github.hronosin.miracle.toolchain.Rosary} / {@link io.github.hronosin.miracle.toolchain.StateMachines}
+ *       — state machines for anything, knowing nothing of the game; strung onto it, piece by piece, by
+ *       {@link io.github.hronosin.miracle.toolchain.Beads} / {@link io.github.hronosin.miracle.toolchain.MachineBindings}.</li>
  *   <li>{@link io.github.hronosin.miracle.toolchain.Communion} / {@link io.github.hronosin.miracle.toolchain.Handshake}
  *       — comparing mods when a player joins, and turning mismatches away politely.</li>
  *   <li>{@link io.github.hronosin.miracle.toolchain.Scripture} / {@link io.github.hronosin.miracle.toolchain.Resources}
  *       — your jar's data and assets, loaded like the game's own.</li>
+ *   <li>{@link io.github.hronosin.miracle.toolchain.Sacristy} / {@link io.github.hronosin.miracle.toolchain.ModData}
+ *       — your mod's own data in files, per world and per game, in {@link io.github.hronosin.miracle.toolchain.Page}s.</li>
+ *   <li>{@link io.github.hronosin.miracle.toolchain.Phylactery} / {@link io.github.hronosin.miracle.toolchain.Attachments}
+ *       — data worn by entities, block entities, chunks and levels: saved, synced, kept through death as you say.</li>
  * </ul>
  *
  * <p>All of it is RGCT underneath, registered in your mod's name. Nothing is patched unless a

@@ -17,6 +17,19 @@ final class SelfTest {
     }
 
     public static void main(String[] args) {
+        try {   // Penrose writes ties nothing settles to <configDir>/miracle/ties.toml: not into the work tree
+            java.nio.file.Path config = java.nio.file.Files.createTempDirectory("horizon-selftest");
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                try (var walk = java.nio.file.Files.walk(config)) {
+                    walk.sorted(java.util.Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+                } catch (java.io.IOException ignored) {
+                    // a temporary folder left behind
+                }
+            }));
+            System.setProperty("miracle.configDir", config.toString());
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
         vectors();
         rotations();
         curves();
@@ -28,6 +41,7 @@ final class SelfTest {
         scheduler();
         foam();
         penrose();
+        ties();
         wormhole();
         lensing();
         pipelines();
@@ -459,6 +473,173 @@ final class SelfTest {
         check("penrose: choices, and a wrong type doesn't count", weather.get() == Weather.THUNDER
                 && weather.explain(null).contains("THUNDER (storms, priority 1)"));
         check("penrose: everything is listed", Penrose.ids().containsAll(List.of("selftest:blade", "selftest:pvp", "selftest:late")));
+    }
+
+    /** Ties between sets (with MiracleLoader 1.45): each way one settles, the ones that don't, and any order. */
+    private static void ties() {
+        io.github.hronosin.miracle.api.Ties.reread();
+        Penrose.Number s = Penrose.number("selftest:tie_suggest", 1);
+        Penrose.touch("selftest:tie_suggest").by("a").suggest(5);
+        check("ties: a suggestion alone counts", s.getAsDouble() == 5.0 && s.conflicts(null).isEmpty());
+        Penrose.touch("selftest:tie_suggest").by("b").set(2);
+        Penrose.touch("selftest:tie_suggest").by("c").priority(9).suggest(7);
+        check("ties: a set beats suggestions, at any priority", s.getAsDouble() == 2.0 && s.conflicts(null).isEmpty()
+                && s.explain(null).contains("settled by a set over a suggestion"));
+
+        Penrose.Number twoSuggest = Penrose.number("selftest:tie_suggests", 1);
+        Penrose.touch("selftest:tie_suggests").by("a").suggest(5);
+        Penrose.touch("selftest:tie_suggests").by("b").suggest(6);
+        check("ties: two suggestions that disagree, nothing declared: a conflict, the base stays",
+                twoSuggest.getAsDouble() == 1.0 && twoSuggest.conflicts(null).size() == 1
+                        && twoSuggest.conflicts(null).getFirst().contains("'a' suggests 5.0"));
+        twoSuggest.merge(io.github.hronosin.miracle.api.Ties.Merge.MAX);
+        check("ties: the owner's merge folds suggestions too", twoSuggest.getAsDouble() == 6.0);
+
+        Penrose.Number ins = Penrose.number("selftest:tie_insist", 1);
+        Penrose.touch("selftest:tie_insist").by("a").set(2);
+        Penrose.touch("selftest:tie_insist").by("b").insist(3);
+        Penrose.touch("selftest:tie_insist").by("c").set(4);
+        check("ties: an insist wins over sets", ins.getAsDouble() == 3.0 && ins.explain(null).contains("settled by insist"));
+        Penrose.touch("selftest:tie_insist").by("d").priority(1).set(9);
+        check("ties: a higher priority still comes first", ins.getAsDouble() == 9.0);
+
+        Penrose.Number two = Penrose.number("selftest:tie_insists", 1).merge(io.github.hronosin.miracle.api.Ties.Merge.MAX);
+        Penrose.touch("selftest:tie_insists").by("a").insist(2);
+        Penrose.touch("selftest:tie_insists").by("b").insist(3);
+        Penrose.touch("selftest:tie_insists").by("c").yieldTo("a").set(4);
+        check("ties: two insists still conflict, a merge and yields notwithstanding", two.getAsDouble() == 1.0
+                && two.conflicts(null).size() == 1 && two.conflicts(null).getFirst().contains("'b' insists on 3.0"));
+
+        Penrose.Number y = Penrose.number("selftest:tie_yield", 1);
+        Penrose.touch("selftest:tie_yield").by("a").yieldTo("b").set(2);
+        Penrose.touch("selftest:tie_yield").by("b").set(3);
+        check("ties: a mod that yields steps out", y.getAsDouble() == 3.0
+                && y.explain(null).contains("'a' yields to 'b': 'b''s 3.0 stands"));
+        Penrose.Number circle = Penrose.number("selftest:tie_circle", 1);
+        Penrose.touch("selftest:tie_circle").by("a").yieldTo("b").set(2);
+        Penrose.touch("selftest:tie_circle").by("b").yieldTo("a").set(3);
+        check("ties: yields in a circle settle nothing", circle.getAsDouble() == 1.0 && circle.conflicts(null).size() == 1);
+
+        Penrose.Number max = Penrose.number("selftest:tie_max", 0).merge(io.github.hronosin.miracle.api.Ties.Merge.MAX);
+        Penrose.Number min = Penrose.number("selftest:tie_min", 0).merge(io.github.hronosin.miracle.api.Ties.Merge.MIN);
+        Penrose.Number mean = Penrose.number("selftest:tie_mean", 0).merge(io.github.hronosin.miracle.api.Ties.Merge.MEAN);
+        for (String id : List.of("selftest:tie_max", "selftest:tie_min", "selftest:tie_mean")) {
+            Penrose.touch(id).by("a").set(2);
+            Penrose.touch(id).by("b").set(5);
+            Penrose.touch(id).by("c").set(3);
+            Penrose.touch(id).by("d").add(1);
+        }
+        check("ties: the owner's merge: max, min, mean (and the adds still on top)", max.getAsDouble() == 6.0
+                && min.getAsDouble() == 3.0 && near(mean.getAsDouble(), 10.0 / 3 + 1)
+                && max.explain(null).contains("settled by merge max") && max.conflicts(null).isEmpty());
+        Penrose.Choice<Boolean> any = Penrose.flag("selftest:tie_any", false).merge(io.github.hronosin.miracle.api.Ties.Merge.ANY);
+        Penrose.Choice<Boolean> all = Penrose.flag("selftest:tie_all", true).merge(io.github.hronosin.miracle.api.Ties.Merge.ALL);
+        for (String id : List.of("selftest:tie_any", "selftest:tie_all")) {
+            Penrose.touch(id).by("a").set(true);
+            Penrose.touch(id).by("b").set(false);
+        }
+        check("ties: a flag's any and all", any.get() && !all.get());
+        Penrose.Choice<List<String>> union = Penrose.choice("selftest:tie_union", List.of("dirt"))
+                .merge(io.github.hronosin.miracle.api.Ties.Merge.UNION);
+        Penrose.touch("selftest:tie_union").by("b").set(List.of("gold", "iron"));
+        Penrose.touch("selftest:tie_union").by("a").set(List.of("iron", "coal"));
+        check("ties: a list's union, in the order of the mods' ids", union.get().equals(List.of("iron", "coal", "gold")));
+        check("ties: a merge that doesn't fit the value is refused",
+                throwsIae(() -> Penrose.number("selftest:tie_bad", 0).merge(io.github.hronosin.miracle.api.Ties.Merge.ANY))
+                        && throwsIae(() -> Penrose.flag("selftest:tie_bad2", true).merge(io.github.hronosin.miracle.api.Ties.Merge.MAX))
+                        && throwsIae(() -> Penrose.choice("selftest:tie_bad3", "x").merge(io.github.hronosin.miracle.api.Ties.Merge.UNION)));
+
+        // the player as the judge: written down, picked, settled on the "next start"
+        java.nio.file.Path file = io.github.hronosin.miracle.api.Ties.file();
+        Penrose.Number judged = Penrose.number("selftest:tie_judged", 1);
+        Penrose.touch("selftest:tie_judged").by("left").set(2);
+        Penrose.touch("selftest:tie_judged").by("right").set(3);
+        String text = "";
+        try {
+            judged.getAsDouble();
+            judged.getAsDouble();
+            text = java.nio.file.Files.readString(file);
+        } catch (java.io.IOException e) {
+            check("ties: ties.toml is written: " + e, false);
+        }
+        String key = "tie-" + text.lines().filter(l -> l.contains("Penrose selftest:tie_judged | left, right"))
+                .map(l -> l.substring(4, l.indexOf(' '))).findFirst().orElse("?");
+        check("ties: a tie nothing settles is written down once, with both values", judged.getAsDouble() == 1.0
+                && text.contains("#   'left' sets 2.0") && text.contains("#   'right' sets 3.0")
+                && text.split("Penrose selftest:tie_judged", -1).length == 3 && !key.equals("tie-?"));
+        try {
+            java.nio.file.Files.writeString(file, text.replace("pick-" + key.substring(4) + " = \"\"",
+                    "pick-" + key.substring(4) + " = \"right\""));
+        } catch (java.io.IOException e) {
+            check("ties: ties.toml is written to: " + e, false);
+        }
+        io.github.hronosin.miracle.api.Ties.reread();
+        check("ties: the player's pick settles it from the next start", judged.getAsDouble() == 3.0
+                && judged.explain(null).contains("the player picked 'right'")
+                && io.github.hronosin.miracle.api.Ties.report().stream().anyMatch(l -> l.contains("settled by the player")));
+        circle.getAsDouble();     // read again after the "new start": open again
+        check("ties: the report (what /horizon ties shows) lists what settled each tie, then those still open",
+                io.github.hronosin.miracle.api.Ties.report().stream().anyMatch(l -> l.startsWith("Penrose selftest:tie_judged: settled by the player"))
+                        && io.github.hronosin.miracle.api.Ties.report().stream().anyMatch(l -> l.startsWith("Penrose selftest:tie_circle: 'a' sets")
+                        && l.endsWith("Not settled: pick in " + file + ".")));
+
+        // the core promise: whatever order the words come in, the same outcome, to the bit
+        Object[][] words = {
+            {"a", "set", 2.0, 0, ""}, {"b", "insist", 7.0, 0, ""}, {"c", "set", 3.0, 0, "d"}, {"d", "suggest", 11.0, 3, ""},
+            {"e", "set", 5.0, 1, ""}, {"f", "set", 13.0, 1, "e"}, {"g", "insist", 17.0, 1, ""}, {"h", "suggest", 0.5, 0, ""}
+        };
+        String[] how = {"one insist at the top", "yields at the top", "a merge at the top", "two insists"};
+        double[] expected = {7 + 0.5, 5 + 0.6, 9 + 0.6, 1 + 0.8};
+        for (int scene = 0; scene < how.length; scene++) {
+            String want = null;
+            boolean same = true;
+            double first = Double.NaN;
+            Random r = new Random(scene);
+            for (int order = 0; order < 120; order++) {
+                String id = "selftest:tie_order_" + scene + "_" + order;
+                Penrose.Number n = Penrose.number(id, 1);
+                if (scene == 2) {
+                    n.merge(io.github.hronosin.miracle.api.Ties.Merge.MEAN);
+                }
+                List<Object[]> shuffled = new java.util.ArrayList<>(List.of(words));
+                java.util.Collections.shuffle(shuffled, r);
+                for (Object[] w : shuffled) {
+                    int prio = (int) w[3];
+                    if (scene == 0 && prio == 1) {
+                        continue;                       // only the priority 0 words: b insists
+                    }
+                    if (scene == 1 && (w[0].equals("g") || w[0].equals("b"))) {
+                        continue;                       // no insists: f yields to e
+                    }
+                    if (scene == 2 && w[1].equals("insist")) {
+                        continue;                       // no insists: e and f merge at the mean
+                    }
+                    Penrose.Touch<Object> t = Penrose.touch(id).by((String) w[0]).priority(prio);
+                    if (!((String) w[4]).isEmpty() && scene != 2) {
+                        t = t.yieldTo((String) w[4]);
+                    }
+                    double v = scene == 3 && w[0].equals("e") ? 23.0 : (double) w[2];
+                    switch ((String) w[1]) {
+                        case "set" -> t.set(v);
+                        case "insist" -> t.insist(v);
+                        default -> t.suggest(v);
+                    }
+                    if (scene == 3 && w[0].equals("e")) {
+                        Penrose.touch(id).by("e2").priority(1).insist(29.0);
+                    }
+                    t.add(0.1);
+                }
+                String got = Long.toHexString(Double.doubleToLongBits(n.getAsDouble())) + " " + n.conflicts(null).size();
+                if (want == null) {
+                    want = got;
+                    first = n.getAsDouble();
+                } else {
+                    same &= got.equals(want);
+                }
+            }
+            check("ties: " + how[scene] + ": 120 orders, one outcome (" + first + ")", same && near(first, expected[scene])
+                    && (scene == 3) == !want.endsWith(" 0"));
+        }
     }
 
     private static void wormhole() {

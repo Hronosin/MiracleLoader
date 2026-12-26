@@ -2,6 +2,7 @@ package io.github.hronosin.miracle.rgct;
 
 import io.github.hronosin.miracle.rgct.HookContext.Effect;
 import io.github.hronosin.miracle.rgct.HookContext.Op;
+import io.github.hronosin.miracle.api.Ties;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -185,22 +186,52 @@ final class Layers {
         return byHook.values();
     }
 
-    /** Highest priority wins; at that priority everyone must agree. */
+    /**
+     * Highest priority wins; at that priority everyone must agree, or the tie is settled by
+     * {@link Ties}' rules (since 1.45). One that nothing settles is the conflict it always was,
+     * and the message says where the player can pick.
+     */
     private static Object pick(Collection<Effect> candidates, String label, String what, String verb) {
-        int top = candidates.stream().mapToInt(Effect::priority).max().orElseThrow();
-        List<Effect> atTop = candidates.stream().filter(e -> e.priority() == top).toList();
-        Object value = atTop.getFirst().a();
-        for (Effect e : atTop) {
-            if (!Objects.equals(e.a(), value)) {
-                String who = atTop.stream()
-                        .map(x -> "'" + x.modId() + "' " + verb + " " + show(x.a()))
-                        .collect(Collectors.joining(", "));
-                throw new RgctConflictException("RGCT conflict at " + label + ", " + what
-                        + " (priority " + top + "): " + who + ". Mods that set the same value must agree, "
-                        + "or one of them needs a higher priority: .method(...).priority(10).intercept...(...)");
+        if (candidates.size() == 1) {
+            return candidates.iterator().next().a();
+        }
+        List<Ties.Candidate> words = new ArrayList<>(candidates.size());
+        boolean plain = true;
+        for (Effect e : candidates) {
+            words.add(new Ties.Candidate(e.modId(), e.a(), e.priority(), e.strength(), e.merge(), java.util.Set.of()));
+            plain &= e.strength() == Ties.Strength.SET && e.merge() == null;
+        }
+        if (plain) {      // the common case, as before 1.45: the top agrees, no tie to settle
+            int top = candidates.stream().mapToInt(Effect::priority).max().orElseThrow();
+            Object value = null;
+            boolean first = true;
+            boolean agree = true;
+            for (Effect e : candidates) {
+                if (e.priority() == top) {
+                    if (first) {
+                        value = e.a();
+                        first = false;
+                    } else if (!Objects.equals(e.a(), value)) {
+                        agree = false;
+                    }
+                }
+            }
+            if (agree) {
+                return value;
             }
         }
-        return value;
+        Ties.Outcome o = Ties.settle(label + ", " + what, words, null);
+        if (o.settled()) {
+            return o.value();
+        }
+        int top = o.candidates().stream().mapToInt(Ties.Candidate::priority).max().orElseThrow();
+        String who = o.candidates().stream()
+                .map(x -> "'" + x.mod() + "' " + (x.strength() == Ties.Strength.INSIST ? "insists on"
+                        : x.strength() == Ties.Strength.SUGGEST ? "suggests" : verb) + " " + show(x.value()))
+                .collect(Collectors.joining(", "));
+        throw new RgctConflictException("RGCT conflict at " + label + ", " + what
+                + " (priority " + top + "): " + who + ". Mods that set the same value must agree, "
+                + "or one of them needs a higher priority: .method(...).priority(10).intercept...(...). " + o.message());
     }
 
     private static Object convert(char kind, double v) {

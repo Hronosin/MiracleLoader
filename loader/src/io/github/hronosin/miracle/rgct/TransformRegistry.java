@@ -1010,6 +1010,22 @@ public final class TransformRegistry {
      */
     public List<String> lint() {
         List<String> warnings = new ArrayList<>();
+        clashes(warnings, new ArrayList<>());
+        return warnings;
+    }
+
+    /**
+     * The possible ties {@link #lint} would warn about that are settled before the game starts
+     * (since 1.45): all but one of the mods yield (their {@code yieldTo}, or a dependency of another
+     * there). For the startup report, so a mod that will lose knows why.
+     */
+    public List<String> settledTies() {
+        List<String> settled = new ArrayList<>();
+        clashes(new ArrayList<>(), settled);
+        return settled;
+    }
+
+    private void clashes(List<String> warnings, List<String> settled) {
         for (var e : new TreeMap<>(byClass).entrySet()) {
             Map<String, List<HookPatch>> byMethod = new TreeMap<>();
             for (HookPatch h : e.getValue().hooks) {
@@ -1019,15 +1035,14 @@ public final class TransformRegistry {
             }
             for (var m : byMethod.entrySet()) {
                 String label = e.getKey() + "#" + m.getKey();
-                clash(warnings, m.getValue(), Where.INTERCEPT_RETURN, EffectScan.Kind.SETS_RETURN, label, "set its return value");
-                clash(warnings, m.getValue(), Where.INTERCEPT_HEAD, EffectScan.Kind.SETS_ARGS, label, "set its arguments");
-                clash(warnings, m.getValue(), Where.INTERCEPT_HEAD, EffectScan.Kind.CANCELS_WITH_VALUE, label, "cancel it with a value");
+                clash(warnings, settled, m.getValue(), Where.INTERCEPT_RETURN, EffectScan.Kind.SETS_RETURN, label, "set its return value");
+                clash(warnings, settled, m.getValue(), Where.INTERCEPT_HEAD, EffectScan.Kind.SETS_ARGS, label, "set its arguments");
+                clash(warnings, settled, m.getValue(), Where.INTERCEPT_HEAD, EffectScan.Kind.CANCELS_WITH_VALUE, label, "cancel it with a value");
             }
         }
-        return warnings;
     }
 
-    private static void clash(List<String> out, List<HookPatch> hooks, Where where, EffectScan.Kind kind,
+    private static void clash(List<String> out, List<String> settled, List<HookPatch> hooks, Where where, EffectScan.Kind kind,
                               String label, String doing) {
         Map<Integer, java.util.Set<String>> modsByPriority = new TreeMap<>();
         for (HookPatch h : hooks) {
@@ -1037,10 +1052,35 @@ public final class TransformRegistry {
         }
         modsByPriority.forEach((priority, mods) -> {
             if (mods.size() > 1) {
-                out.add("RGCT: mods " + String.join(", ", mods.stream().map(x -> "'" + x + "'").toList())
+                String names = String.join(", ", mods.stream().map(x -> "'" + x + "'").toList());
+                List<String> staying = new ArrayList<>();
+                List<String> why = new ArrayList<>();
+                for (String mod : mods) {
+                    var me = new io.github.hronosin.miracle.api.Ties.Candidate(mod, null, priority);
+                    String to = mods.stream().filter(o -> io.github.hronosin.miracle.api.Ties.stepsAside(me, o)).findFirst().orElse(null);
+                    if (to == null) {
+                        staying.add(mod);
+                    } else {
+                        why.add("'" + mod + "' " + (io.github.hronosin.miracle.api.Ties.yields(mod).contains(to)
+                                ? "yields to" : "is a dependency of") + " '" + to + "'");
+                    }
+                }
+                if (staying.size() == 1) {
+                    settled.add("RGCT: mods " + names + " may all " + doing + " (" + label + ") at priority " + priority
+                            + "; a tie between them is settled by yield: " + String.join(", ", why) + " (an insist would still come first).");
+                    return;
+                }
+                if (mods.stream().allMatch(io.github.hronosin.miracle.api.Ties::rollsDice)) {
+                    settled.add("RGCT: mods " + names + " may all " + doing + " (" + label + ") at priority " + priority
+                            + "; each asked for dice, so a tie nothing else settles is rolled for (seed "
+                            + io.github.hronosin.miracle.api.Ties.seed() + ").");
+                    return;
+                }
+                out.add("RGCT: mods " + names
                         + " may all " + doing + " (" + label + ") at priority " + priority
                         + ". Fine while they agree; if they ever don't, the game stops with a conflict error."
-                        + " Give one of them a higher priority to decide.");
+                        + " Give one of them a higher priority to decide, or settle the tie another way"
+                        + " (insist, yieldTo, a merge, dice, or the player's pick in config/miracle/ties.toml).");
             }
         });
     }

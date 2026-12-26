@@ -348,6 +348,15 @@ final class SelfTest {
         same.say("a", "relic", 5);
         same.say("b", "item", 7);
         check("sacraments: two names for one thing are one thing", same.standing(t -> "item").get("item") == 5 && heard.size() == 2);
+        check("blessings: what Prophecy reads of a tie's words (1.45): suggest and insist, at a priority like set",
+                Blessings.Op.byMethod("suggest") == Blessings.Op.SUGGEST && Blessings.Op.byMethod("insist") == Blessings.Op.INSIST
+                        && Blessings.Op.SUGGEST.decides() && Blessings.Op.INSIST.decides() && Blessings.Op.SET.decides()
+                        && !Blessings.Op.ADD.decides() && !Blessings.Op.CLAMP.decides());
+        check("blessings: each value's merge is neutral: damage as two blows in the frames, the rest by the dice",
+                Blessings.Value.JUMP_POWER.merge == io.github.hronosin.miracle.api.Ties.Merge.DICE
+                        && Blessings.Value.MOVEMENT_SPEED.merge == io.github.hronosin.miracle.api.Ties.Merge.DICE
+                        && Blessings.Value.FALL_DAMAGE.merge == io.github.hronosin.miracle.api.Ties.Merge.HURT
+                        && Blessings.Value.DAMAGE_TAKEN.merge == io.github.hronosin.miracle.api.Ties.Merge.HURT);
         check("sacraments: what Prophecy reads", Sacrament.byMethod("strip") == Sacrament.TOOLS
                 && Sacrament.byMethod("flammable") == Sacrament.FIRE && Sacrament.byMethod("standing") == null);
         check("sacraments: every method's sacrament, and nothing else's (Vicar.prepare's names)",
@@ -527,6 +536,10 @@ final class SelfTest {
         check("tags: 300 load orders of words on tags and things, one outcome", sameTags
                 && seen[0] == 2 && seen[1] == 2 && seen[2] == null);
 
+        // state machines (the Rosary): no game needed
+        RosaryChecks.run(SelfTest::check, SelfTest::throwsWith);
+        SelfTestSacristy.run(SelfTest::check);   // mod data on the disk, and attachments' rules
+
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed != 0) {
             // an uncaught throw ends the JVM with 1; no System.exit, so the jar's label stays honest
@@ -564,7 +577,7 @@ final class SelfTest {
         }
     }
 
-    private static boolean throwsWith(Runnable r, String needle) {
+    static boolean throwsWith(Runnable r, String needle) {
         try {
             r.run();
             return false;

@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.44.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.45.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -320,6 +320,26 @@ needs a higher priority
 ```
 
 Crashing sounds harsh, but the alternative is one mod silently not working and nobody knowing why.
+
+**Ties, settled** (since 1.45). A tie doesn't have to end there. The same rules settle it in RGCT's layers, in MiracleToolChain's Blessings and in Event Horizon's Penrose, in this order, whatever the load order:
+
+1. **A weaker or a stronger word.** `ctx.suggestReturnValue(v)` is taken only if nobody sets it; `ctx.insistReturnValue(v)` wins a tie over plain sets (two insists that disagree still conflict). The same for arguments: `suggestArg`, `insistArg`.
+2. **Yielding.** `rgct.yieldTo("other-mod")` in `transform()`: in a tie with that mod (here, in Blessings and in Penrose), its value stands. A mod that another depends on yields to it by itself: the dependent goes after it.
+3. **A merge.** `ctx.setReturnValue(4f, Ties.Merge.MAX)`: when every set in the tie gives the same merge, the values fold: a number's `MAX`, `MIN` or `MEAN`, a flag's `ANY` or `ALL`, a list's `UNION`, damage's `HURT` (as the game takes two blows inside the invulnerability frames: the bigger one), or `DICE`. A Penrose value's owner picks one for it (`Penrose.number(id, 1).merge(Ties.Merge.MAX)`); the library picks one for each Blessing, neutral: `HURT` for fall damage and damage taken, `DICE` for jump power and movement speed.
+
+   **The dice.** `DICE` picks one of the values by the start's seed and the tie itself (where it is, and the values), never by who said which or the load order: the same seed, the same pick, in any order. The seed is in the log, and `-Dmiracle.ties.seed=<number>` plays a start again. A mod that would rather not decide at all says `rgct.diceOnTies()`, as Mixin leaves its order to chance, but out loud: a tie nothing else settles is rolled for instead of stopping the game, when every mod in it asked for dice (a mod that didn't still gets the conflict, and two insists still conflict). The player's pick still comes first.
+4. **The player.** A tie nothing settles is written to `config/miracle/ties.toml`, with every value, and the game stops as before, saying where to choose. Writing the winner's mod id in its `pick` settles it from the next start on:
+
+```toml
+# net.minecraft.world.entity.player.Player#motd()Ljava/lang/String;, return value
+#   'clash-a' sets "A"
+#   'clash-b' sets "B"
+# Pick one of: "clash-a", "clash-b"
+tie-1 = "net.minecraft.world.entity.player.Player#motd()Ljava/lang/String;, return value | clash-a, clash-b"
+pick-1 = "clash-b"
+```
+
+Whatever settles a tie says so, once, so the mod that lost knows why: `[Miracle] Ties: ...: settled by yield: 'clash-a' yields to 'clash-b': 'clash-b''s "B" stands.` (and in Event Horizon's `/horizon ties`). With nothing of this declared, a tie is the conflict above.
 
 **Checked before the game starts.** RGCT reads each hook's bytecode at startup (following calls into helper methods of the same class) to see which effects it can produce. The startup report shows it next to every hook, and possible conflicts are flagged before a single block is rendered:
 
@@ -995,7 +1015,11 @@ Everything you need, and several things you don't, in `miracle-toolchain.jar`. E
 | `Telepathy` | `Networking` | messages between client and server: per-tick batches, hashed channel names, typed `Scroll`s, and the Inquisition watching for forged packets |
 | `Rites` | `Animations` | play a sculpted being's animation from code, on every client that sees it (since 1.6) |
 | `Gestures` | `Keybinds` | keys players can rebind in Controls, by name (`"G"`, `"LEFT_ALT"`, `"F6"`) |
+| `Rosary` | `StateMachines` | (since 1.45) state machines for anything (an entity, a block entity, a level, an object of yours): states and events of your own types, guards, moves from any state, timers, states inside states, hooks on entering, leaving, ticking and moving; knows nothing of the game |
+| `Beads` | `MachineBindings` | (since 1.45) a `Rosary` strung onto the game, each piece optional: ticked per entity, block entity or level on the server, kept in their saved data, seen by clients (late joiners too), fired by a key, read by a sculpted being's animation controllers |
 | `Communion` | `Handshake` | before a player joins, both sides compare mods; a mismatch ends with a list of what's missing instead of a crash. Runs by itself |
+| `Sacristy` | `ModData` | (since 1.45) your mod's own data in files: this world's (`<world>/miracle/<mod id>/`, saved with the world) and this game's (`miracle-data/<mod id>/`, whatever the world), typed and readable, written so that a power cut never leaves half a file |
+| `Phylactery` | `Attachments` | (since 1.45) data worn by an entity, a block entity, a chunk or a level, in one line: saved with it, shown to the clients that see it, kept through death or not, as you say |
 
 ```java
 public final class Hallelujah implements MiracleMod {
@@ -1049,7 +1073,7 @@ With `depends = ["miracle-toolchain"]` in `miracle.mod.toml`. That's `examples/h
 [Miracle]     getJumpPower()F              intercept@RETURN  <- hallelujah  [modifies return]
 ```
 
-Parts nobody uses patch nothing. The startup report, conflict checks and crash blame name your mod, not the library. Calling an omen from `transform()`, or from code the Prophecy couldn't read, fails with a message that says so. `Blessing.priority(n)` only matters for `set`, and wants `n` written as a number.
+Parts nobody uses patch nothing. The startup report, conflict checks and crash blame name your mod, not the library. Calling an omen from `transform()`, or from code the Prophecy couldn't read, fails with a message that says so. `Blessing.priority(n)` only matters for `set` (and, since 1.45, `suggest` and `insist`), and wants `n` written as a number. Two mods setting one blessing to different values at the same priority settle by the value's merge: the higher jump power and movement speed, the lower fall damage and damage taken, said in the log.
 
 **Blessings merge.** A blessing is RGCT's layers with the targets filled in: `clamp((vanilla + adds) × factors)`, so ten mods multiplying jump power all get their way, and `set` only where you mean it. The library knows where each value lives in every supported version, including where vanilla computes it twice: a player's speed comes from a different method than a mob's, and `movementSpeed` covers both.
 
@@ -1100,7 +1124,67 @@ Which mods: those that change (not just look at) something in `net.minecraft.wor
 
 ![The heretic calm, panicking on fire, and recoiling](docs/heretic-moods.png)
 
+**State machines, briefly** (since 1.45). A `Rosary` (or `StateMachines`) is a state machine described once and run per subject, whatever the subject is: its states and events are your own types (an enum, a string, a record), and it knows nothing of the game, so it works as well for a door in a mod's own logic as for a player. `on(from, event).to(state)` moves on an event, `onAny(event)` from whatever state, `after(state, ticks)` when time runs out there; `when(guard)` may refuse (the next move that fits is tried, a refused timer again next tick), `doing(hook)` runs on the move, `stay()` handles an event without leaving. `onEnter`, `onExit`, `whileIn` (each tick, with the ticks so far) and `onMove` hook in; `within(parent, children...)` nests states (an event the inner state doesn't handle goes to the outer one, whose time runs on through moves inside it). `machine.of(subject)` is the subject's instance (made the first time, in the initial state): `state()`, `ticks()`, `isIn(state)`, `fire(event)`, `tick()`, `set(state)`. Everything happens in a fixed order (moves as declared, subjects as they appeared), a subject is moved by one thread at a time, and an event fired from a subject's own hook waits until the move under way is done. Mistakes are said with the machine, the subject and the move: a description changed after the machine went to work, two states that print the same, hooks firing into each other forever. `-Dmiracle.rosary=trace` (or `-Dmiracle.statemachines=trace`) logs every move and every event that moved nothing, with why.
+
+The game comes in through `Beads` (or `MachineBindings`), one piece at a time: `entities(machine)`, `blockEntities(machine)` and `levels(machine)` give every loaded one an instance and tick it on the server (`everyTick` ticks whatever subjects a machine has); `saved(machine)` keeps an entity's or block entity's instance in its saved data (a player's through logging out, a restart and respawning; for anything else, a `Rosary.Keeper` of your own says where); `sync(machine)` shows clients where each subject is (`Beads.glimpse(machine, entity)`, the time running on between updates), to the players near it as it moves and as they come near or join; `key(machine, name, key, event)` is a `Gestures` key whose press fires the event at the player's instance on the server, where its guards decide; `query(being, machine, "mood")` gives a sculpted being's animation controllers `q.mood`, `q.mood_time` and `q.mood_<state>`, so a state that lasts reaches the animations of everyone who sees it, late joiners too, which `Rites.play` can't. Keep machines in a class of their own, not the mod's entrypoint: their hooks name game classes, and the entrypoint class is made before the patches are in.
+
+A worked example, an RPG buff: a key makes the steed you ride gallop faster for ten seconds (`Accretion`, from the Event Horizon Extension), it rears as the spell takes and holds a gallop pose while it lasts, then thirty seconds of cooldown. Nothing of it is built in; it's the core and four bindings, and the subject is the steed, found from the player who pressed:
+
+```java
+enum Phase { READY, ACTIVE, COOLDOWN }
+enum Cue { CAST }
+
+final class Haste {     // not the entrypoint: see above
+    static final Rosary.Machine<Steed, Phase, Cue> BUFF =
+            Rosary.machine("rpg:haste", Steed.class, Phase.READY, Cue.class)
+                    .on(Phase.READY, Cue.CAST).when((steed, m) -> steed.isVehicle()).to(Phase.ACTIVE)
+                    .after(Phase.ACTIVE, 200).to(Phase.COOLDOWN)        // ten seconds of haste
+                    .after(Phase.COOLDOWN, 600).to(Phase.READY)         // thirty to wait
+                    .onEnter(Phase.ACTIVE, (steed, m) -> {
+                        Accretion.boost(steed, Attributes.MOVEMENT_SPEED, "rpg:haste").multiplyTotal(0.6)
+                                .when(e -> m.instance().isIn(Phase.ACTIVE))   // gone with the state
+                                .start();
+                        if (m.kind() != Rosary.Kind.RESUME) {              // not again after a restart
+                            Rites.play(steed, "rear");                     // once, to everyone near
+                        }
+                    });
+
+    static void launch(Being<Steed> steed) {     // from onLaunch(), with Creation.entity("steed", ...).sculpted()
+        Beads.entities(BUFF);                       // every steed's, ticked on the server
+        Beads.saved(BUFF);                          // through unloading and restarts
+        Beads.query(steed, BUFF, "haste");          // its controller: "q.haste_active" (synced, late joiners too)
+        Beads.key(BUFF, "haste", "R", Cue.CAST,     // R asks; the server's guard decides
+                player -> player.getVehicle() instanceof Steed s ? s : null);
+    }
+}
+```
+
+In the steed's animation controller, a state `"galloping": {"animations": ["gallop"], "transitions": [{"default": "!q.haste_active"}]}`, entered on `q.haste_active`. A HUD reads `Beads.glimpse(Haste.BUFF, player.getVehicle())`: in `COOLDOWN`, `(600 - glimpse.ticks()) / 20` seconds to go. The same machine on players (`Rosary.machine(..., ServerPlayer.class, ...)`, and `Beads.key(BUFF, "haste", "R", Cue.CAST)`) is a buff of the player's own; `Beads.saved` then carries it through logging out and respawning.
+
 **Spawning, briefly.** `.spawns(weight, min, max, biomes...)` puts a mob on the list of what may turn up at a spot, with a weight against vanilla's (zombies are 95), in the biomes or `#tags` you name. The rest comes from its category: a `MONSTER` spawns in the dark and counts against the monster cap, a `CREATURE` wants grass and light, water categories spawn in water.
+
+**Mod data, briefly** (since 1.45). Numbers on the scoreboard are fine for mana; for the rest, the Sacristy keeps books. `Sacristy.world()` is this world's, saved whenever the game saves; `Sacristy.instance()` is this game folder's, for what outlives a world: unlocks, collections, a player's own preferences. A book is a `Page`: named values of a few types (int, long, double, boolean, string, bytes, strings, and pages inside pages), and `of(uuid)` a page per player.
+
+```java
+Sacristy.world().putInt("bosses_slain", 3);
+Sacristy.world().of(player.getUUID()).putString("title", "Pilgrim");
+List<String> endings = ModData.instance().getStrings("seen_endings", List.of());
+Sacristy.world().keep("door", door::writeTo, door::readFrom);   // your object's state, at every save
+```
+
+The file is plain text you can read (`int bosses_slain = 3`), and reading the wrong type says what's there (`'title' in hallelujah's world data 'data' > 0f8c... is a string ("Pilgrim"), not an int`). A book is written only when something changed, to a temporary file first, flushed, then moved over the old one, which stays as `.bak`: a power cut leaves the old file or the new one, never half. A file that won't read is set aside and the backup read instead, with a line in the log. A mod's books stay in its folder: no `..`, no absolute paths, no links.
+
+**Attachments, briefly** (since 1.45). Data a holder wears, Fabric API's data attachments without the codecs:
+
+```java
+static final Phylactery.Attachment<Integer> FAITH = Phylactery.ofInt("faith", 0)
+        .saved().synced().keptOnDeath();
+
+FAITH.update(player, f -> f + 1);                      // on the server
+int shown = FAITH.get(Minecraft.getInstance().player); // on the client: what the server sent
+```
+
+`saved()` keeps it with the holder (in an entity's or a block's own saved data; a chunk's and a level's in a world book), `synced()` shows it to every client that sees the holder, those who come later included (`syncedToOwner()` to the player wearing it only), and a player keeps it through portals but not through death unless it's `keptOnDeath()` (`copied(Copy.NEVER)` for neither). `ofString`, `ofPage`, and the rest, or `Phylactery.of(name, fallback, write, read)` for a record of your own. Values of a mod that's gone are kept, not dropped. `-Dmiracle.attachments=trace` logs what goes to the clients.
 
 **Telepathy, briefly.** Each side collects what it has to say during a tick and sends it as one batch, in one custom payload packet, at the end of the tick. Channel names never cross the wire, only a hash of them; what crosses is data, never code, and a message can only reach a handler the receiving side registered itself. The server's Inquisition expects a client's batches numbered 1, 2, 3... and a few per tick at most; anything else (replayed, forged, flooded, garbage, unknown channels) is logged, and dropped or kicked as `config/miracle-toolchain.toml` says (`inquisition = "drop"`). It's a tripwire for crude packet injectors, not an anti-cheat: the server should still check everything it's told.
 
@@ -1121,7 +1205,7 @@ MiracleToolChain covers what most mods need. Event Horizon covers what they don'
 | `Hawking` | Particles | lines, circles, Fibonacci spheres, helices, curves and shape outlines, in particles; particles of your own (0.6): how they move, how long they live, how size, colour and transparency change over their life, glowing in the dark, through your own shaders if you like, nothing to write but a line and a texture; and (0.7) particle effects from Bedrock's files, as Snowstorm in Blockbench exports them: emitters, shapes, curves, flipbooks, gradients, collisions, Molang and all; and (0.8) on entities, following them, with Bedrock's events: effects that make effects, sounds, timelines, footsteps by distance; and (0.9) every facing mode and billboards that aren't square: rain streaks, sparks along their flight, rings flat on the ground |
 | `Spaghettification` | Scale | grow and shrink living things through the game's scale attribute, eased over time |
 | `QuantumFoam` | Dice | randomness for the especially lazy: weighted pools (nested, with "nothing"), a bag that deals everything once before repeating, pity that makes 25% feel like 25%, streams that are the same for the same world and key (a daily reward that can't be rerolled by relogging), points in shapes, safe spots to stand |
-| `Penrose` | Values | the loader's merge rules for your own numbers, flags and choices: other mods change them by name without depending on you, in any load order, to the last bit the same; ties and impossible ranges are reported, never thrown |
+| `Penrose` | Values | the loader's merge rules for your own numbers, flags and choices: other mods change them by name without depending on you, in any load order, to the last bit the same; ties settle by the loader's rules (suggest, insist, yieldTo, the owner's merge, the player's pick; since 1.45), and what settles nothing is reported, never thrown |
 | `Telescope` | Debug | `/horizon values`, `/horizon why <id>` (how a value came out, step by step, and who did what), `/horizon dice <rolls> <pool>` (what came up against what should have), `/horizon bridges` |
 | `Wormhole` | Bridges | optional links between mods: a bridge class of yours runs only if the other mod is there (nothing of it is loaded otherwise; one that fails is logged and the game goes on), and services one mod offers by name and any mod seeks, with the highest priority winning |
 | `Lensing` | Shaders | bring your own shaders: write GLSL the way you're used to, the 1.21.11–26.2 way or the 26.3 way, and every shader of your mod is translated to the running version's dialect as it loads. Post effects from the server (26.3+, stacking) or the client (any version), their uniforms from code every frame, and a broken one switched off instead of crashing the game. Pipelines of your own (0.5): your shaders on your sculpted beings, built from the game's own entity pipelines, and (0.6) on your particles |
@@ -1374,6 +1458,7 @@ Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md]
 - [x] 1.42: Sodium, JEI and Jade run: Embroidery 0.16 (items, convention tags, messages, fluid rendering, screens' keys and mouse, recipe sync, packet contexts), OPWGB 1.10 with ASM in its jar, the game's own entries in its registries before the Fabric mods start (as under Fabric), and the brand: `miracle`, `fabric` to Fabric mods
 - [x] 1.43: Iris (with shaders), Sodium Extra and ImmediatelyFast run with Sodium, JEI and Jade: RGCT adds enum constants and wraps of any number of values (`wrapMany`); OPWGB 1.11 with Mixin's `CTOR_HEAD`, `method = "*"` with constructors, other Fabric mods' classes in sight, Fabric Loader's own mods; Embroidery 0.17 with the screen API whole
 - [x] 1.44: OPWGB 1.12 and bug fixes: `CTOR_HEAD`'s `PRE_BODY`, `@WrapMethod` with `@Share`, invokers over the class's own, mixins into absent mods as Fabric says them, `exhume` over a mods folder; Embroidery 0.18 with Fabric's configuration handshake (a real Fabric peer, both ways); quiet where Mixin is quiet; ImmediatelyFast's map atlas checked; Reese's Sodium Options runs
+- [x] 1.45: a break from OPWGB, for modders: state machines (`Rosary`/`StateMachines`, with `Beads`/`MachineBindings`), a mod's own data in files (`Sacristy`/`ModData`) and attachments (`Phylactery`/`Attachments`); ties between sets settled (suggest, insist, yieldTo, merges, the dice, the player's pick) in RGCT, Blessings and Penrose (Event Horizon 1.1); Telepathy on 26.4 no longer judges a client's batch twice
 - [x] 1.32: tags in the Sacraments (`Sacraments.fuel("#minecraft:wool", 77)`): a word on a tag is a word on what the data puts in it, `/reload` included, on 26.x and 1.21.11; Embroidery 0.7 with Fabric's `TagKey` forms
 - [x] 1.31: Miracle Embroidery 0.6: Fabric API's content registries on `Sacraments`, every word signed with its mod's id (MiracleToolChain's `Vicar`); a mod's later word on a thing counts whichever name it used; OPWGB names a missing method's parameters
 - [x] 1.30: MiracleToolChain's `Sacraments` (`Uses`): fuel, compost, fire, and tools on blocks (strip, till, flatten, wax), the same calls before 26.3's item components and block transformers and after. And a security pass over everything that comes from outside: a nested Fabric jar could write outside the cache by its id, a native library's entry by an absolute name; a client could fill the server's memory with mod lists or queue megabyte batches, and write into its log; a server's pack could crash clients with nesting or freeze them with particles; publishing tokens followed redirects. All fixed, with tests. [Why there's still no security manager](#security-or-there-is-no-security-manager)

@@ -52,6 +52,9 @@ public final class MiracleToolChain implements MiracleMod {
         boolean rites = false;
         boolean fluids = false;
         boolean joshua = false;
+        java.util.Set<String> beads = new java.util.TreeSet<>();
+        boolean sacristy = false;
+        boolean phylactery = false;
         java.util.Set<Sacrament> sacraments = java.util.EnumSet.noneOf(Sacrament.class);
         for (Mods.Mod mod : Mods.all()) {
             if (translated(mod)) {
@@ -104,6 +107,18 @@ public final class MiracleToolChain implements MiracleMod {
                 Faithful.foresee(mod.id(), Sacraments.KEY);
                 sacraments.addAll(f.sacraments());
             }
+            if (!f.beads().isEmpty()) {
+                Faithful.foresee(mod.id(), Beads.KEY);
+                beads.addAll(f.beads());
+            }
+            if (f.sacristy() || f.phylactery()) {
+                Faithful.foresee(mod.id(), Sacristy.KEY);
+                sacristy = true;
+            }
+            if (f.phylactery()) {
+                Faithful.foresee(mod.id(), Phylactery.KEY);
+                phylactery = true;
+            }
             if (f.gestures()) {
                 Faithful.foresee(mod.id(), Gestures.KEY);
                 gestures = true;
@@ -137,7 +152,16 @@ public final class MiracleToolChain implements MiracleMod {
         if (client && Crossroads.enabled) {
             Crossroads.install(rgct);
         }
-        if (telepathy || rites) {
+        if (!beads.isEmpty()) {
+            Beads.install(rgct, client, beads); // before Telepathy's: what it tells clients goes out the same tick
+        }
+        if (sacristy) {
+            Sacristy.install(rgct);
+        }
+        if (phylactery) {
+            Phylactery.install(rgct, client);
+        }
+        if (telepathy || rites || phylactery) {
             Telepathy.install(rgct, client);
         }
         if (rites) {

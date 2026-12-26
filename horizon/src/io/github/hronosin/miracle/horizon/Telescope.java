@@ -25,6 +25,8 @@ import java.util.concurrent.CompletableFuture;
  *     (use {@code /execute as <entity> run horizon why <id>} for someone else).</li>
  * <li>{@code /horizon bridges}: every {@link Wormhole} bridge (open, closed, failed, and why) and
  *     every service, with the one that wins.</li>
+ * <li>{@code /horizon ties}: every tie between mods' sets settled so far (RGCT's layers, Blessings,
+ *     Penrose), and what settled it; then those still open, for the player to pick (with MiracleLoader 1.45).</li>
  * <li>{@code /horizon dice <rolls> <pool>}: rolls a named {@link QuantumFoam} pool and compares what
  *     came up with what should have.</li>
  * </ul>
@@ -48,6 +50,7 @@ final class Telescope {
                 .requires(Commands.hasPermission(gamemasters()))
                 .then(Commands.literal("values").executes(Telescope::values))
                 .then(Commands.literal("bridges").executes(Telescope::bridges))
+                .then(Commands.literal("ties").executes(Telescope::ties))
                 .then(Commands.literal("why")
                         .then(Commands.argument("id", StringArgumentType.greedyString())
                                 .suggests((c, b) -> suggest(Penrose.ids(), b))
@@ -99,6 +102,22 @@ final class Telescope {
     private static int bridges(CommandContext<CommandSourceStack> c) {
         reply(c.getSource(), Wormhole.report());
         return Wormhole.bridges().size();
+    }
+
+    private static int ties(CommandContext<CommandSourceStack> c) {
+        List<String> ties = io.github.hronosin.miracle.api.Ties.report();
+        reply(c.getSource(), tiesReport(ties));
+        return ties.size();
+    }
+
+    /** What {@code /horizon ties} says. */
+    static String tiesReport(List<String> ties) {
+        if (ties.isEmpty()) {
+            return "No ties: no two mods have set one value to different things at the same priority.";
+        }
+        StringBuilder sb = new StringBuilder(ties.size() + " tie(s):");
+        ties.forEach(t -> sb.append("\n  ").append(t));
+        return sb.toString();
     }
 
     private static int why(CommandContext<CommandSourceStack> c) {

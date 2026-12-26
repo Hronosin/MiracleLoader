@@ -29,16 +29,19 @@ import java.util.jar.JarFile;
 final class Prophecy {
 
     private static final String PACKAGE = Prophecy.class.getPackageName().replace('.', '/') + "/";
+    private static final Set<String> BEADS = Set.of("entities", "blockEntities", "levels", "everyTick", "saved", "sync",
+            "query", "onGlimpse", "key");
     private static final Set<String> CREATES = Set.of("item", "block", "entity", "shrine", "reliquary", "vision", "fluid");
 
     /** What a mod will need. */
     record Foresight(Set<Omens.Omen> omens, Set<Blessings.Key> blessings, boolean sermons, boolean scripture,
                      boolean creation, boolean beings, boolean visions, boolean shrineLooks, boolean spawns, boolean telepathy, boolean gestures,
-                     boolean rites, boolean fluids, boolean joshua, Set<Sacrament> sacraments, List<String> doubts) {
+                     boolean rites, boolean fluids, boolean joshua, Set<Sacrament> sacraments, boolean sacristy, boolean phylactery,
+                     List<String> doubts, Set<String> beads) {
 
         boolean empty() {
             return omens.isEmpty() && blessings.isEmpty() && !sermons && !scripture && !creation && !telepathy && !gestures
-                    && !joshua && sacraments.isEmpty();
+                    && !joshua && sacraments.isEmpty() && !sacristy && !phylactery && beads.isEmpty();
         }
 
         @Override
@@ -47,7 +50,7 @@ final class Prophecy {
             omens.forEach(o -> parts.add(o.method));
             for (Blessings.Key k : blessings()) {
                 parts.add(k.value().method + ":" + k.op().name().toLowerCase(java.util.Locale.ROOT)
-                        + (k.op() == Blessings.Op.SET ? "@" + k.priority() : ""));
+                        + (k.op().decides() ? "@" + k.priority() : ""));
             }
             if (sermons) {
                 parts.add("sermons");
@@ -90,6 +93,15 @@ final class Prophecy {
                 parts.add("sacraments (" + String.join(", ", sacraments.stream()
                         .map(x -> x.name().toLowerCase(java.util.Locale.ROOT)).toList()) + ")");
             }
+            if (!beads.isEmpty()) {
+                parts.add("state machines (" + String.join(", ", beads) + ")");
+            }
+            if (sacristy) {
+                parts.add("world data");
+            }
+            if (phylactery) {
+                parts.add("attachments");
+            }
             return String.join(", ", parts);
         }
     }
@@ -103,9 +115,10 @@ final class Prophecy {
         Set<Blessings.Value> values = EnumSet.noneOf(Blessings.Value.class);
         Set<Blessings.Key> keys = new LinkedHashSet<>();
         Set<Blessings.Key> loose = new LinkedHashSet<>();
-        boolean[] flags = new boolean[12];
+        boolean[] flags = new boolean[14];
         Set<Sacrament> sacraments = EnumSet.noneOf(Sacrament.class);
         List<String> doubts = new ArrayList<>();
+        Set<String> beads = new java.util.TreeSet<>();
         try (JarFile jf = new JarFile(jar.toFile())) {
             for (JarEntry e : jf.stream().toList()) {
                 if (!e.getName().endsWith(".class") || e.getName().startsWith("META-INF/")) {
@@ -120,7 +133,7 @@ final class Prophecy {
                     CodeModel code = mm.code().orElse(null);
                     if (code != null) {
                         scan(code, cm.thisClass().asInternalName() + "." + mm.methodName().stringValue(),
-                                omens, values, keys, loose, flags, sacraments, doubts);
+                                omens, values, keys, loose, flags, sacraments, doubts, beads);
                     }
                 }
             }
@@ -133,7 +146,7 @@ final class Prophecy {
             values.forEach(v -> keys.add(new Blessings.Key(v, k.op(), k.priority())));
         }
         return new Foresight(omens, keys, flags[0], flags[1], flags[2], flags[5], flags[6], flags[7], flags[8],
-                flags[3] || flags[9], flags[4], flags[9], flags[10], flags[11], sacraments, doubts);
+                flags[3] || flags[9], flags[4], flags[9], flags[10], flags[11], sacraments, flags[12], flags[13], doubts, beads);
     }
 
     /**
@@ -142,7 +155,7 @@ final class Prophecy {
      */
     private static void scan(CodeModel code, String where, Set<Omens.Omen> omens, Set<Blessings.Value> values,
                              Set<Blessings.Key> keys, Set<Blessings.Key> loose, boolean[] flags, Set<Sacrament> sacraments,
-                             List<String> doubts) {
+                             List<String> doubts, Set<String> beads) {
         Instruction previous = null;
         Blessings.Value current = null;
         int priority = 0;
@@ -171,7 +184,7 @@ final class Prophecy {
                     case "Blessing" -> {
                         Blessings.Op op = Blessings.Op.byMethod(name);
                         if (op != null) {
-                            Blessings.Key key = new Blessings.Key(current, op, op == Blessings.Op.SET ? priority : 0);
+                            Blessings.Key key = new Blessings.Key(current, op, op.decides() ? priority : 0);
                             if (current != null) {
                                 keys.add(key);
                             } else {
@@ -209,6 +222,18 @@ final class Prophecy {
                         }
                     }
                     case "Rites", "Animations" -> flags[9] |= name.equals("play") || name.equals("stop");
+                    case "Beads", "MachineBindings" -> {
+                        // a state machine's bindings: keys and clients need the wire (and the mod on both sides)
+                        if (BEADS.contains(name)) {
+                            beads.add(name);
+                            flags[3] |= name.equals("key") || name.equals("sync") || name.equals("query")
+                                    || name.equals("onGlimpse");
+                            flags[4] |= name.equals("key");
+                        }
+                    }
+                    // books are saved with the world
+                    case "Sacristy", "ModData" -> flags[12] = true;
+                    case "Phylactery", "Attachments", "Phylactery$Attachment" -> flags[13] = true;
                     default -> {
                     }
                 }

@@ -51,6 +51,41 @@ public final class Rgct {
     }
 
     /**
+     * This mod steps out of every tie with {@code other} (since 1.45): where both set one value
+     * to different things at the same priority, {@code other}'s stands. Here, in Blessings and in
+     * Penrose alike, said once in the log when it happens. Only while mods transform.
+     *
+     * <pre>{@code
+     * rgct.yieldTo("better-motd");
+     * }</pre>
+     */
+    public Rgct yieldTo(String other) {
+        registry.checkOpen();
+        if (other == null || other.isBlank()) {
+            throw new IllegalArgumentException("yieldTo needs a mod id");
+        }
+        io.github.hronosin.miracle.api.Ties.yieldTo(modId, other.strip());
+        return this;
+    }
+
+    /**
+     * Dice for this mod's ties (since 1.45), as Mixin's order is for its mixins, but said out loud:
+     * a tie that nothing else settles (no insist, yield, merge or player's pick) is rolled for
+     * instead of stopping the game, when every mod in it asked for dice too. The roll is the
+     * start's seed and the tie's own, never the load order, and it's said in the log. For a mod
+     * that would rather not decide; the others still get the conflict until they ask too.
+     *
+     * <pre>{@code
+     * rgct.diceOnTies();
+     * }</pre>
+     */
+    public Rgct diceOnTies() {
+        registry.checkOpen();
+        io.github.hronosin.miracle.api.Ties.diceOnTies(modId);
+        return this;
+    }
+
+    /**
      * Starts patching a class. Takes a binary name with dots, e.g.
      * {@code net.minecraft.world.entity.player.Player} or {@code a.b.Outer$Inner}.
      */

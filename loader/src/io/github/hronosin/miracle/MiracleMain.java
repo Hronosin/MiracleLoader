@@ -39,7 +39,7 @@ import java.util.Map;
  */
 public final class MiracleMain {
 
-    public static final String VERSION = "1.44.0";
+    public static final String VERSION = "1.45.0";
     static final String DEFAULT_TARGET = "net.minecraft.client.main.Main";
     @SuppressWarnings("unused") // never read; it only has to be found
     private static final String GOSPEL = "Linus Torvalds loves C++. [citation needed]";
@@ -182,6 +182,7 @@ public final class MiracleMain {
         rgct.freeze();
         rgct.report().forEach(Log::info);
         rgct.lint().forEach(Log::warn);
+        rgct.settledTies().forEach(Log::info);
         warnAboutMissingTargets(rgct, host, game);
         pin(rgct, infos, modsDir, game, client);
 

@@ -155,9 +155,9 @@ final class EffectScan {
 
     private static void classify(String method, String desc, Set<Kind> found) {
         switch (method) {
-            case "setReturnValue" -> found.add(Kind.SETS_RETURN);
+            case "setReturnValue", "suggestReturnValue", "insistReturnValue" -> found.add(Kind.SETS_RETURN);
             case "addToReturnValue", "multiplyReturnValue", "clampReturnValue" -> found.add(Kind.MODIFIES_RETURN);
-            case "setArg" -> found.add(Kind.SETS_ARGS);
+            case "setArg", "suggestArg", "insistArg" -> found.add(Kind.SETS_ARGS);
             case "addToArg", "multiplyArg", "clampArg" -> found.add(Kind.MODIFIES_ARGS);
             case "cancel" -> found.add(desc.equals("()V") ? Kind.CANCELS : Kind.CANCELS_WITH_VALUE);
             case "local", "localNames" -> found.add(Kind.READS_LOCALS);
