@@ -1164,7 +1164,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.47.1 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.47.2 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1983,6 +1983,11 @@ expect opwgb-portrait "[portrait] minecraft: builtin 'Minecraft' <version>, '', 
 expect opwgb-portrait "[portrait] java: builtin '<java.vm.name>' <version>, '', by [], with [], contact {}, license [], icon 16 -, 32 -, 128 -, 512 -, env UNIVERSAL"
 expect opwgb-portrait "[portrait] fabricloader: fabric 'Fabric Loader' 0.20.1, 'The base mod loader.', by [FabricMC], with [], contact {homepage=https://fabricmc.net, irc=ircs://irc.esper.net:6697/fabric, issues=https://github.com/FabricMC/fabric-loader/issues, sources=https://github.com/FabricMC/fabric-loader}, license [Apache-2.0], icon 16 assets/fabricloader/icon.png"
 expect opwgb-portrait "[portrait] all mods: [fabricloader, java, minecraft, opwgb, portrait, relic-mod, saint-mod]"
+# Fabric Loader's icon in OPWGB's jar: our own scroll (1.47.2), a 32x32 PNG where Fabric keeps its own
+portrait_out="$out"
+out="$(unzip -p "$ROOT/build/opwgb.jar" assets/fabricloader/icon.png 2>/dev/null | head -c 24 | od -An -tx1 | tr -d ' \n')"; code=0
+expect opwgb-loader-icon "89504e470d0a1a0a0000000d4948445200000020"
+out="$portrait_out"
 expect opwgb-portrait "[portrait] carried: []"
 # kept, then made again when OPWGB changes
 rerun opwgb-portrait
