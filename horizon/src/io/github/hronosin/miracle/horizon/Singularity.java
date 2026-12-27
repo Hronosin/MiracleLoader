@@ -11,6 +11,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -60,7 +61,9 @@ public final class Singularity {
     public static Hit ray(Level level, Vec from, Vec to, Entity ignore, Predicate<Entity> entities) {
         Vec3 a = Geodesic.vec3(from);
         Vec3 b = Geodesic.vec3(to);
-        BlockHitResult block = level.clip(new ClipContext(a, b, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, ignore));
+        // the game's CollisionContext.of(entity) refuses null: with no one to ignore, the empty context
+        CollisionContext context = ignore == null ? CollisionContext.empty() : CollisionContext.of(ignore);
+        BlockHitResult block = level.clip(new ClipContext(a, b, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, context));
         Vec3 end = block.getType() == HitResult.Type.MISS ? b : block.getLocation();
         if (entities != null) {
             AABB box = new AABB(Math.min(a.x, end.x), Math.min(a.y, end.y), Math.min(a.z, end.z),
@@ -74,7 +77,7 @@ public final class Singularity {
         if (block.getType() == HitResult.Type.MISS) {
             return new Hit(to, null, null);
         }
-        return new Hit(Geodesic.vec(block.getLocation()), block.getBlockPos(), null);
+        return new Hit(Geodesic.vec(block.getLocation()), block.getBlockPos().immutable(), null);
     }
 
     /** Whether nothing solid stands between two points. */

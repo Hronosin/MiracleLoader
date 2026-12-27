@@ -1164,7 +1164,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.47.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.47.1 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -2227,6 +2227,12 @@ if [ -f build/event-horizon.jar ]; then
     expect_code horizon-x-selftest 0
     expect horizon-x-selftest "failed"
     expect_not horizon-x-selftest "FAIL:"
+    # Singularity.clear and ray with no entity to ignore: the game's CollisionContext.of refuses null (1.47.1)
+    out="$(cd "$ROOT/build" && unzip -o -q event-horizon.jar 'io/github/hronosin/miracle/horizon/Singularity.class' -d sing-check \
+        && javap -c -p -cp sing-check io.github.hronosin.miracle.horizon.Singularity 2>&1)"; code=$?
+    expect_code horizon-ray-null 0
+    expect horizon-ray-null "CollisionContext.empty:()"
+    expect horizon-ray-null "BlockPos.immutable:()"
     # Lensing against every vanilla shader, when a classic and a 26.3 client are in the real cache
     CORPUS="${MIRACLE_HOME:-$HOME/.cache/miracle}/minecraft/versions"
     if [ -f "$CORPUS/26.2/client.jar" ] && [ -f "$CORPUS/26.3/client.jar" ]; then
