@@ -17,10 +17,9 @@ Next, by priority:
 2. What the scouted jars still need of the translator: Sodium's MixinExtras expression `? instanceof`, Voicechat's regex method target, Controlify's (expressions with `?` names and operations, a mixin's call to its mixin superclass, `IMixinService.getClassProvider`). And Embroidery: attachments synced over Fabric's own wire (`fabric:attachment_sync_v1` and its configuration task), so a mixed pair sees them; Fzzy Config's configuration networking, item groups and registry builder; Fabric's renderer API (More Culling takes it on Fabric).
 3. The rest of OPWGB's dispatcher compiled in, as `@Overwrite` and `@Redirect` are since 1.41: `@Inject` (a `CallbackInfo` made in place, the cancel checked in place), `@WrapOperation`, `@ModifyExpressionValue`, handlers with `@Local`s. Lithium and Sodium keep Fabric's pace without it; heavier mods may not.
 4. Readable names in the report on obfuscated versions.
-5. Lensing's particle pipelines on 26.4: translucent particles are drawn there in stages (order-independent transparency), each stage with a pipeline of its own; Lensing needs a pipeline per stage from a mod's one shader. Until then they draw the game's way on 26.4.
-6. The other loaders' libraries after Embroidery (below).
-7. Create, the boss.
-8. What 1.45 left in MiracleToolChain: a state machine kept in world data out of the box (`Rosary.Keeper` onto `Sacristy`'s `Book.keep`), `sync` and `query` for levels, attachments through mob conversions, the dice for `cancel(value)`, yields in `miracle.mod.toml`.
+5. The other loaders' libraries after Embroidery (below).
+6. Create, the boss.
+7. What 1.45 left in MiracleToolChain: a state machine kept in world data out of the box (`Rosary.Keeper` onto `Sacristy`'s `Book.keep`), `sync` and `query` for levels, attachments through mob conversions, the dice for `cancel(value)`, yields in `miracle.mod.toml`.
 
 #### The whole of Fabric API, and Fabric API's ideas made easier
 

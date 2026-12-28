@@ -65,6 +65,11 @@ import java.util.regex.Pattern;
  * and so ends in a crash. For any post effect outside {@code minecraft}, Event Horizon skips that
  * recovery: the effect stays off, the error stays in the log, F3+T tries again.
  *
+ * <p><b>Improved transparency</b> (1.1.2): with that video setting on, the game (26.3 on) draws what's
+ * see-through in stages. Your fragment shaders in {@code shaders/core/} need to know nothing of
+ * it: write one colour, as ever, and Event Horizon adds what each stage wants. A shader that
+ * includes {@code minecraft:oit.glsl} or tests {@code OIT} itself is left to do it its own way.
+ *
  * <p>Effects are what you make them: keep flashing out of them, or offer a switch (and scale
  * strength by {@link #screenEffectScale()}, the player's own "Distortion Effects" setting);
  * players with photosensitive epilepsy play this game too.
@@ -217,16 +222,24 @@ public final class Lensing {
     /** Runs {@code fn} over each line with the brace depth at its start, skipping block comments. */
     private static String[] scan(String[] lines, LineFn fn) {
         String[] out = new String[lines.length];
-        int depth = 0;
-        boolean comment = false;
+        Code code = new Code();
         for (int i = 0; i < lines.length; i++) {
-            String line = lines[i];
-            if (comment) {
-                out[i] = line;
-            } else {
-                out[i] = fn.apply(line, depth);
-            }
-            // brace depth and comments, for the next line
+            out[i] = code.comment ? lines[i] : fn.apply(lines[i], code.depth);
+            code.pass(lines[i]);
+        }
+        return out;
+    }
+
+    /** Where in a source the next line starts: how deep in braces, and whether in a block comment. */
+    static final class Code {
+        int depth;
+        boolean comment;
+
+        boolean top() {
+            return depth == 0 && !comment;
+        }
+
+        void pass(String line) {
             for (int k = 0; k < line.length(); k++) {
                 char c = line.charAt(k);
                 if (comment) {
@@ -246,7 +259,6 @@ public final class Lensing {
                 }
             }
         }
-        return out;
     }
 
     // --- post effects ----------------------------------------------------------------------------
@@ -467,6 +479,8 @@ public final class Lensing {
         volatile String fragment;
         /** Made on first use (render thread), with the render types per texture. */
         volatile Object made;
+        /** 26.3 on: what it's drawn with in each stage of improved transparency; empty when it isn't (see LensingStages). */
+        volatile Map<Object, Object> stages = Map.of();
         final Map<String, Object> types = new ConcurrentHashMap<>();
 
         Pipeline(String id) {

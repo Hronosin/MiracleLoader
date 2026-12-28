@@ -49,6 +49,8 @@ final class LensingLook {
     static boolean usable(Lensing.Pipeline p, String who) {
         try {
             if (LensingGpu.compiles(made(p))) {
+                LensingStages.settle(p, who);
+                p.types.clear();
                 return true;
             }
             Log.error("Lensing: " + p + " doesn't compile (the lines above say why): " + who

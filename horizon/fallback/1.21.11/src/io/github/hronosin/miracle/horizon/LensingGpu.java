@@ -17,7 +17,7 @@ import java.util.Optional;
 /** Pipelines, 1.21.11: obfuscated, so no copying by field names; a pipeline of our own class, from the base's getters. */
 final class LensingGpu {
 
-    private static final Identifier ANY = Identifier.withDefaultNamespace("textures/misc/white.png");
+    static final Identifier ANY = Identifier.withDefaultNamespace("textures/misc/white.png");
 
     private LensingGpu() {
     }

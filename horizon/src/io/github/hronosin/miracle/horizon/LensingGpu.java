@@ -1,6 +1,5 @@
 package io.github.hronosin.miracle.horizon;
 
-import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -15,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Pipelines, 26.x. The game's pipeline class moved (blaze3d to 26.2, renderpearl from 26.3) and
@@ -26,7 +26,7 @@ import java.util.Optional;
 final class LensingGpu {
 
     /** Any texture: the base pipelines are read off the game's render types, which want one. */
-    private static final Identifier ANY = Identifier.withDefaultNamespace("textures/misc/white.png");
+    static final Identifier ANY = Identifier.withDefaultNamespace("textures/misc/white.png");
 
     private LensingGpu() {
     }
@@ -41,16 +41,17 @@ final class LensingGpu {
         };
     }
 
-    /** The game's pipeline a base names: an entity render type's, or translucent particles'. */
-    static Object basePipeline(Lensing.Base base) throws ReflectiveOperationException {
-        if (base == Lensing.Base.PARTICLE) {
-            return SingleQuadParticle.Layer.class.getMethod("pipeline").invoke(SingleQuadParticle.Layer.TRANSLUCENT);
-        }
-        return RenderType.class.getMethod("pipeline").invoke(vanilla(base, ANY));
+    static Object build(Lensing.Pipeline p) throws ReflectiveOperationException {
+        Object base = LensingStages.game(p.base, null);
+        return copy(base, base, p, null);
     }
 
-    static Object build(Lensing.Pipeline p) throws ReflectiveOperationException {
-        Object base = basePipeline(p.base);
+    /**
+     * {@code base} with {@code p}'s shaders and settings. For a stage of improved transparency
+     * {@code base} is the game's pipeline of that stage, whose blending and depth are the stage's
+     * business, and {@code plain} the one drawn without stages.
+     */
+    static Object copy(Object plain, Object base, Lensing.Pipeline p, Object stage) throws ReflectiveOperationException {
         Class<?> c = base.getClass();
         Map<String, Object> values = new LinkedHashMap<>();
         List<Field> fields = new ArrayList<>();
@@ -62,7 +63,8 @@ final class LensingGpu {
             }
         }
         Identifier id = Identifier.parse(p.id);
-        values.put("location", Identifier.fromNamespaceAndPath(id.getNamespace(), "pipeline/" + id.getPath()));
+        values.put("location", Identifier.fromNamespaceAndPath(id.getNamespace(), "pipeline/" + id.getPath()
+                + (stage == null ? "" : "/oit_" + stage.toString().toLowerCase(java.util.Locale.ROOT))));
         Identifier vertex = p.vertex == null ? null : Identifier.parse(p.vertex);       // null: the base's own
         Identifier fragment = p.fragment == null ? null : Identifier.parse(p.fragment);
         if (vertex != null && values.containsKey("vertexShader")) {   // to 26.2
@@ -71,21 +73,25 @@ final class LensingGpu {
         }
         if (vertex != null && values.get("shaders") instanceof Map<?, ?> shaders) {     // 26.3: by shader type
             Map<Object, Object> mine = new LinkedHashMap<>();
-            for (Object stage : shaders.keySet()) {
-                String s = stage.toString();
-                mine.put(stage, s.equals("VERTEX") ? vertex : s.equals("FRAGMENT") ? fragment : shaders.get(stage));
+            for (Object type : shaders.keySet()) {
+                String s = type.toString();
+                mine.put(type, s.equals("VERTEX") ? vertex : s.equals("FRAGMENT") ? fragment : shaders.get(type));
             }
             values.put("shaders", copyOfMapLike(shaders, mine));
         }
         if (p.cull != null) {
             values.put("cull", p.cull);
         }
-        if (p.blend != null) {
+        if (stage != null) {
+            values.putAll(LensingStages.changes(plain, base, p));
+        } else if (p.blend != null) {
+            Object old = values.containsKey("colorTargetStates") ? values.get("colorTargetStates") : values.get("colorTargetState");
+            // blend functions live beside colour targets, wherever the version keeps the pipelines themselves
+            Object target = old instanceof Object[] array ? array[0] : old instanceof List<?> list ? list.get(0) : old;
             Object function = p.blend == Lensing.Blend.OPAQUE ? null
-                    : Class.forName(c.getPackageName() + ".BlendFunction", true, RenderType.class.getClassLoader())
+                    : Class.forName(target.getClass().getPackageName() + ".BlendFunction", true, RenderType.class.getClassLoader())
                             .getField(p.blend == Lensing.Blend.ADDITIVE ? "ADDITIVE" : "TRANSLUCENT").get(null);
             Optional<Object> blending = Optional.ofNullable(function);
-            Object old = values.containsKey("colorTargetStates") ? values.get("colorTargetStates") : values.get("colorTargetState");
             Object now;
             if (old instanceof Object[] array) {
                 Object[] copy = array.clone();
@@ -152,7 +158,14 @@ final class LensingGpu {
                     builder = m;
                 }
             }
-            RenderSetup.RenderSetupBuilder b = (RenderSetup.RenderSetupBuilder) builder.invoke(null, pipeline);
+            boolean staged = builder.getParameterTypes()[0] == Function.class;      // 26.4: asks for each stage's
+            RenderSetup.RenderSetupBuilder b = (RenderSetup.RenderSetupBuilder) builder.invoke(null,
+                    staged ? LensingStages.provider(p, pipeline) : pipeline);
+            for (Method m : RenderSetup.RenderSetupBuilder.class.getMethods()) {
+                if (m.getName().equals("setOitPipelines") && !p.stages.isEmpty()) {                // 26.3: a set of them
+                    m.invoke(b, LensingStages.set(p, m.getParameterTypes()[0]));
+                }
+            }
             b.withTexture("Sampler0", texture);
             switch (p.base) {
                 case CUTOUT -> b.useLightmap().useOverlay().affectsCrumbling()
@@ -180,12 +193,22 @@ final class LensingGpu {
         throw new IllegalStateException("RenderType has no factory taking a name and a RenderSetup");
     }
 
-    /** Whether the device can compile it: 26.3 asks its pipeline cache (null when not), 26.1 and 26.2 the device. */
     static boolean compiles(Object pipeline) throws ReflectiveOperationException {
+        return compiles(pipeline, null);
+    }
+
+    /**
+     * Whether the device can compile it: 26.3 asks its pipeline cache (null when not), 26.4 too,
+     * for the subpass it's drawn in; 26.1 and 26.2 the device.
+     */
+    static boolean compiles(Object pipeline, Object stage) throws ReflectiveOperationException {
         Class<?> rs = Class.forName("com.mojang.blaze3d.systems.RenderSystem", true, RenderType.class.getClassLoader());
         for (Method m : rs.getMethods()) {
             if (m.getName().equals("getCompiledPipelineNullable") && m.getParameterCount() == 1) {
                 return m.invoke(null, pipeline) != null;
+            }
+            if (m.getName().equals("getCompiledPipelineNullable") && m.getParameterCount() == 2) {
+                return m.invoke(null, pipeline, LensingStages.subpass(stage)) != null;
             }
         }
         Method getDevice = rs.getMethod("getDevice");

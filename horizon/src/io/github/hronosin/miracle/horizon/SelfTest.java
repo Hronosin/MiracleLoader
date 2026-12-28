@@ -1141,6 +1141,22 @@ final class SelfTest {
                 && Lensing.Stage.of("x.VSH") == Lensing.Stage.VERTEX && Lensing.Stage.of("x.glsl") == Lensing.Stage.INCLUDE
                 && Lensing.Stage.of("x.json") == null);
         check("lensing: no game, no dialect", Lensing.dialect() == null);
+        String plain = "#version 330\n" + Lensing.EXTENSION + "\nlayout(location = 0) in vec2 uv;\nlayout(location = 0) out vec4 fragColor;\n"
+                + "/*\nout vec4 no;\n*/\nvoid main() {\n    fragColor = vec4(uv, 0.0, 1.0);\n}\n";
+        String staged = LensingGlsl.staged(plain);
+        check("stages: as it was without them", staged.contains("#else\nlayout(location = 0) out vec4 fragColor;\n#endif\n#line 5\n/*\nout vec4 no;\n*/\nvoid main() {"));
+        check("stages: the mod's main and colour renamed in them", staged.contains("#ifdef OIT\n#define main lensing_main\n#define fragColor lensing_fragColor\nvec4 fragColor;\n#else")
+                && staged.contains("#undef main\n#undef fragColor\n#include <minecraft:oit.glsl>") && !staged.contains("#define no"));
+        check("stages: an ending of their own", staged.contains("    vec4 color = lensing_fragColor;") && staged.contains("executeAlphaOnlyPhase(gl_FragCoord.z, color.a);")
+                && staged.contains("lensing_out = sampleColorForAccumulation(color);") && staged.endsWith("#endif\n"));
+        check("stages: once is enough", LensingGlsl.staged(staged).equals(staged));
+        String knows = plain.replace("layout(location = 0) in", "#include <minecraft:oit.glsl>\nlayout(location = 0) in");
+        check("stages: a shader that minds them itself left alone", LensingGlsl.staged(knows).equals(knows));
+        check("stages: one that writes no colour too", LensingGlsl.staged("#version 330\nvoid main() {\n}\n").equals("#version 330\nvoid main() {\n}\n"));
+        String two = "#version 330\nlayout(location = 1) out vec4 bloom;\nlayout(location = 0) out vec3 rgb;\nvoid main() {\n}\n";
+        check("stages: the colour is location 0's, a vec3 is solid", LensingGlsl.staged(two).contains("vec4 color = vec4(lensing_rgb, 1.0);")
+                && LensingGlsl.staged(two).contains("#undef bloom"));
+        check("stages: windows line ends survive", LensingGlsl.staged(plain.replace("\n", "\r\n")).replace("\r\n", "").indexOf('\n') < 0);
         List<Lensing.Field> fields = List.of(new Lensing.Field("A", "float", new float[] {1.5f}),
                 new Lensing.Field("B", "vec3", new float[] {1, 2, 3}), new Lensing.Field("C", "vec2", new float[] {4, 5}),
                 new Lensing.Field("D", "int", new float[] {7}));

@@ -9,7 +9,6 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.SimpleParticleType;
 
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 
@@ -124,14 +123,7 @@ final class HawkingClient {
             return SingleQuadParticle.Layer.TRANSLUCENT;
         }
         try {
-            for (Constructor<?> c : SingleQuadParticle.Layer.class.getConstructors()) {
-                Class<?>[] p = c.getParameterTypes();
-                if (p.length == 3 && p[0] == boolean.class && p[1] == net.minecraft.resources.Identifier.class) {
-                    return (SingleQuadParticle.Layer) c.newInstance(true,
-                            SingleQuadParticle.Layer.TRANSLUCENT.textureAtlasLocation(), LensingLook.made(pipeline));
-                }
-            }
-            throw new IllegalStateException("no Layer(boolean, Identifier, pipeline) here");
+            return LensingStages.layer(pipeline, LensingLook.made(pipeline));
         } catch (ReflectiveOperationException | RuntimeException e) {
             Log.error("Hawking: no layer for " + who + " with " + pipeline + " (" + e + "): drawn the game's way.");
             return SingleQuadParticle.Layer.TRANSLUCENT;

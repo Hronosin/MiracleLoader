@@ -35,11 +35,14 @@ final class LensingHooks {
             try (InputStream in = r.open()) {
                 source = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             }
-            String out = Lensing.translate(source, to, stage);
+            String translated = Lensing.translate(source, to, stage);
+            // what a mod draws with in the world may be see-through, and drawn in stages (26.3 on)
+            String out = to == Lensing.Dialect.SEPARATE && stage == Lensing.Stage.FRAGMENT && id.getPath().startsWith("shaders/core/")
+                    ? LensingGlsl.staged(translated) : translated;
             if (out.equals(source)) {
                 return null;
             }
-            if (SAID.add(id.toString())) {
+            if (!translated.equals(source) && SAID.add(id.toString())) {
                 EventHorizon.LOG.accept("Lensing: " + id + " translated to the " + to.name().toLowerCase(java.util.Locale.ROOT)
                         + " dialect.");
             }

@@ -1,6 +1,6 @@
 id = "event-horizon"
 name = "Event Horizon Extension (Experimental)"
-version = "1.2.1"
+version = "1.2.2"
 description = "Event Horizon's experimental channel: everything the stable one has, plus what isn't stable yet, with no promises about it."
 license = "MIT"
 authors = ["Hronosin"]
