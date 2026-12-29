@@ -181,6 +181,7 @@ final class SelfTest {
         check("face indexes go both ways; 6 is no face", ModelHelper.toFaceIndex(null) == ModelHelper.NULL_FACE_ID
                 && ModelHelper.faceFromIndex(ModelHelper.toFaceIndex(Direction.SOUTH)) == Direction.SOUTH
                 && ModelHelper.faceFromIndex(6) == null);
+        logins();
         check("a second renderer can't be registered", throwsWith(() -> {
             Renderer.register(renderer);
             Renderer.register(renderer);
@@ -723,6 +724,33 @@ final class SelfTest {
     private static net.minecraft.client.gui.screens.Screen screen(String title) {
         return new net.minecraft.client.gui.screens.Screen(null, null, net.minecraft.network.chat.Component.literal(title)) {
         };
+    }
+
+    /** Login networking's own parts (0.21): the buffers as Fabric makes them, and who answers what. */
+    private static void logins() {
+        var empty = net.fabricmc.fabric.api.networking.v1.FriendlyByteBufs.empty();
+        check("login: an empty buffer has nothing to read and takes nothing", !empty.isReadable() && throwsAny(() -> empty.writeByte(1)));
+        var buf = net.fabricmc.fabric.api.networking.v1.FriendlyByteBufs.create().writeByte(1).writeByte(2).writeByte(3);
+        var copy = net.fabricmc.fabric.api.networking.v1.FriendlyByteBufs.copy(buf);
+        var slice = net.fabricmc.fabric.api.networking.v1.FriendlyByteBufs.slice(buf);
+        buf.setByte(0, 9);
+        check("login: a copy is its own, a slice the same bytes", copy.getByte(0) == 1 && slice.getByte(0) == 9);
+        var two = net.fabricmc.fabric.api.networking.v1.FriendlyByteBufs.readSlice(buf, 2);
+        check("login: a slice read moves the buffer on", two.readableBytes() == 2 && buf.readableBytes() == 1);
+        Identifier channel = Identifier.fromNamespaceAndPath("embroidery", "selftest");
+        Doorbell.Panel<String> panel = new Doorbell.Panel<>();
+        check("login: a channel has one receiver, the first, until it's taken off", panel.register(channel, "one")
+                && !panel.register(channel, "two") && panel.channels().equals(Set.of(channel))
+                && "one".equals(panel.unregister(channel)) && panel.unregister(channel) == null && panel.channels().isEmpty());
+    }
+
+    private static boolean throwsAny(Runnable r) {
+        try {
+            r.run();
+            return false;
+        } catch (RuntimeException e) {
+            return true;
+        }
     }
 
     /**

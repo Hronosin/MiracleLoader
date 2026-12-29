@@ -472,6 +472,7 @@ public final class Install {
             case "instanceof" -> Rgct.instanceOf(owner);
             case "store" -> Rgct.store(name, desc);
             case "load" -> Rgct.load(name, desc);
+            case "operation" -> desc.indexOf(')') == 2 ? Rgct.negation(desc.substring(1, 2)) : Rgct.operation(name, desc.substring(1, 2));
             case "compare" -> switch (desc) {
                 case "(II)Z" -> Rgct.compare(name, "I");
                 case "(I)Z" -> Rgct.compareToZero(name);

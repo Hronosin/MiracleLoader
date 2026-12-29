@@ -414,9 +414,9 @@ public final class TransformRegistry {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(who + e.getMessage().replace("the call to redirect", "the call"), e);
         }
-        if (member.isStore() || member.isLoad()) {
-            throw new IllegalArgumentException(who + member.label() + " is a " + (member.isStore() ? "store" : "load")
-                    + ": atCall or afterCall it");
+        if (member.isStore() || member.isLoad() && kind != Wraps.Kind.MODIFY_RESULT) {
+            throw new IllegalArgumentException(who + member.label() + " is a " + (member.isStore() ? "store: atCall or afterCall it"
+                    : "load: modifyResult changes what's loaded, atCall and afterCall go before and after it"));
         }
         if (member.isAllocate()) {
             throw new IllegalArgumentException(who + member.label() + " is a point for the hooks at a call:"
@@ -458,7 +458,7 @@ public final class TransformRegistry {
                 new Wraps.Layer(modId, at, fn, kind, arg, here, reads, sets,
                         // only a method's call is put in another's place; a field, a new, a constant stay wrapped
                         member.isNew() || member.isField() || member.isElement() || member.isCompare() || member.isLambda()
-                                || member.isConstant() || member.isInstanceOf() || member.isDelegate() ? null : direct)));
+                                || member.isLoad() || member.isOperation() || member.isConstant() || member.isInstanceOf() || member.isDelegate() ? null : direct)));
     }
 
     /**
@@ -1693,6 +1693,7 @@ public final class TransformRegistry {
         private final Map<Integer, List<AtCall>> afterAllocation = new java.util.HashMap<>();   // their constructors' calls, by index
         private final boolean stores;     // a hook here is at a store to a local: stores are looked at too
         private final boolean compares;   // a wrap here is of a comparison: conditional jumps are looked at too
+        private final boolean operations; // a patch here names an operation on numbers: operators are looked at too
         private final boolean loads;      // a hook here is at a load of a local: loads are looked at too
         private final boolean lambdas;    // a patch here names a lambda made: invokedynamic is looked at too
         private final boolean delegations;   // a patch here names the constructor's this(...) or super(...) (since 1.40)
@@ -1722,11 +1723,13 @@ public final class TransformRegistry {
                     || atCalls.stream().anyMatch(a -> a.call().isInstanceOf());
             this.allocations = allocations;
             this.stores = atCalls.stream().anyMatch(a -> a.call().isStore());
-            this.loads = atCalls.stream().anyMatch(a -> a.call().isLoad());
+            this.loads = atCalls.stream().anyMatch(a -> a.call().isLoad()) || wraps.stream().anyMatch(w -> w.call().isLoad());
             this.lambdas = wraps.stream().anyMatch(w -> w.call().isLambda());
             this.delegations = shape.isCtor() && (wraps.stream().anyMatch(w -> w.call().isDelegate())
                     || atCalls.stream().anyMatch(a -> a.call().isDelegate()));
             this.compares = wraps.stream().anyMatch(w -> w.call().isCompare());
+            this.operations = redirects.stream().anyMatch(r -> r.call().isOperation()) || wraps.stream().anyMatch(w -> w.call().isOperation())
+                    || atCalls.stream().anyMatch(a -> a.call().isOperation());
             Set<String> elements = new HashSet<>();
             java.util.stream.Stream.of(redirects.stream().map(RedirectPatch::call), wraps.stream().map(WrapPatch::call),
                             atCalls.stream().map(AtCall::call)).flatMap(x -> x)
@@ -1833,7 +1836,8 @@ public final class TransformRegistry {
                     : e instanceof java.lang.classfile.instruction.StoreInstruction st && stores ? asStore(st)
                     : e instanceof java.lang.classfile.instruction.LoadInstruction ld && loads ? asLoad(ld)
                     : e instanceof java.lang.classfile.instruction.InvokeDynamicInstruction indy && lambdas ? asLambda(indy)
-                    : e instanceof java.lang.classfile.instruction.BranchInstruction br && compares ? asCompare(br) : null;
+                    : e instanceof java.lang.classfile.instruction.BranchInstruction br && compares ? asCompare(br)
+                    : e instanceof java.lang.classfile.instruction.OperatorInstruction o && operations ? asOperation(o) : null;
             boolean lambdaMade = ii != null && ii.name().stringValue().startsWith(Rgct.LAMBDA);
             if (lambdaMade) {
                 b.with(e);                      // a lambda made: made first, then what's made is changed
@@ -1862,6 +1866,10 @@ public final class TransformRegistry {
                     }
                 }
                 List<WrapPatch> layers = newLayers != null ? newLayers : wrapsHere(ii);
+                if (!layers.isEmpty() && ii.name().stringValue().startsWith(Rgct.LOAD)) {
+                    b.with(e);                  // a local's value (since 1.48): loaded, then what's loaded is changed
+                    ii = asLoaded(ii);
+                }
                 java.lang.classfile.instruction.BranchInstruction jump = null;
                 boolean inverted = false;
                 if (!layers.isEmpty() && ii.name().stringValue().startsWith(Rgct.COMPARE)) {
@@ -2060,6 +2068,15 @@ public final class TransformRegistry {
             return null;
         }
 
+        /** A load as a call that takes the value loaded and returns it: {@code static T <load>name(T)}, for its changes. */
+        private static InvokeInstruction asLoaded(InvokeInstruction load) {
+            ClassDesc type = load.typeSymbol().returnType();
+            var pool = java.lang.classfile.constantpool.ConstantPoolBuilder.of();
+            var ref = pool.methodRefEntry(pool.classEntry(ConstantDescs.CD_Object),
+                    pool.nameAndTypeEntry(load.name().stringValue(), MethodTypeDesc.of(type, type)));
+            return InvokeInstruction.of(java.lang.classfile.Opcode.INVOKESTATIC, ref);
+        }
+
         /**
          * A lambda or method reference made ({@code invokedynamic} of {@code LambdaMetafactory}) as a
          * call that takes the object made and returns it: {@code static T <lambda>name desc(T)}, the
@@ -2215,6 +2232,32 @@ public final class TransformRegistry {
             b.with(call);
         }
 
+        /**
+         * An operation on numbers as the call it acts as: {@code static T <operation>op(T, T)}, a
+         * negation {@code <operation>-(T)}; null for an array's length and a long's or a float's comparison.
+         */
+        private static InvokeInstruction asOperation(java.lang.classfile.instruction.OperatorInstruction o) {
+            String op = Operations.operator(o.opcode());
+            if (op == null) {
+                return null;
+            }
+            String type = switch (o.typeKind()) {
+                case LONG -> "J";
+                case FLOAT -> "F";
+                case DOUBLE -> "D";
+                default -> "I";
+            };
+            String by = op.startsWith("<") || op.startsWith(">") ? "I" : type;
+            boolean one = switch (o.opcode()) {
+                case INEG, LNEG, FNEG, DNEG -> true;
+                default -> false;
+            };
+            var pool = java.lang.classfile.constantpool.ConstantPoolBuilder.of();
+            var ref = pool.methodRefEntry(pool.classEntry(ConstantDescs.CD_Object),
+                    pool.nameAndTypeEntry(Rgct.OPERATION + op, MethodTypeDesc.ofDescriptor("(" + type + (one ? "" : by) + ")" + type)));
+            return InvokeInstruction.of(java.lang.classfile.Opcode.INVOKESTATIC, ref);
+        }
+
         /** {@link HookDispatch#values}: the bottom of a this(...)'s or super(...)'s layers, its arguments as they came. */
         private static final DirectMethodHandleDesc VALUES = MethodHandleDesc.ofMethod(DirectMethodHandleDesc.Kind.STATIC,
                 DISPATCH, "values", MethodTypeDesc.of(ConstantDescs.CD_Object.arrayType(), ConstantDescs.CD_Object.arrayType()));
@@ -2270,7 +2313,7 @@ public final class TransformRegistry {
         /** The call itself, as a constant method handle: what the innermost layer calls. */
         private static java.lang.constant.ConstantDesc original(InvokeInstruction ii) {
             String name = ii.name().stringValue();
-            if (name.startsWith(Rgct.LAMBDA)) {                // a lambda made: it's made already, what's made goes through
+            if (name.startsWith(Rgct.LAMBDA) || name.startsWith(Rgct.LOAD)) {   // a lambda made, a local loaded: it's there already, it goes through
                 ClassDesc type = ii.typeSymbol().returnType();
                 return java.lang.constant.DynamicConstantDesc.ofNamed(ConstantDescs.BSM_INVOKE, "identity",
                         ConstantDescs.CD_MethodHandle, IDENTITY_HANDLE, type);
@@ -2278,6 +2321,10 @@ public final class TransformRegistry {
             if (name.startsWith(Rgct.COMPARE)) {               // a comparison: Comparisons' method for it
                 return MethodHandleDesc.ofMethod(DirectMethodHandleDesc.Kind.STATIC, ClassDesc.of(Comparisons.class.getName()),
                         Comparisons.method(name.substring(Rgct.COMPARE.length())), ii.typeSymbol());
+            }
+            if (name.startsWith(Rgct.OPERATION)) {             // an operation: Operations' method for it
+                return MethodHandleDesc.ofMethod(DirectMethodHandleDesc.Kind.STATIC, ClassDesc.of(Operations.class.getName()),
+                        Operations.method(name.substring(Rgct.OPERATION.length()), ii.typeSymbol().parameterCount()), ii.typeSymbol());
             }
             if (name.equals(Rgct.INSTANCEOF)) {                // an instanceof: Class.isInstance, bound to its class
                 return java.lang.constant.DynamicConstantDesc.ofNamed(ConstantDescs.BSM_INVOKE, "instanceof",

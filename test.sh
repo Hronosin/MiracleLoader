@@ -1164,7 +1164,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.47.3 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.48.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1194,6 +1194,23 @@ expect graft-extends "a graft can't extend other interfaces (java.lang.Runnable)
 JAVA_OPTS="-Dgraft.bad=twice" run_with graft-twice "$T/graft-bad.jar"
 expect_code graft-twice 1
 expect graft-twice "mod 'graft-bad' grafts GraftBad.Fine onto net.minecraft.world.entity.Entity, and so does 'graft-bad': once is enough"
+
+# --- operations as calls (since 1.48): a - b, -x, a load's value ---------------------------------------------
+run_with scale "$T/scale-mod.jar"
+expect_code scale 0
+expect scale "[scale] before the sum"
+expect scale "[scale] weigh 2001, lean 20"                              # (10 - 5) = 5, loaded as 500; 500 * 3 + 500 * 1; + 1 = 2001
+expect scale "modifyResult      <- scale-mod  [load of net]"
+expect scale "wrap              <- scale-mod  [operation * of ints]"
+expect scale "[replaces negation - of ints]"
+for bad in bits type operator; do
+    JAVA_OPTS="-Dscale.bad=$bad" run_with "scale-$bad" "$T/scale-mod.jar"
+    expect "scale-$bad" "IllegalArgumentException"
+done
+expect scale-operator "the operator **: + - * / % << >> >>> & | ^"
+JAVA_OPTS="-Dscale.bad=encore" run_with scale-encore "$T/scale-mod.jar"
+expect_code scale-encore 0
+expect scale-encore "operation - of ints #3"
 
 # --- hooks at calls: before, after, the nth, intercepting --------------------------------------------
 run_with callsite "$T/callsite-mod.jar"
@@ -1904,6 +1921,41 @@ expect opwgb-climb "Climber (climber 1.0.0)"
 out="$(find "$ROOT/build" -name 'escaped-*' 2>/dev/null)"
 expect_not opwgb-climb "escaped-"                                                               # nowhere at all
 
+# Expressions over operations, negations, casts, instanceof and choices; a mixin that extends another of the mod's (its
+# override calling super); a selector by pattern; FIELD without an opcode, reads and writes counted together; Mixin's
+# service and environment, asked by the mod (1.48: Controlify's, DynamicCrosshair's and Debugify's cases)
+out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-sums.jar" 2>&1)"; code=$?
+expect_code exhume-sums 0
+expect exhume-sums "2 mixin(s): 14 translate, 1 with a caveat, 0 not yet"
+expect exhume-sums "sums\$lighter [weigh]: modifyResult(Rgct.operation(\"-\", \"I\").encore(0))"
+expect exhume-sums "sums\$negated [lean]: modifyResult(Rgct.negation(\"I\").encore(0))"
+expect exhume-sums "sums\$text [kind]: wrap(Rgct.instanceOf(\"java.lang.String\").encore(0))"
+expect exhume-sums "sums\$levers [name=/^lever/]: interceptReturn"
+run_with opwgb-sums "$ROOT/build/opwgb.jar" "$T/fabric-sums.jar"
+expect_code opwgb-sums 0
+expect opwgb-sums "[OPWGB] sums: 2 mixin(s) applied"
+expect opwgb-sums "[sums] weigh 1051"                                   # (10 - 4 - 1) * (3 + 7) + 1000 + 1
+expect opwgb-sums "[sums] lean 7 70"
+expect opwgb-sums "[sums] kind text, text, number 42"
+expect opwgb-sums "[sums] before the third touch of pan"
+out="$(grep -c "third touch" <<< "$out") time(s)|$out"
+expect opwgb-sums "1 time(s)|"
+expect opwgb-sums "[sums] levers left! right!"                          # a pattern takes every method it matches, not the first
+expect opwgb-sums "[sums] marks: zero 5 scratched; scale over zero 5 scratched"
+expect opwgb-sums "[sums] service Knot/Fabric finds it: true, environment true"
+# a jar inside anywhere fabric.mod.json's "jars" says, not only META-INF/jars (Controlify's META-INF/embeddedJars); one it
+# doesn't list stays inside, as under Fabric
+rm -rf "$NEST/else" && mkdir -p "$NEST/else/META-INF/embeddedJars" "$NEST/else/META-INF/jars"
+cp "$T/fabric-sums.jar" "$NEST/else/META-INF/embeddedJars/sums.jar"
+cp "$T/fabric-shelf.jar" "$NEST/else/META-INF/jars/unlisted.jar"
+printf '{"schemaVersion": 1, "id": "elsemod", "version": "1.0.0", "jars": [{"file": "META-INF/embeddedJars/sums.jar"}]}' \
+    > "$NEST/else/fabric.mod.json"
+(cd "$NEST/else" && "$JARTOOL" cfM "$NEST/fabric-else.jar" .)
+run_with opwgb-else "$ROOT/build/opwgb.jar" "$NEST/fabric-else.jar"
+expect_code opwgb-else 0
+expect opwgb-else "[sums] weigh 1051"
+expect_not opwgb-else "Shelf Mod (shelfmod"
+
 # Language adapters (1.46): a mod's entrypoints made by the adapter another mod brings ("languageAdapters"), as Fabric
 # Language Kotlin's "kotlin" makes Zoomify's. lingo is such a module (KotlinAdapter's ways, javap of FLK 1.14.4, in Java);
 # kotlish a mod shaped as kotlinc makes one, hand-written in Java and checked against FLK's, Zoomify's, Veinminer's and
@@ -2300,9 +2352,9 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    Event and EventFactory: nothing more, nothing less (42 members)"
     expect embroidery-selftest "ok    interaction events: nothing more, nothing less (58 members)"
     # every stand-in against Fabric API's jar (test-fixtures/fabric-api-members.txt), and how much of each module is here
-    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1's reference read: 24 modules, 562 classes, 2631 members"
-    expect embroidery-selftest "ok    every public class of ours under net/fabricmc/fabric/api/ is Fabric API's (370 classes, 2 classes or members known otherwise)"
-    expect embroidery-selftest "ok    every public or protected member of theirs is Fabric API's own, signature and all (2128 members)"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1's reference read: 26 modules, 570 classes, 2680 members"
+    expect embroidery-selftest "ok    every public class of ours under net/fabricmc/fabric/api/ is Fabric API's (387 classes, 2 classes or members known otherwise)"
+    expect embroidery-selftest "ok    every public or protected member of theirs is Fabric API's own, signature and all (2185 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-api-base: 69 of 82 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-api-lookup-api-v1: whole (50 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-block-api-v1: 6 of 33 members"
@@ -2317,7 +2369,11 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-lifecycle-events-v1: whole (80 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-message-api-v1: whole (63 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-model-loading-api-v1: 48 of 104 members"
-    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-networking-api-v1: 86 of 210 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-networking-api-v1: 129 of 210 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-creative-tab-api-v1: 10 of 44 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-tag-api-v1: 4 of 5 members"
+    expect embroidery-selftest "ok    login: a channel has one receiver, the first, until it's taken off"
+    expect embroidery-selftest "ok    login: a copy is its own, a slice the same bytes"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-permission-api-v1: whole (57 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-data-attachment-api-v1: whole (35 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-renderer-api-v1: 241 of 252 members"
@@ -2739,7 +2795,10 @@ for jar in build/*.jar "$M"/*.jar build/apocrypha/*.jar; do
     prism_info "$jar"
     expect "prism-mirror-$name" "$name.jar: file=mcmod.info loader=Forge valid=true id=$id name="
     expect "prism-mirror-$name" " version=$version homeurl="
-    if grep -q '^icon' "$MIRRORS/$name/miracle.mod.toml"; then expect "prism-mirror-$name" " icon-png=128x128 "; fi
+    if grep -q '^icon' "$MIRRORS/$name/miracle.mod.toml"; then
+        side=128; [ "$name" = opwgb ] && side=256      # Hronosin's drawing (1.48), as he drew it
+        expect "prism-mirror-$name" " icon-png=${side}x$side "
+    fi
 done
 if [ -f build/hallelujah.jar ]; then
     prism_info build/hallelujah.jar build/miracle-toolchain.jar

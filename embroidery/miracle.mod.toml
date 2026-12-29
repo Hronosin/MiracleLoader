@@ -1,6 +1,6 @@
 id = "miracle-embroidery"
 name = "Miracle Embroidery"
-version = "0.20.0"
+version = "0.21.0"
 authors = ["Hronosin"]
 icon = "icon.png"
 description = "Fabric API for translated Fabric mods, written fresh on RGCT."

@@ -1,6 +1,8 @@
 package io.github.hronosin.miracle.opwgb.read;
 
 
+import io.github.hronosin.miracle.opwgb.translate.Frames;
+
 import java.lang.classfile.Annotation;
 import java.lang.classfile.AnnotationValue;
 import java.lang.classfile.CodeElement;
@@ -8,19 +10,29 @@ import java.lang.classfile.MethodModel;
 import java.lang.classfile.Opcode;
 import java.lang.classfile.TypeKind;
 import java.lang.classfile.instruction.ArrayLoadInstruction;
+import java.lang.classfile.instruction.ArrayStoreInstruction;
 import java.lang.classfile.instruction.BranchInstruction;
 import java.lang.classfile.instruction.ConstantInstruction;
+import java.lang.classfile.instruction.ConvertInstruction;
+import java.lang.classfile.instruction.ExceptionCatch;
 import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeDynamicInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.LabelTarget;
 import java.lang.classfile.instruction.LoadInstruction;
 import java.lang.classfile.instruction.LocalVariable;
+import java.lang.classfile.instruction.LookupSwitchInstruction;
+import java.lang.classfile.instruction.MonitorInstruction;
+import java.lang.classfile.instruction.NewMultiArrayInstruction;
 import java.lang.classfile.instruction.NewObjectInstruction;
+import java.lang.classfile.instruction.NewPrimitiveArrayInstruction;
+import java.lang.classfile.instruction.NewReferenceArrayInstruction;
 import java.lang.classfile.instruction.OperatorInstruction;
 import java.lang.classfile.instruction.ReturnInstruction;
 import java.lang.classfile.instruction.StackInstruction;
 import java.lang.classfile.instruction.StoreInstruction;
+import java.lang.classfile.instruction.TableSwitchInstruction;
+import java.lang.classfile.instruction.ThrowInstruction;
 import java.lang.classfile.instruction.TypeCheckInstruction;
 import java.lang.classfile.Label;
 import java.lang.constant.DirectMethodHandleDesc;
@@ -39,10 +51,12 @@ import java.util.Map;
  * MixinExtras' expressions ({@code @Expression("this.width / 2 - 100")} with its
  * {@code @Definition}s), matched against the target method's code once, when translating, so
  * what's left is a point RGCT names: a call, a field, a constant, a {@code new}, a store to a local,
- * a lambda made. A subset of the language: what mods are seen to write.
+ * a lambda made, an operation, an {@code instanceof}. The language is MixinExtras' (since 1.48, by
+ * its grammar), but for what makes arrays ({@code new int[3]}, {@code new int[]{1, 2}}) and strings
+ * joined with {@code +}; what matches is what matches there: a cast is a value of its own, boxing isn't.
  *
  * <p>The method's code is read back into trees of values (a stack, instruction by instruction, as
- * a decompiler starts); each tree, and each statement (a store, a put, a comparison, a return),
+ * a decompiler starts, a jump's stack joined to the straight line's); each tree, and each statement (a store, a put, a comparison, a return),
  * is matched against the expression. What matches gives its "last" instruction, as MixinExtras
  * has it, or the {@code @(...)} parts' instead.
  */
@@ -53,7 +67,8 @@ public final class Expressions {
 
     // --- the language: what's parsed -----------------------------------------------------------------
 
-    sealed interface Ex permits Wild, Lit, This, Id, Member, CallEx, MRef, Bin, Unary, Assign, NewEx, Index, Target {
+    sealed interface Ex permits Wild, Lit, This, Super, Id, Member, CallEx, MRef, Bin, Unary, Assign, NewEx, Index, Target,
+            Cast, InstanceOf, ClassEx, Return, Throw {
     }
 
     record Wild() implements Ex {
@@ -65,6 +80,10 @@ public final class Expressions {
     record This() implements Ex {
     }
 
+    /** What {@code super.name(...)} is called on. */
+    record Super() implements Ex {
+    }
+
     record Id(String name) implements Ex {
     }
 
@@ -74,6 +93,7 @@ public final class Expressions {
     record CallEx(Ex target, String name, List<Ex> args) implements Ex {
     }
 
+    /** {@code target::name}; {@code ::name} with no target; {@code Type::new}, the type an {@link Id}. */
     record MRef(Ex target, String name) implements Ex {
     }
 
@@ -95,10 +115,29 @@ public final class Expressions {
     record Target(Ex inner) implements Ex {
     }
 
+    /** A type as an expression names it: a definition's or a primitive's name, {@code ?} any; {@code dims} of {@code []}. */
+    record TypeName(String name, int dims) {
+    }
+
+    record Cast(TypeName type, Ex x) implements Ex {
+    }
+
+    record InstanceOf(Ex x, TypeName type) implements Ex {
+    }
+
+    record ClassEx(TypeName type) implements Ex {
+    }
+
+    record Return(Ex x) implements Ex {
+    }
+
+    record Throw(Ex x) implements Ex {
+    }
+
     /** Parses an expression; throws {@link IllegalArgumentException} saying where it's not understood. */
     static Ex parse(String text) {
         Parser p = new Parser(text);
-        Ex e = p.expr();
+        Ex e = p.statement();
         p.skip();
         if (p.i < text.length()) {
             throw new IllegalArgumentException("not understood from '" + text.substring(p.i) + "'");
@@ -120,23 +159,15 @@ public final class Expressions {
             }
         }
 
-        boolean eat(String t) {
-            skip();
-            if (s.startsWith(t, i)) {
-                // an operator isn't the start of a longer one ("<" of "<<", "=" of "==")
-                int end = i + t.length();
-                if (end < s.length() && "=<>&|".indexOf(t.charAt(t.length() - 1)) >= 0 && t.length() == 1
-                        && "=<>".indexOf(s.charAt(end)) >= 0 && !(t.equals("=") && s.charAt(end) != '=')) {
-                    return false;
-                }
-                i = end;
-                return true;
+        /** The whole: a value, or a statement ({@code return x}, {@code throw x}, {@code a = b}). */
+        Ex statement() {
+            if (word("return")) {
+                return new Return(expr());
             }
-            return false;
-        }
-
-        Ex expr() {
-            Ex left = comparison();
+            if (word("throw")) {
+                return new Throw(expr());
+            }
+            Ex left = expr();
             skip();
             if (i < s.length() && s.charAt(i) == '=' && (i + 1 >= s.length() || s.charAt(i + 1) != '=')) {
                 i++;
@@ -145,16 +176,98 @@ public final class Expressions {
             return left;
         }
 
-        Ex comparison() {
-            Ex left = bitOr();
-            for (String op : List.of("==", "!=", "<=", ">=", "<", ">")) {
+        /** Eats {@code w} if it's the next name, whole. */
+        boolean word(String w) {
+            skip();
+            int end = i + w.length();
+            if (!s.startsWith(w, i) || end < s.length() && Character.isJavaIdentifierPart(s.charAt(end))) {
+                return false;
+            }
+            i = end;
+            return true;
+        }
+
+        // the operators as MixinExtras' grammar binds them, which is as Java does: | ^ &, == !=, instanceof,
+        // < > <= >=, shifts, + -, * / %, casts and unary ones (since 1.48; bits bound tighter than comparisons before)
+        Ex expr() {
+            return bitOr();
+        }
+
+        Ex equality() {
+            Ex left = typeTest();
+            while (true) {
                 skip();
-                if (s.startsWith(op, i) && !(op.length() == 1 && i + 1 < s.length() && "<>=".indexOf(s.charAt(i + 1)) >= 0)) {
-                    i += op.length();
-                    return new Bin(op, left, bitOr());
+                if (!s.startsWith("==", i) && !s.startsWith("!=", i)) {
+                    return left;
                 }
+                String op = s.substring(i, i + 2);
+                i += 2;
+                left = new Bin(op, left, typeTest());
+            }
+        }
+
+        Ex typeTest() {
+            Ex left = relation();
+            while (word("instanceof")) {
+                left = new InstanceOf(left, type());
             }
             return left;
+        }
+
+        Ex relation() {
+            Ex left = shift();
+            while (true) {
+                skip();
+                if (i >= s.length() || "<>".indexOf(s.charAt(i)) < 0) {
+                    return left;
+                }
+                String op = s.startsWith("=", i + 1) ? s.substring(i, i + 2) : s.substring(i, i + 1);
+                i += op.length();
+                left = new Bin(op, left, shift());
+            }
+        }
+
+        /** A type's name, {@code ?} too, with its {@code []}s. */
+        TypeName type() {
+            String name = name();
+            int dims = 0;
+            while (true) {
+                skip();
+                int from = i;
+                if (i < s.length() && s.charAt(i) == '[') {
+                    i++;
+                    skip();
+                    if (i < s.length() && s.charAt(i) == ']') {
+                        i++;
+                        dims++;
+                        continue;
+                    }
+                }
+                i = from;
+                return new TypeName(name, dims);
+            }
+        }
+
+        /** A name, or {@code ?}: any. */
+        String name() {
+            skip();
+            if (i < s.length() && s.charAt(i) == '?') {
+                i++;
+                return "?";
+            }
+            return ident();
+        }
+
+        /** Whether a value starts here: what tells a cast, {@code (T) x}, from parentheses. */
+        boolean valueAhead() {
+            skip();
+            if (i >= s.length()) {
+                return false;
+            }
+            char c = s.charAt(i);
+            return Character.isJavaIdentifierStart(c) && !(s.startsWith("instanceof", i)
+                    && (i + 10 >= s.length() || !Character.isJavaIdentifierPart(s.charAt(i + 10))))
+                    || Character.isDigit(c) || "(@?'\"~-".indexOf(c) >= 0 || s.startsWith("::", i);
         }
 
         Ex bitOr() {
@@ -176,10 +289,10 @@ public final class Expressions {
         }
 
         Ex bitAnd() {
-            Ex e = shift();
+            Ex e = equality();
             while (peekOp("&")) {
                 i++;
-                e = new Bin("&", e, shift());
+                e = new Bin("&", e, equality());
             }
             return e;
         }
@@ -236,7 +349,23 @@ public final class Expressions {
             }
             if (i < s.length() && s.charAt(i) == '~') {
                 i++;
-                return new Unary("~", unary());
+                return new Bin("^", unary(), new Lit(-1));       // as javac writes it
+            }
+            if (i < s.length() && s.charAt(i) == '(') {
+                int from = i++;
+                try {
+                    TypeName type = type();
+                    skip();
+                    if (i < s.length() && s.charAt(i) == ')') {
+                        i++;
+                        if (valueAhead()) {
+                            return new Cast(type, unary());
+                        }
+                    }
+                } catch (IllegalArgumentException notAType) {
+                    // parentheses, then
+                }
+                i = from;
             }
             return postfix(primary());
         }
@@ -246,10 +375,13 @@ public final class Expressions {
                 skip();
                 if (s.startsWith("::", i)) {
                     i += 2;
-                    e = new MRef(e, ident());
+                    e = new MRef(e, name());
                 } else if (i < s.length() && s.charAt(i) == '.') {
                     i++;
-                    String name = ident();
+                    String name = name();
+                    if (name.equals("class") && e instanceof Id id) {
+                        return new ClassEx(new TypeName(id.name(), 0));
+                    }
                     skip();
                     if (i < s.length() && s.charAt(i) == '(') {
                         e = new CallEx(e, name, args());
@@ -315,7 +447,15 @@ public final class Expressions {
             char c = s.charAt(i);
             if (c == '?') {
                 i++;
+                skip();
+                if (i < s.length() && s.charAt(i) == '(') {
+                    return new CallEx(null, "?", args());
+                }
                 return new Wild();
+            }
+            if (s.startsWith("::", i)) {
+                i += 2;
+                return new MRef(null, name());
             }
             if (c == '@') {
                 i++;
@@ -330,19 +470,23 @@ public final class Expressions {
                 expect(")");
                 return inner;
             }
-            if (c == '\'') {
-                int end = s.indexOf('\'', i + 1);
-                String body = s.substring(i + 1, end);
-                i = end + 1;
-                return new Lit(body.length() == 1 ? (Object) (int) body.charAt(0) : body);   // a char is an int in the code
+            if (c == '\'' || c == '"') {
+                StringBuilder text = new StringBuilder();
+                for (i++; i < s.length() && s.charAt(i) != c; i++) {
+                    if (s.charAt(i) == '\\' && i + 1 < s.length() && (s.charAt(i + 1) == c || s.charAt(i + 1) == '\\')) {
+                        i++;
+                    }
+                    text.append(s.charAt(i));
+                }
+                if (i >= s.length()) {
+                    throw new IllegalArgumentException("a string without its end");
+                }
+                i++;
+                String body = text.toString();
+                // a char is an int in the code; one letter may be either, as in MixinExtras
+                return new Lit(c == '\'' && body.length() == 1 ? (Object) body.charAt(0) : body);
             }
-            if (c == '"') {
-                int end = s.indexOf('"', i + 1);
-                String body = s.substring(i + 1, end);
-                i = end + 1;
-                return new Lit(body);
-            }
-            if (Character.isDigit(c) || c == '-') {
+            if (Character.isDigit(c) || c == '-' || c == '.') {
                 int start = i++;
                 while (i < s.length() && (Character.isLetterOrDigit(s.charAt(i)) || s.charAt(i) == '.' || s.charAt(i) == '_')) {
                     i++;
@@ -353,10 +497,10 @@ public final class Expressions {
                     return new Lit(Long.parseLong(num.substring(0, num.length() - 1)));
                 }
                 if (last == 'f') {
-                    return new Lit(Float.parseFloat(num));
+                    return new Lit(Double.parseDouble(num.substring(0, num.length() - 1)));
                 }
                 if (last == 'd' || num.contains(".") || num.contains("e")) {
-                    return new Lit(Double.parseDouble(num));
+                    return new Lit(Double.parseDouble(num.replaceFirst("[dD]$", "")));
                 }
                 return new Lit(Integer.decode(num));
             }
@@ -364,6 +508,9 @@ public final class Expressions {
             switch (name) {
                 case "this" -> {
                     return new This();
+                }
+                case "super" -> {
+                    return new Super();
                 }
                 case "null" -> {
                     return new Lit(null);
@@ -375,7 +522,7 @@ public final class Expressions {
                     return new Lit(0);
                 }
                 case "new" -> {
-                    String type = ident();
+                    String type = name();
                     return new NewEx(type, args());
                 }
                 default -> {
@@ -392,7 +539,7 @@ public final class Expressions {
     // --- the definitions: what an expression's names are --------------------------------------------
 
     /** What an {@code @Definition} gives a name: methods, fields, types, or a local. */
-    record Def(List<String> methods, List<String> fields, List<String> types, Annotation local) {
+    record Def(List<String> methods, List<String> fields, List<String> types, List<Annotation> locals) {
     }
 
     /** The handler's definitions, by id; its expressions; empty when it has none. */
@@ -421,14 +568,22 @@ public final class Expressions {
                 types.add(k.classSymbol().descriptorString());
             }
         }
-        Annotation local = null;
+        List<Annotation> locals = new ArrayList<>();
         for (AnnotationValue v : Dig.values(Dig.element(a, "local"))) {
             if (v instanceof AnnotationValue.OfAnnotation an) {
-                local = an.annotation();
+                locals.add(an.annotation());
             }
         }
-        out.put(id, new Def(Dig.strings(Dig.element(a, "method")).stream().map(Dig::target).toList(),
-                Dig.strings(Dig.element(a, "field")).stream().map(Dig::target).toList(), types, local));
+        Def d = new Def(Dig.strings(Dig.element(a, "method")).stream().map(Dig::target).toList(),
+                Dig.strings(Dig.element(a, "field")).stream().map(Dig::target).toList(), types, locals);
+        out.merge(id, d, (x, y) -> new Def(both(x.methods(), y.methods()), both(x.fields(), y.fields()), both(x.types(), y.types()),
+                both(x.locals(), y.locals())));         // one name defined twice is either
+    }
+
+    private static <T> List<T> both(List<T> a, List<T> b) {
+        List<T> out = new ArrayList<>(a);
+        out.addAll(b);
+        return out;
     }
 
     /** The handler's expressions ({@code @Expression}, one or more). */
@@ -460,13 +615,24 @@ public final class Expressions {
         }
     }
 
-    /** Every value and statement of the method's code, in the order their last instructions come. */
+    /**
+     * Every value and statement of the method's code, in the order their last instructions come.
+     * The stack is followed through jumps forward (since 1.48): where two ways meet, a value both
+     * brought is itself, and two different ones are a {@code merge}, which only {@code ?} matches.
+     */
     static List<Node> read(MethodModel mm) {
         List<CodeElement> code = mm.code().orElseThrow().elementList();
         boolean isStatic = mm.flags().has(AccessFlag.STATIC);
-        Deque<Node> stack = new ArrayDeque<>();
+        String self = mm.parent().map(c -> c.thisClass().asInternalName()).orElse("");
+        ArrayDeque<Node> stack = new ArrayDeque<>();
         List<Node> all = new ArrayList<>();
-        Map<Integer, Node> pendingNew = new HashMap<>();
+        Map<Label, List<Node>> ahead = new IdentityHashMap<>();         // the stack a jump lands with, top first
+        for (CodeElement e : code) {
+            if (e instanceof ExceptionCatch c) {
+                ahead.put(c.handler(), List.of(Node.of("caught", -1, List.of(), null, null, null, null, -1)));
+            }
+        }
+        boolean alive = true;                                           // the straight line gets here
         for (int i = 0; i < code.size(); i++) {
             CodeElement e = code.get(i);
             Node made = null;
@@ -479,7 +645,7 @@ public final class Expressions {
                         Node v = stack.pop();
                         all.add(Node.of("store", i, List.of(v), null, null, null, null, st.slot()));
                     }
-                    case ConstantInstruction c -> made = Node.of("lit", i, List.of(), null, null, null, c.constantValue(), -1);
+                    case ConstantInstruction c -> made = Node.of("lit", i, List.of(), null, null, letter(c.typeKind()), c.constantValue(), -1);
                     case FieldInstruction f -> {
                         switch (f.opcode()) {
                             case GETFIELD -> made = Node.of("field", i, List.of(stack.pop()), f.owner().asInternalName(),
@@ -496,28 +662,21 @@ public final class Expressions {
                                     f.name().stringValue(), f.type().stringValue(), null, -1));
                         }
                     }
-                    case NewObjectInstruction n -> {
-                        Node p = Node.of("pending", i, List.of(), n.className().asInternalName(), null, null, null, -1);
-                        pendingNew.put(i, p);
-                        made = p;
-                    }
+                    case NewObjectInstruction n -> made = Node.of("pending", i, List.of(), n.className().asInternalName(), null, null, null, -1);
                     case InvokeInstruction ii -> {
                         MethodTypeDesc t = ii.typeSymbol();
-                        List<Node> args = new ArrayList<>();
-                        for (int k = 0; k < t.parameterCount(); k++) {
-                            args.addFirst(stack.pop());
-                        }
+                        List<Node> args = popped(stack, t.parameterCount());
                         String owner = ii.owner().asInternalName();
                         if (ii.name().equalsString("<init>")) {
                             Node receiver = stack.pop();
                             if (receiver.kind().equals("pending")) {
-                                Node made2 = Node.of("new", i, args, owner, "<init>", ii.type().stringValue(), null, receiver.at());
+                                Node object = Node.of("new", i, args, owner, "<init>", ii.type().stringValue(), null, receiver.at());
                                 // the DUP's copy is what's left: the object made
                                 if (!stack.isEmpty() && stack.peek() == receiver) {
                                     stack.pop();
-                                    stack.push(made2);
+                                    stack.push(object);
                                 }
-                                all.add(made2);
+                                all.add(object);
                             }
                             break;
                         }
@@ -526,7 +685,11 @@ public final class Expressions {
                             kids.add(stack.pop());
                         }
                         kids.addAll(args);
-                        Node call = Node.of(ii.opcode() == Opcode.INVOKESPECIAL ? "super" : "call", i, kids, owner,
+                        if (boxes(owner, ii.name().stringValue(), ii.type().stringValue())) {
+                            stack.push(kids.getFirst());        // boxed or unboxed, the same value, as in MixinExtras
+                            break;
+                        }
+                        Node call = Node.of(ii.opcode() == Opcode.INVOKESPECIAL && !owner.equals(self) ? "super" : "call", i, kids, owner,
                                 ii.name().stringValue(), ii.type().stringValue(), ii.opcode() == Opcode.INVOKESTATIC, -1);
                         if (t.returnType().descriptorString().equals("V")) {
                             all.add(call);
@@ -535,58 +698,51 @@ public final class Expressions {
                         }
                     }
                     case InvokeDynamicInstruction indy -> {
-                        MethodTypeDesc t = indy.typeSymbol();
-                        List<Node> args = new ArrayList<>();
-                        for (int k = 0; k < t.parameterCount(); k++) {
-                            args.addFirst(stack.pop());
-                        }
+                        List<Node> args = popped(stack, indy.typeSymbol().parameterCount());
                         if (indy.bootstrapMethod().owner().descriptorString().equals("Ljava/lang/invoke/LambdaMetafactory;")
                                 && indy.bootstrapArgs().size() >= 2 && indy.bootstrapArgs().get(1) instanceof DirectMethodHandleDesc impl) {
                             made = Node.of("lambda", i, args, impl.owner().descriptorString().substring(1).replace(";", ""),
-                                    impl.methodName(), impl.lookupDescriptor(), null, -1);
+                                    impl.methodName(), impl.lookupDescriptor(), impl.kind(), -1);
                         } else {
                             made = Node.of("unknown", i, args, null, null, null, null, -1);
                         }
                     }
                     case OperatorInstruction op -> {
                         String o = operator(op.opcode());
+                        String type = letter(op.typeKind());
                         if (o == null) {
                             stack.clear();
                         } else if (o.startsWith("u")) {
-                            made = Node.of("unary", i, List.of(stack.pop()), null, o.substring(1), null, null, -1);
+                            made = Node.of("unary", i, List.of(stack.pop()), null, o.substring(1), type, null, -1);
                         } else if (o.equals("len")) {
-                            made = Node.of("length", i, List.of(stack.pop()), null, null, null, null, -1);
-                        } else if (o.equals("cmp")) {
-                            Node r = stack.pop();
-                            Node l = stack.pop();
-                            made = Node.of("cmp", i, List.of(l, r), null, null, null, null, -1);
+                            made = Node.of("length", i, List.of(stack.pop()), null, null, "I", null, -1);
                         } else {
                             Node r = stack.pop();
                             Node l = stack.pop();
-                            made = Node.of("bin", i, List.of(l, r), null, o, null, null, -1);
+                            made = o.equals("cmp") ? Node.of("cmp", i, List.of(l, r), null, null, "I", null, -1)
+                                    : Node.of("bin", i, List.of(l, r), null, o, type, null, -1);
                         }
                     }
+                    case ConvertInstruction c -> made = Node.of("cast", i, List.of(stack.pop()), null, null,
+                            c.toType().upperBound().descriptorString(), null, -1);
                     case ArrayLoadInstruction al -> {
                         Node idx = stack.pop();
                         Node arr = stack.pop();
-                        made = Node.of("index", i, List.of(arr, idx), null, null, null, null, -1);
+                        made = Node.of("index", i, List.of(arr, idx), null, null, letter(al.typeKind()), null, -1);
                     }
-                    case TypeCheckInstruction tc -> {
-                        Node x = stack.pop();
-                        made = tc.opcode() == Opcode.CHECKCAST ? x : Node.of("unknown", i, List.of(x), null, null, null, null, -1);
+                    case ArrayStoreInstruction as -> {
+                        Node v = stack.pop();
+                        Node idx = stack.pop();
+                        Node arr = stack.pop();
+                        all.add(Node.of("elementput", i, List.of(arr, idx, v), null, null, null, null, -1));
                     }
-                    case StackInstruction si -> {
-                        switch (si.opcode()) {
-                            case DUP -> stack.push(stack.element());     // none: a jump's stack (since 1.46)
-                            case POP -> {
-                                Node x = stack.pop();
-                                if (x.kind().equals("call")) {
-                                    all.add(x);     // a call whose value is dropped is a statement too
-                                }
-                            }
-                            default -> stack.clear();
-                        }
-                    }
+                    case NewPrimitiveArrayInstruction a -> made = Node.of("unknown", i, List.of(stack.pop()), null, null, null, null, -1);
+                    case NewReferenceArrayInstruction a -> made = Node.of("unknown", i, List.of(stack.pop()), null, null, null, null, -1);
+                    case NewMultiArrayInstruction a -> made = Node.of("unknown", i, popped(stack, a.dimensions()), null, null, null, null, -1);
+                    case MonitorInstruction m -> stack.pop();
+                    case TypeCheckInstruction tc -> made = Node.of(tc.opcode() == Opcode.CHECKCAST ? "cast" : "instanceof", i,
+                            List.of(stack.pop()), null, null, tc.type().asSymbol().descriptorString(), null, -1);
+                    case StackInstruction si -> shuffle(si.opcode(), stack, all);
                     case BranchInstruction br -> {
                         String cmp = comparison(br.opcode());
                         if (cmp != null && cmp.startsWith("2")) {
@@ -597,35 +753,58 @@ public final class Expressions {
                             Node x = stack.pop();
                             // against zero, or the result of a long/float/double comparison
                             if (x.kind().equals("cmp")) {
-                                all.add(Node.of("compare", i, x.kids(), null, cmp.substring(1), null, null, -1));
+                                all.add(Node.of("compare", i, x.kids(), null, cmp.substring(cmp.indexOf(':') + 1), null, null, -1));
                             } else {
-                                Node zero = Node.of(cmp.startsWith("1n") ? "lit" : "lit", i, List.of(), null, null, null,
-                                        cmp.contains("null") ? null : (Object) 0, -1);
+                                Node zero = Node.of("lit", i, List.of(), null, null, null, cmp.contains("null") ? null : (Object) 0, -1);
                                 all.add(Node.of("compare", i, List.of(x, zero), null, cmp.substring(cmp.indexOf(':') + 1), null, null, -1));
                             }
-                        } else {
-                            stack.clear();
                         }
+                        ahead.merge(br.target(), List.copyOf(stack), Expressions::merge);
+                        if (cmp == null) {
+                            stack.clear();
+                            alive = false;
+                        }
+                    }
+                    case TableSwitchInstruction sw -> {
+                        stack.pop();
+                        ahead.merge(sw.defaultTarget(), List.copyOf(stack), Expressions::merge);
+                        sw.cases().forEach(c -> ahead.merge(c.target(), List.copyOf(stack), Expressions::merge));
+                        stack.clear();
+                        alive = false;
+                    }
+                    case LookupSwitchInstruction sw -> {
+                        stack.pop();
+                        ahead.merge(sw.defaultTarget(), List.copyOf(stack), Expressions::merge);
+                        sw.cases().forEach(c -> ahead.merge(c.target(), List.copyOf(stack), Expressions::merge));
+                        stack.clear();
+                        alive = false;
                     }
                     case ReturnInstruction r -> {
                         if (r.typeKind() != TypeKind.VOID) {
                             all.add(Node.of("return", i, List.of(stack.pop()), null, null, null, null, -1));
                         }
                         stack.clear();
+                        alive = false;
+                    }
+                    case ThrowInstruction t -> {
+                        all.add(Node.of("throw", i, List.of(stack.pop()), null, null, null, null, -1));
+                        stack.clear();
+                        alive = false;
                     }
                     case LabelTarget lt -> {
-                        // a jump may land here with another stack: what's on it is still the straight line's
-                    }
-                    case LocalVariable lv -> {
+                        List<Node> landed = ahead.get(lt.label());
+                        if (landed != null) {
+                            List<Node> now = alive ? merge(landed, List.copyOf(stack)) : landed;
+                            stack.clear();
+                            stack.addAll(now);
+                            alive = true;
+                        }
                     }
                     default -> {
-                        if (e instanceof java.lang.classfile.Instruction) {
-                            stack.clear();
-                        }
                     }
                 }
             } catch (java.util.NoSuchElementException empty) {
-                stack.clear();                  // a stack the straight reading can't follow (a jump's)
+                stack.clear();                  // a stack this reading can't follow (a jump back's)
                 made = null;
             }
             if (made != null) {
@@ -637,6 +816,86 @@ public final class Expressions {
         }
         all.sort(java.util.Comparator.comparingInt(Node::at));
         return all;
+    }
+
+    /** The {@code n} values on top, in the order they were pushed. */
+    private static List<Node> popped(Deque<Node> stack, int n) {
+        List<Node> out = new ArrayList<>();
+        for (int k = 0; k < n; k++) {
+            out.addFirst(stack.pop());
+        }
+        return out;
+    }
+
+    /** Two ways' stacks where they meet: the same value where both brought it, else a {@code merge}. */
+    private static List<Node> merge(List<Node> a, List<Node> b) {
+        if (a.size() != b.size()) {
+            return List.of();                   // not a stack this reading follows
+        }
+        List<Node> out = new ArrayList<>();
+        for (int k = 0; k < a.size(); k++) {
+            Node x = a.get(k);
+            Node y = b.get(k);
+            // as early as the earliest of them; no instruction of its own, so nothing is hooked there
+            out.add(x == y ? x : new Node("merge", -1, Math.min(x.from(), y.from()), List.of(), null, null,
+                    wide(x) || wide(y) ? "J" : x.desc(), null, -1));
+        }
+        return out;
+    }
+
+    /** A long or a double: two places on the JVM's stack, one here. */
+    private static boolean wide(Node n) {
+        String d = n.desc();
+        if (d == null) {
+            return false;
+        }
+        d = d.substring(d.indexOf(')') + 1);
+        return d.equals("J") || d.equals("D");
+    }
+
+    /** The instructions that copy, drop and swap what's on the stack, values as they are. */
+    private static void shuffle(Opcode op, Deque<Node> stack, List<Node> all) {
+        switch (op) {
+            case DUP -> stack.push(stack.element());
+            case POP, POP2 -> {
+                Node x = stack.pop();
+                if (op == Opcode.POP2 && !wide(x)) {
+                    stack.pop();
+                }
+            }
+            case SWAP -> {
+                Node top = stack.pop();
+                Node under = stack.pop();
+                stack.push(top);
+                stack.push(under);
+            }
+            default -> {
+                // DUP_X1, DUP_X2, DUP2, DUP2_X1, DUP2_X2: copy the top one or two, under what's below them
+                boolean two = op == Opcode.DUP2 || op == Opcode.DUP2_X1 || op == Opcode.DUP2_X2;
+                int under = op == Opcode.DUP2 ? 0 : op == Opcode.DUP_X1 || op == Opcode.DUP2_X1 ? 1 : 2;
+                List<Node> top = popped(stack, two && !wide(stack.element()) ? 2 : 1);
+                List<Node> below = under == 0 ? List.of() : popped(stack, under == 2 && !wide(stack.element()) ? 2 : 1);
+                top.forEach(stack::push);
+                below.forEach(stack::push);
+                top.forEach(stack::push);
+            }
+        }
+    }
+
+    /** A primitive boxed by its class's {@code valueOf}, or unboxed. */
+    private static boolean boxes(String owner, String name, String desc) {
+        String[] box = switch (owner) {
+            case "java/lang/Boolean" -> new String[] {"booleanValue", "Z"};
+            case "java/lang/Character" -> new String[] {"charValue", "C"};
+            case "java/lang/Byte" -> new String[] {"byteValue", "B"};
+            case "java/lang/Short" -> new String[] {"shortValue", "S"};
+            case "java/lang/Integer" -> new String[] {"intValue", "I"};
+            case "java/lang/Float" -> new String[] {"floatValue", "F"};
+            case "java/lang/Long" -> new String[] {"longValue", "J"};
+            case "java/lang/Double" -> new String[] {"doubleValue", "D"};
+            default -> null;
+        };
+        return box != null && (name.equals(box[0]) || name.equals("valueOf") && desc.startsWith("(" + box[1] + ")"));
     }
 
     private static String operator(Opcode op) {
@@ -706,6 +965,7 @@ public final class Expressions {
                 yield l != null ? l : compared(b.right(), false);
             }
             case Unary u -> compared(u.x(), false);
+            case Return x -> compared(x.x(), false);
             default -> null;
         };
     }
@@ -725,18 +985,63 @@ public final class Expressions {
         return out;
     }
 
+    /** What a value isn't: a statement, or a comparison (which only its own expression is). */
+    private static final List<String> STATEMENTS = List.of("store", "put", "elementput", "compare", "return", "throw");
+
+    private static boolean all(List<Ex> want, List<Node> have, Map<String, Def> defs, Locals locals, List<Node> targets) {
+        if (want.size() != have.size()) {
+            return false;
+        }
+        for (int a = 0; a < want.size(); a++) {
+            if (!matches(want.get(a), have.get(a), defs, locals, targets)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether a type, by its descriptor, is the one named. */
+    private static boolean typeIs(TypeName want, String desc, Map<String, Def> defs) {
+        for (int k = 0; k < want.dims(); k++) {
+            if (!desc.startsWith("[")) {
+                return false;
+            }
+            desc = desc.substring(1);
+        }
+        String primitive = switch (want.name()) {
+            case "byte" -> "B";
+            case "char" -> "C";
+            case "double" -> "D";
+            case "float" -> "F";
+            case "int" -> "I";
+            case "long" -> "J";
+            case "short" -> "S";
+            default -> null;
+        };
+        Def d = defs.get(want.name());
+        return want.name().equals("?") || desc.equals(primitive) || d != null && d.types().contains(desc);
+    }
+
     private static boolean matches(Ex ex, Node n, Map<String, Def> defs, Locals locals, List<Node> targets) {
+        int before = targets.size();
+        boolean yes = matching(ex, n, defs, locals, targets);
+        while (!yes && targets.size() > before) {
+            targets.removeLast();               // what a part that didn't match after all had targeted
+        }
+        return yes;
+    }
+
+    private static boolean matching(Ex ex, Node n, Map<String, Def> defs, Locals locals, List<Node> targets) {
         switch (ex) {
             case Target t -> {
                 if (!matches(t.inner(), n, defs, locals, targets)) {
                     return false;
                 }
                 targets.add(n);
-                return true;
+                return n.at() >= 0;             // a merge has no instruction to be at
             }
             case Wild w -> {
-                return !n.kind().equals("store") && !n.kind().equals("put") && !n.kind().equals("compare")
-                        && !n.kind().equals("return");
+                return !STATEMENTS.contains(n.kind());
             }
             case Lit l -> {
                 if (!n.kind().equals("lit")) {
@@ -747,76 +1052,66 @@ public final class Expressions {
                 if (want == null || v == null) {
                     return want == null && (v == null || v == java.lang.constant.ConstantDescs.NULL);
                 }
+                if (want instanceof Character c) {
+                    return v.equals((int) c) || v.equals(String.valueOf(c));
+                }
                 if (want instanceof Number a && v instanceof Number b) {
-                    return a.doubleValue() == b.doubleValue();
+                    // as MixinExtras has it: 2 is an int or a long, 0.2 a float or a double written so
+                    boolean whole = a instanceof Integer || a instanceof Long;
+                    return whole ? (b instanceof Integer || b instanceof Long) && a.longValue() == b.longValue()
+                            : (b instanceof Float || b instanceof Double) && String.valueOf(a.doubleValue()).equals(b.toString());
                 }
                 return want.equals(v);
             }
             case This t -> {
                 return n.kind().equals("this");
             }
+            case Super t -> {
+                return false;                   // only what super.name(...) is called on
+            }
             case Id id -> {
                 Def d = defs.get(id.name());
                 if (d == null) {
                     return false;
                 }
-                if (d.local() != null) {
-                    return n.kind().equals("local") && locals.named(d.local(), n.slot(), n.at());
+                if (n.kind().equals("local")) {
+                    return d.locals().stream().anyMatch(l -> locals.named(l, n.slot(), n.at()));
                 }
-                // a static field (or one of this, read without "this.")
-                return n.kind().equals("field") && fieldIs(d, n) && (n.kids().isEmpty() || n.kids().getFirst().kind().equals("this"));
+                return n.kind().equals("field") && n.kids().isEmpty() && fieldIs(d, n);     // a static one
             }
             case Member mb -> {
-                if (mb.name().equals("length") && n.kind().equals("length")) {
+                if ((mb.name().equals("length") || mb.name().equals("?")) && n.kind().equals("length")) {
                     return matches(mb.target(), n.kids().getFirst(), defs, locals, targets);
                 }
-                Def d = defs.get(mb.name());
-                return d != null && n.kind().equals("field") && fieldIs(d, n) && n.kids().size() == 1
+                return n.kind().equals("field") && n.kids().size() == 1 && fieldNamed(mb.name(), n, defs)
                         && matches(mb.target(), n.kids().getFirst(), defs, locals, targets);
             }
             case CallEx c -> {
-                Def d = defs.get(c.name());
-                if (d == null || !(n.kind().equals("call") || n.kind().equals("super")) || !methodIs(d, n)) {
-                    return false;
-                }
                 boolean isStatic = Boolean.TRUE.equals(n.value());
-                int k = 0;
-                if (!isStatic) {
-                    Node receiver = n.kids().getFirst();
-                    if (c.target() == null ? !receiver.kind().equals("this") : !matches(c.target(), receiver, defs, locals, targets)) {
-                        return false;
-                    }
-                    k = 1;
-                } else if (c.target() != null && !(c.target() instanceof Id)) {
-                    return false;
+                boolean ofSuper = c.target() instanceof Super;
+                if (!n.kind().equals(ofSuper ? "super" : "call") || isStatic != (c.target() == null) || !methodNamed(c.name(), n, defs)) {
+                    return false;               // name(...) is a static one, x.name(...) never is, as in MixinExtras
                 }
-                if (n.kids().size() - k != c.args().size()) {
-                    return false;
-                }
-                for (int a = 0; a < c.args().size(); a++) {
-                    if (!matches(c.args().get(a), n.kids().get(k + a), defs, locals, targets)) {
-                        return false;
-                    }
-                }
-                return true;
+                return (isStatic || ofSuper || matches(c.target(), n.kids().getFirst(), defs, locals, targets))
+                        && all(c.args(), n.kids().subList(isStatic ? 0 : 1, n.kids().size()), defs, locals, targets);
             }
             case MRef r -> {
-                Def d = defs.get(r.name());
-                if (d == null || !n.kind().equals("lambda")) {
+                if (!n.kind().equals("lambda")) {
                     return false;
                 }
-                boolean method = methodIs(d, n);
-                if (!method) {
+                boolean made = n.name().equals("<init>");
+                if (r.name().equals("new")) {
+                    return made && n.kids().isEmpty() && r.target() instanceof Id id && typeIs(new TypeName(id.name(), 0), "L" + n.owner() + ";", defs);
+                }
+                if (made || !methodNamed(r.name(), n, defs)) {
                     return false;
                 }
-                if (r.target() instanceof This) {
-                    return n.kids().size() == 1 && n.kids().getFirst().kind().equals("this");
-                }
-                return r.target() instanceof Wild || r.target() instanceof Id && n.kids().isEmpty()
-                        || n.kids().size() == 1 && matches(r.target(), n.kids().getFirst(), defs, locals, targets);
+                boolean isStatic = n.value() == DirectMethodHandleDesc.Kind.STATIC || n.value() == DirectMethodHandleDesc.Kind.INTERFACE_STATIC;
+                boolean bound = !isStatic && !n.kids().isEmpty();
+                return r.target() == null ? !bound : bound && matches(r.target(), n.kids().getFirst(), defs, locals, targets);
             }
             case Bin b -> {
-                if (List.of("==", "!=", "<", ">", "<=", ">=").contains(b.op())) {
+                if (COMPARISONS.contains(b.op())) {
                     // a comparison: the code may test its inverse (javac jumps on the opposite)
                     if (!n.kind().equals("compare") || !(n.name().equals(b.op()) || n.name().equals(inverse(b.op())))) {
                         return false;
@@ -824,48 +1119,60 @@ public final class Expressions {
                 } else if (!n.kind().equals("bin") || !n.name().equals(b.op())) {
                     return false;
                 }
-                return matches(b.left(), n.kids().get(0), defs, locals, targets)
-                        && matches(b.right(), n.kids().get(1), defs, locals, targets);
+                return all(List.of(b.left(), b.right()), n.kids(), defs, locals, targets);
             }
             case Unary u -> {
                 return n.kind().equals("unary") && n.name().equals(u.op()) && matches(u.x(), n.kids().getFirst(), defs, locals, targets);
             }
+            case Cast c -> {
+                return n.kind().equals("cast") && typeIs(c.type(), n.desc(), defs) && matches(c.x(), n.kids().getFirst(), defs, locals, targets);
+            }
+            case InstanceOf t -> {
+                return n.kind().equals("instanceof") && typeIs(t.type(), n.desc(), defs)
+                        && matches(t.x(), n.kids().getFirst(), defs, locals, targets);
+            }
+            case ClassEx c -> {
+                return n.kind().equals("lit") && n.value() instanceof java.lang.constant.ClassDesc d && typeIs(c.type(), d.descriptorString(), defs);
+            }
+            case Return r -> {
+                return n.kind().equals("return") && matches(r.x(), n.kids().getFirst(), defs, locals, targets);
+            }
+            case Throw t -> {
+                return n.kind().equals("throw") && matches(t.x(), n.kids().getFirst(), defs, locals, targets);
+            }
             case Assign as -> {
-                if (as.to() instanceof Id id && defs.get(id.name()) != null && defs.get(id.name()).local() != null) {
-                    return n.kind().equals("store") && locals.named(defs.get(id.name()).local(), n.slot(), n.at() + 1)
+                return switch (as.to()) {
+                    case Id id -> {
+                        Def d = defs.get(id.name());
+                        yield d != null && (n.kind().equals("store") && d.locals().stream().anyMatch(l -> locals.named(l, n.slot(), n.at() + 1))
+                                || n.kind().equals("put") && n.kids().size() == 1 && fieldIs(d, n))
+                                && matches(as.value(), n.kids().getFirst(), defs, locals, targets);
+                    }
+                    case Wild w -> (n.kind().equals("store") || n.kind().equals("put") && n.kids().size() == 1)
                             && matches(as.value(), n.kids().getFirst(), defs, locals, targets);
-                }
-                if (as.to() instanceof Member mb) {
-                    Def d = defs.get(mb.name());
-                    return d != null && n.kind().equals("put") && fieldIs(d, n) && n.kids().size() == 2
-                            && matches(mb.target(), n.kids().get(0), defs, locals, targets)
-                            && matches(as.value(), n.kids().get(1), defs, locals, targets);
-                }
-                if (as.to() instanceof Id id && defs.get(id.name()) != null) {
-                    Def d = defs.get(id.name());
-                    return n.kind().equals("put") && fieldIs(d, n) && n.kids().size() == 1
-                            && matches(as.value(), n.kids().getFirst(), defs, locals, targets);
-                }
-                return false;
+                    case Member mb -> n.kind().equals("put") && n.kids().size() == 2 && fieldNamed(mb.name(), n, defs)
+                            && all(List.of(mb.target(), as.value()), n.kids(), defs, locals, targets);
+                    case Index ix -> n.kind().equals("elementput")
+                            && all(List.of(ix.array(), ix.index(), as.value()), n.kids(), defs, locals, targets);
+                    default -> false;
+                };
             }
             case NewEx ne -> {
-                Def d = defs.get(ne.type());
-                if (d == null || !n.kind().equals("new") || d.types().stream().noneMatch(t -> t.equals("L" + n.owner() + ";"))
-                        || n.kids().size() != ne.args().size()) {
-                    return false;
-                }
-                for (int a = 0; a < ne.args().size(); a++) {
-                    if (!matches(ne.args().get(a), n.kids().get(a), defs, locals, targets)) {
-                        return false;
-                    }
-                }
-                return true;
+                return n.kind().equals("new") && typeIs(new TypeName(ne.type(), 0), "L" + n.owner() + ";", defs)
+                        && all(ne.args(), n.kids(), defs, locals, targets);
             }
             case Index ix -> {
-                return n.kind().equals("index") && matches(ix.array(), n.kids().get(0), defs, locals, targets)
-                        && matches(ix.index(), n.kids().get(1), defs, locals, targets);
+                return n.kind().equals("index") && all(List.of(ix.array(), ix.index()), n.kids(), defs, locals, targets);
             }
         }
+    }
+
+    private static boolean fieldNamed(String name, Node n, Map<String, Def> defs) {
+        return name.equals("?") || defs.get(name) != null && fieldIs(defs.get(name), n);
+    }
+
+    private static boolean methodNamed(String name, Node n, Map<String, Def> defs) {
+        return name.equals("?") || defs.get(name) != null && methodIs(defs.get(name), n);
     }
 
     private static String inverse(String op) {
@@ -881,20 +1188,25 @@ public final class Expressions {
 
     private static boolean fieldIs(Def d, Node n) {
         String plain = "L" + n.owner() + ";" + n.name();
-        return d.fields().stream().anyMatch(f -> f.equals(plain + ":" + n.desc()) || f.equals(plain));
+        return d.fields().stream().anyMatch(f -> f.equals(plain + ":" + n.desc()) || f.equals(plain)
+                || f.equals(n.name()) || f.equals(n.name() + ":" + n.desc()));
     }
 
     private static boolean methodIs(Def d, Node n) {
         String plain = "L" + n.owner() + ";" + n.name();
-        return d.methods().stream().anyMatch(m -> m.equals(plain + n.desc()) || m.equals(plain));
+        return d.methods().stream().anyMatch(m -> m.equals(plain + n.desc()) || m.equals(plain)
+                || m.equals(n.name()) || m.equals(n.name() + n.desc()));
     }
 
     /** The method's table of locals, for a {@code @Definition}'s {@code local}. */
     private static final class Locals {
         private final List<int[]> ranges = new ArrayList<>();      // from, to, slot
         private final List<String[]> names = new ArrayList<>();    // name, descriptor
+        private final MethodModel method;
+        private final Map<Integer, List<Frames.Var>> frames = new HashMap<>();
 
         Locals(MethodModel mm) {
+            method = mm;
             List<CodeElement> code = mm.code().orElseThrow().elementList();
             Map<Label, Integer> where = new IdentityHashMap<>();
             for (int i = 0; i < code.size(); i++) {
@@ -910,23 +1222,28 @@ public final class Expressions {
             }
         }
 
-        /** Whether the local in {@code slot} at {@code at} is the one the {@code @Local} names (by name, else by type). */
+        /**
+         * Whether the local in {@code slot} at {@code at} is the one the {@code @Local} means: by its
+         * type and name, index or ordinal, else the only one of its type there, as Mixin finds it
+         * (since 1.48; before, any of its type).
+         */
         boolean named(Annotation local, int slot, int at) {
             List<String> wanted = Dig.strings(Dig.element(local, "name"));
             String type = null;
             if (Dig.element(local, "type") instanceof AnnotationValue.OfClass k) {
                 type = k.classSymbol().descriptorString();
             }
-            for (int i = 0; i < ranges.size(); i++) {
-                int[] r = ranges.get(i);
-                if (r[2] == slot && r[0] <= at && at < r[1]) {
-                    if (!wanted.isEmpty()) {
-                        return wanted.contains(names.get(i)[0]);
-                    }
-                    return type != null && type.equals(names.get(i)[1]);
-                }
+            if (type == null) {
+                String[] it = at(slot, at);
+                return it != null && wanted.contains(it[0]);
             }
-            return false;
+            List<Frames.Var> frame = frames.computeIfAbsent(at, k -> {
+                List<Frames.Var> f = Frames.at(method, k);
+                return f == null ? List.of() : f;
+            });
+            Frames.Var v = Frames.pick(frame, new Frames.Ask(type, Dig.intValue(Dig.element(local, "ordinal"), -1),
+                    Dig.intValue(Dig.element(local, "index"), -1), wanted, Dig.boolValue(Dig.element(local, "argsOnly"))));
+            return v != null && v.slot() == slot;
         }
 
         /** The name the table gives the local in {@code slot} at {@code at}, with its type; null if none. */
@@ -1026,6 +1343,11 @@ public final class Expressions {
             }
         }
         targets.sort(java.util.Comparator.comparingInt(Node::at));
+        for (int k = targets.size() - 1; k > 0; k--) {
+            if (targets.get(k).at() == targets.get(k - 1).at()) {
+                targets.remove(k);              // matched twice over, still one place
+            }
+        }
         for (int k = 0; k < targets.size(); k++) {
             if (ordinal >= 0 && k != ordinal) {
                 continue;
@@ -1086,6 +1408,11 @@ public final class Expressions {
         }
         Point p = direct(call, tm);
         return p == null ? null : p.later();
+    }
+
+    /** The instruction that's element {@code i} of {@code tm}, as RGCT names it; null when it doesn't. */
+    public static Point at(MethodModel tm, int i) {
+        return direct(i, tm);
     }
 
     /** The store that's element {@code i} of {@code tm}, as the point after it; null if RGCT doesn't name it (no local's name). */
@@ -1158,6 +1485,8 @@ public final class Expressions {
             case "new" -> "Rgct.construct(\"" + o + "\", \"" + p.desc() + "\")";
             case "store" -> "Rgct.store(\"" + p.name() + "\", \"" + p.desc() + "\")";
             case "load" -> "Rgct.load(\"" + p.name() + "\", \"" + p.desc() + "\")";
+            case "operation" -> p.values() == 1 ? "Rgct.negation(\"" + p.desc().charAt(1) + "\")" : "Rgct.operation(\"" + p.name() + "\", \"" + p.desc().charAt(1) + "\")";
+            case "instanceof" -> "Rgct.instanceOf(\"" + o + "\")";
             case "compare" -> switch (p.desc()) {
                 case "(II)Z" -> "Rgct.compare(\"" + p.name() + "\", \"I\")";
                 case "(I)Z" -> "Rgct.compareToZero(\"" + p.name() + "\")";
@@ -1293,11 +1622,26 @@ public final class Expressions {
             case "this" -> "this";
             case "index" -> "an array's element";
             case "put" -> "a field set";
+            case "elementput" -> "an array's element set";
+            case "cast" -> "a cast (" + n.desc() + ")";
+            case "merge" -> "a value the code makes in one of several ways";
             default -> "a " + n.kind();
         };
     }
 
-    /** The point the instruction at {@code i} is, when RGCT names it: a call, a field, a constant, a store, a lambda. */
+    private static final List<String> BINARY = List.of("+", "-", "*", "/", "%", "<<", ">>", ">>>", "&", "|", "^");
+
+    private static String letter(TypeKind k) {
+        return switch (k) {
+            case LONG -> "J";
+            case FLOAT -> "F";
+            case DOUBLE -> "D";
+            case REFERENCE -> "Ljava/lang/Object;";
+            default -> "I";
+        };
+    }
+
+    /** The point the instruction at {@code i} is, when RGCT names it: a call, a field, a constant, a store, a lambda, an operation. */
     private static Point direct(int i, MethodModel mm) {
         List<CodeElement> code = mm.code().orElseThrow().elementList();
         return switch (code.get(i)) {
@@ -1319,6 +1663,22 @@ public final class Expressions {
                         nth(code, i, k -> code.get(k) instanceof FieldInstruction x && x.owner().asInternalName().equals(owner)
                                 && x.name().equals(f.name())
                                 && get == (x.opcode() == Opcode.GETFIELD || x.opcode() == Opcode.GETSTATIC)), false, i);
+            }
+            case OperatorInstruction o when BINARY.contains(String.valueOf(operator(o.opcode()))) -> {
+                String op = operator(o.opcode());
+                String type = letter(o.typeKind());
+                yield new Point("operation", "-", op, "(" + type + (op.startsWith("<") || op.startsWith(">") ? "I" : type) + ")" + type, 2, false,
+                        nth(code, i, x -> code.get(x) instanceof OperatorInstruction y && y.opcode() == o.opcode()), false, i);
+            }
+            case LoadInstruction l -> beforeLoad(mm, i);
+            case OperatorInstruction o when "u-".equals(operator(o.opcode())) -> new Point("operation", "-", "-",
+                    "(" + letter(o.typeKind()) + ")" + letter(o.typeKind()), 1, false,
+                    nth(code, i, x -> code.get(x) instanceof OperatorInstruction y && y.opcode() == o.opcode()), false, i);
+            case TypeCheckInstruction tc when tc.opcode() == Opcode.INSTANCEOF -> {
+                String type = tc.type().asInternalName();
+                yield new Point("instanceof", type, "instanceof", "(Ljava/lang/Object;)Z", 1, false,
+                        nth(code, i, x -> code.get(x) instanceof TypeCheckInstruction y && y.opcode() == Opcode.INSTANCEOF
+                                && y.type().asInternalName().equals(type)), false, i);
             }
             case ConstantInstruction c -> {
                 String[] k = constant(c.constantValue());

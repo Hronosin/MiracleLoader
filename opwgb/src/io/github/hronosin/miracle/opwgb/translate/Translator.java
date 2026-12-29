@@ -372,8 +372,29 @@ public final class Translator {
                 }
             }
         }
-        Mixins mixins = new Mixins(new Game(entries, game), id, grafts);
+        // Fabric API's own classes an accessor reaches into (since OPWGB 1.15): Miracle Embroidery's, where it has them
+        Set<String> reached = new java.util.HashSet<>();
+        todo.stream().filter(t -> t[0].equals("mixin") && ((Dig.Mixin) t[4]).accessor())
+                .forEach(t -> ((Dig.Mixin) t[4]).targets().stream().filter(x -> x.startsWith("net/fabricmc/")).forEach(reached::add));
+        ClassLoader there = standIns();
+        Function<String, byte[]> sees = game == null || reached.isEmpty() || there == null ? game : n -> {
+            byte[] b = game.apply(n);
+            if (b != null || !reached.contains(n)) {
+                return b;
+            }
+            try (java.io.InputStream in = there.getResourceAsStream(n + ".class")) {
+                return in == null ? null : in.readAllBytes();
+            } catch (IOException e) {
+                return null;
+            }
+        };
+        Mixins mixins = new Mixins(new Game(entries, sees), id, grafts);
         mixins.mixinNames(todo.stream().filter(t -> t[0].equals("mixin")).map(t -> (String) t[1]).toList());
+        for (Object[] t : todo) {
+            if (t[0].equals("mixin") && !((Dig.Mixin) t[4]).accessor()) {
+                mixins.known((String) t[1], (byte[]) t[2], ((Dig.Mixin) t[4]).targets());      // a mixin may extend another
+            }
+        }
         for (Object[] t : todo) {
             // what each class mixin adds to its targets, first: another's injection may go into it, as under Mixin
             if (t[0].equals("mixin") && !((Dig.Mixin) t[4]).accessor()) {
@@ -419,6 +440,7 @@ public final class Translator {
         }
 
         // the jar that comes out
+        Set<String> carried = Dig.carried(mod);
         Map<String, byte[]> out = new LinkedHashMap<>();
         out.put("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nCreated-By: OPWGB (MiracleLoader)\r\n\r\n".getBytes(StandardCharsets.UTF_8));
         for (var e : entries.entrySet()) {
@@ -427,7 +449,7 @@ public final class Translator {
                     && (n.endsWith(".SF") || n.endsWith(".RSA") || n.endsWith(".DSA") || n.endsWith(".EC") || n.startsWith("META-INF/SIG-"))) {
                 continue;                       // the signature: the jar isn't what was signed any more
             }
-            if (n.startsWith("META-INF/jars/") && n.endsWith(".jar")) {
+            if (carried.contains(n)) {
                 continue;                       // jar-in-jar: let out by the loader (Nested), each its own mod
             }
             out.put(n, mixins.classes.getOrDefault(n, e.getValue()));

@@ -959,7 +959,7 @@ It's a label read from the code, not a verdict: a mod that changes a rule only t
 
 ### 8.25 Loads of locals; `this` at calls in a constructor (since 1.26.0)
 
-`Rgct.load(String local, String descriptor)` (`Rgct.LOAD` = `"<load>"`; a blank name: `IllegalArgumentException`) names the loads of a local: each `LoadInstruction` whose slot the table of locals names `local` there, of that descriptor. It acts as a static call `()T` on `java.lang.Object`, `encore` counting such loads in order. Taken by `atCall`/`interceptCall` (before the load: `setLocal` changes what's loaded) and `afterCall`/`interceptAfterCall`; `redirect`, `wrap`, `modifyArg`, `modifyResult` refuse it (`IllegalArgumentException`). Labeled `load of <local>`.
+`Rgct.load(String local, String descriptor)` (`Rgct.LOAD` = `"<load>"`; a blank name: `IllegalArgumentException`) names the loads of a local: each `LoadInstruction` whose slot the table of locals names `local` there, of that descriptor. It acts as a static call `()T` on `java.lang.Object`, `encore` counting such loads in order. Taken by `atCall`/`interceptCall` (before the load: `setLocal` changes what's loaded) and `afterCall`/`interceptAfterCall`, and since 1.48.0 by `modifyResult` (the value loaded this once; the local stays as it was); `redirect`, `wrap`, `modifyArg` refuse it (`IllegalArgumentException`). Labeled `load of <local>`.
 
 The hooks at a call (observers and intercepts, before and after) in a constructor get `this` once the constructor is past its `super(...)` or `this(...)`; before it, as at the head, they get none.
 
@@ -1318,6 +1318,25 @@ Translated mods answer from their `fabric.mod.json` as before, and Fabric Loader
 **Checked** by `test.sh` (`tests/fabric-portrait`, a Fabric mod with quotes, a CRLF, a tab, a backslash, unicode and a bell in its description, contributors as objects (one nameless), a license array, a contact with an email, an IRC address and a key with a space, an icon map: its translation's `miracle.mod.toml` compared whole, and what it prints of `tests/saint-mod` (every key, a table of three icons, a library), `tests/relic-mod` (the fun names), itself and the builtins; made again under a changed OPWGB jar; `[portrait] carried:` in the nested runs), and on a real 26.4.1 client with Mod Menu 22.0.0-rc.3, Sodium, Zoomify, YACL and Fabric Language Kotlin, against the same on Fabric Loader 0.20.1 with Fabric API 0.170.0 (a bench mod opening Mod Menu's screen, selecting mods and writing each of Mod Menu's entries out): Mod Menu, Sodium, Zoomify, YACL, Fabric Language Kotlin and its libraries, Fabric Loader, Java and Minecraft the same in name, version, authors, credits, description, website, issues, source, license, links, badges and parent; the details pane the same on screen; `saint-mod` shown with its description, its contributors' roles, its links (Source, Discord, Blog), its license, its icon.
 
 Not done: Fabric Loader's own icon isn't in OPWGB's jar, so Mod Menu shows its "unknown" icon for it (on Fabric, the loader's scroll); `banner` and `color` have no counterpart in Fabric's metadata; a nested jar's `ModOrigin` is still `PATH` (Fabric's is `NESTED`).
+
+### 8.49 Operations as calls; OPWGB's expressions by MixinExtras' grammar, a mixin of a mixin, patterns (since 1.48.0)
+
+**Operations.** `Rgct.operation(String operator, String descriptor)` (`Rgct.OPERATION` = `"<operation>"`) names an operation on two numbers in the patched method's code, as a static call `(TT)T` on `java.lang.Object`: `+ - * / %` in `I`, `J`, `F`, `D`, and `<< >> >>> & | ^` in `I` and `J` (a shift is by an int: `(JI)J`). `Rgct.negation(String descriptor)` names `-x`, `(T)T`. Another operator, type, or a bit operation on `F` or `D`: `IllegalArgumentException`. `modifyResult`, `modifyArg`, `wrap` (`original` does the operation), `redirect` and the hooks at a call take them; `encore` counts them in the code's order. Bytes, shorts, chars and booleans are ints there. Not operations: what javac folds, `iinc` (`i++` of an int local), joined strings. Labeled `operation - of ints`, `negation - of ints`.
+
+**OPWGB 1.15** (needs MiracleLoader 1.48), each as Mixin 0.8.7 and MixinExtras 0.5.5 have it in their sources:
+
+- *Expressions* (8.23) are parsed by MixinExtras' grammar and precedence: also casts (`(Type) x`, a node of its own; boxing and unboxing are seen through), `x instanceof Type`, `?` for a name (`?(?).build()`), `new ?`, `::name`, `Type::new`, `Type.class`, `return`, `throw`, a store to an array's element. Choices (`a ? b : c`) are read where the code's branches meet: an expression matches either side. A definition given twice matches either. An operation, a negation, an `instanceof` and a load of a local are points too, under `@ModifyExpressionValue` and (but the load) `@WrapOperation`.
+- *A mixin that extends another of the mod's mixins* (whose target is a superclass of its own): the other's members are found through it, its overrides stay overrides, `super.method()` reaches the method the other mixin put there.
+- *Selectors by pattern* (`/^render/`, `name=/.../`, `desc=/.../`, `owner=/.../`): every method matching; given several, the last of owner, name, desc decides, as in Mixin's `MemberMatcher`.
+- *`@At("FIELD")` without an opcode* counts the field's reads and writes together for `ordinal`.
+- *Jars inside*: those `fabric.mod.json`'s `jars` lists, wherever in the jar they are; one it doesn't list stays inside, as under Fabric.
+- *Mixin asked by mods*: `IMixinService.getClassProvider()` (`findClass`, `findAgentClass`), `getName()` says `Knot/Fabric`, `MixinEnvironment.getCurrentEnvironment()`, `getDefaultEnvironment()`, `audit()` (nothing to do: what's translated is checked already).
+
+**Miracle Embroidery 0.21.** Fabric API's login networking, both sides (`ServerLoginNetworking`, `ServerLoginConnectionEvents`, `LoginPacketSender`, `ClientLoginNetworking`, `ClientLoginConnectionEvents`), over the game's `custom_query` packets: a question no receiver takes is answered as not understood; the login waits for every answer and for the futures given to `waitFor`. `FriendlyByteBufs` and `ClientTags` whole. `FabricCreativeModeInventoryScreen` with one page: mods' own creative tabs aren't here yet.
+
+**Checked** by `test.sh` (`tests/scale-mod`, `tests/fabric-sums`, a jar inside `META-INF/embeddedJars`), the self-test (`login:` lines), and on real 26.4.1 clients: a probe mod's three login questions (answered by a global receiver, by one of the connection's own, and by none) in a world of one's own and on a dedicated server, the player joining after; Controlify 4.1.0 and Dynamic Crosshair starting, a world made, their screens opened. Not checked: Controlify with a controller; these against the real Fabric, line by line.
+
+Not done: a mixin's constructor setting a field of the target's own (Debugify, one of its fixes); mods' creative tabs; `fabric:remove` in the server's own tags.
 
 ## 9. The library
 

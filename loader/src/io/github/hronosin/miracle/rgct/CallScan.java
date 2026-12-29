@@ -106,7 +106,7 @@ final class CallScan {
                 }
                 String site = ii.owner().asInternalName();
                 return (site.equals(owner) || supers != null && supers.isSubtype(site, owner))
-                        && (supers == null || isField() || isElement() || isConstant() || isStore() || isLoad() || isCompare() || supers.has(owner, name, desc));   // strings name a real method, or nothing
+                        && (supers == null || isField() || isElement() || isConstant() || isStore() || isLoad() || isCompare() || isOperation() || supers.has(owner, name, desc));   // strings name a real method, or nothing
             }
             Opcode want = switch (kind) {
                 case MethodHandleInfo.REF_invokeStatic -> Opcode.INVOKESTATIC;
@@ -136,7 +136,12 @@ final class CallScan {
             return name.startsWith(Rgct.ELEMENT);
         }
 
-        /** A store to a local ({@link Rgct#store}): a pseudo-method {@code <store>name (T)V}. */
+        /** An operation on two numbers ({@link Rgct#operation}): a pseudo-method {@code <operation>op (TT)T}. */
+        boolean isOperation() {
+            return name.startsWith(Rgct.OPERATION);
+        }
+
+        /** A comparison the code jumps on ({@link Rgct#compare}): a pseudo-method {@code <compare>op:form (TT)Z}. */
         boolean isCompare() {
             return name.startsWith(Rgct.COMPARE);
         }
@@ -146,6 +151,7 @@ final class CallScan {
             return name.substring(Rgct.COMPARE.length(), name.indexOf(':'));
         }
 
+        /** A store to a local ({@link Rgct#store}): a pseudo-method {@code <store>name (T)V}. */
         boolean isStore() {
             return name.startsWith(Rgct.STORE);
         }
@@ -189,6 +195,14 @@ final class CallScan {
             if (isCompare()) {
                 String form = name.substring(name.indexOf(':') + 1);
                 return "comparison " + operator() + (form.equals("0") ? " 0" : form.equals("null") ? " null" : form.equals("2a") ? " of objects" : " of ints");
+            }
+            if (isOperation()) {
+                return (desc.indexOf(')') == 2 ? "negation " : "operation ") + name.substring(Rgct.OPERATION.length()) + switch (desc.charAt(1)) {
+                    case 'J' -> " of longs";
+                    case 'F' -> " of floats";
+                    case 'D' -> " of doubles";
+                    default -> " of ints";
+                };
             }
             if (isStore()) {
                 return "store to " + name.substring(Rgct.STORE.length());

@@ -1,5 +1,6 @@
 package io.github.hronosin.miracle.opwgb.translate;
 
+import io.github.hronosin.miracle.opwgb.read.Dig;
 import io.github.hronosin.miracle.opwgb.read.Json;
 
 import java.io.ByteArrayInputStream;
@@ -19,7 +20,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * Jar-in-jar: the jars a Fabric mod carries inside ({@code META-INF/jars/}), out where the loader
+ * Jar-in-jar: the jars a Fabric mod carries inside (those its {@code fabric.mod.json} lists, wherever they are in it), out where the loader
  * can see them, as Fabric Loader would. A nested Fabric mod is translated like any other; a plain
  * library (no {@code fabric.mod.json}) becomes a MiracleLoader library mod as it is. Each id once,
  * its newest version, unless a jar of {@code mods/} has it already. What Miracle Embroidery is to
@@ -100,10 +101,11 @@ public final class Nested {
         if (depth > 8) {
             return;
         }
+        Set<String> carried = Dig.carried(jar);
         try (ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(jar))) {
             for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
                 String n = e.getName();
-                if (e.isDirectory() || !n.startsWith("META-INF/jars/") || !n.endsWith(".jar")) {
+                if (!carried.contains(n)) {
                     continue;
                 }
                 byte[] inner = z.readAllBytes();

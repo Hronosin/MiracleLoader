@@ -146,6 +146,7 @@ final class Exhume {
         }
 
         private void read(byte[] bytes) throws IOException {
+            java.util.Set<String> carried = Dig.carried(bytes);
             try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes))) {
                 for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
                     String n = e.getName();
@@ -154,7 +155,7 @@ final class Exhume {
                         if (!classes.containsKey(c)) {
                             classes.put(c, z.readAllBytes());
                         }
-                    } else if (n.startsWith("META-INF/jars/") && n.endsWith(".jar")) {
+                    } else if (carried.contains(n)) {
                         read(z.readAllBytes());
                     } else if (n.equals("fabric.mod.json")) {
                         try {
@@ -210,10 +211,11 @@ final class Exhume {
             if (depth > 8) {
                 return;
             }
+            java.util.Set<String> carried = Dig.carried(jar);
             try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(jar))) {
                 for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
                     String n = e.getName();
-                    if (n.startsWith("META-INF/jars/") && n.endsWith(".jar")) {
+                    if (carried.contains(n)) {
                         read(z.readAllBytes(), used, provided, depth + 1);
                     } else if (n.equals("fabric.mod.json")) {
                         Object mod = io.github.hronosin.miracle.opwgb.read.Json.parse(new String(z.readAllBytes(),

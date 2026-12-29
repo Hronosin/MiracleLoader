@@ -75,6 +75,13 @@ Each checked on its own on a 26.4.1 client with the bench's mods (a world made, 
 | More Culling | 1.10.0-beta.1 | 1.46 | With Sodium and Cloth Config: leaves culled through Sodium (its `CHECK` mode), the faces the game draws counted the same as on Fabric, block by block, and the screenshots the same but for particles and clouds; its config written the same. It takes its own path, not Fabric API's renderer's: Indigo isn't here (Embroidery's Applique is the renderer), so it's told `fabric-renderer-api-v1` isn't loaded |
 | Mod Menu | 22.0.0-rc.3 | 1.47 | With Sodium, Zoomify, YACL and Fabric Language Kotlin: its screen opened and mods selected; every entry it makes (name, version, authors, credits, description, website, issues, source, license, links, badges, parent) the same as on Fabric for the mods both have, Fabric Language Kotlin's libraries under it; the details pane the same on screen. MiracleLoader's own mods listed too, from their `miracle.mod.toml` (description, contributors with roles, links, license, icon; a library badged). Fabric Loader's entry has no icon here |
 
+Started and looked at, but not compared with Fabric:
+
+| Mod | Version | Since | Seen working |
+|---|---|---|---|
+| Controlify | 4.1.0 | 1.48 | With YACL and Mod Menu: its SDL library loads with its list of 499 controllers, a world and the game's menus open with its hooks in them. No controller was at hand: playing with one isn't checked |
+| Dynamic Crosshair | 9.16 | 1.48 | With YACL: a world and the game's menus open. How its crosshair changes isn't checked |
+
 ## Translates, but doesn't run yet
 
 OPWGB translates the whole mod, but something else stops it.
@@ -90,7 +97,6 @@ What OPWGB says the mod needs, the biggest things first. `miracle exhume <jar>` 
 | Mod | Version | What it needs |
 |---|---|---|
 | Architectury | 23.3.4 | Data attachments, biome modifications, more events; a field target without its type |
-| Controlify | 4.1.0 | MixinExtras expressions with a wildcard name (`?(?).build()`) or an operation; a call to its own mixin superclass's method; Mixin's `IMixinService.getClassProvider()` (read since 1.46: before, exhume stopped on it) |
 
 As `miracle exhume` read them against 26.4.1 with OPWGB 1.6.0 (their builds for 26.4).
 

@@ -32,10 +32,10 @@ import java.util.Map;
  * counts: a spot is an index into the method's code elements, a local is in scope from its
  * table entry's start up to, not including, its end.
  */
-final class Frames {
+public final class Frames {
 
     /** A local in scope: {@code arg} is its argument number, or -1 for the method body's own. */
-    record Var(int slot, String name, String desc, int arg) {
+    public record Var(int slot, String name, String desc, int arg) {
         /** How the plan names it: {@code a3}, or {@code lname}. */
         String token() {
             return arg >= 0 ? "a" + arg : "l" + name;
@@ -43,7 +43,7 @@ final class Frames {
     }
 
     /** What a {@code @Local} (or {@code @ModifyVariable}) asks for: Mixin's discriminator. */
-    record Ask(String desc, int ordinal, int index, List<String> names, boolean argsOnly) {
+    public record Ask(String desc, int ordinal, int index, List<String> names, boolean argsOnly) {
         String label() {
             String type = ClassDesc.ofDescriptor(desc).displayName();
             return index >= 0 ? type + " at index " + index
@@ -159,7 +159,7 @@ final class Frames {
     }
 
     /** The locals in scope at {@code at}, {@code this} aside, by slot: the arguments first. Null without a local variable table. */
-    static List<Var> at(MethodModel mm, int at) {
+    public static List<Var> at(MethodModel mm, int at) {
         List<CodeElement> code = mm.code().orElseThrow().elementList();
         Map<Label, Integer> where = new IdentityHashMap<>();
         List<LocalVariable> vars = new ArrayList<>();
@@ -217,7 +217,7 @@ final class Frames {
      * else the nth of its type, else the only one of its type; arguments count unless
      * {@code argsOnly}. Null if none (or, implicitly, more than one) is.
      */
-    static Var pick(List<Var> frame, Ask ask) {
+    public static Var pick(List<Var> frame, Ask ask) {
         List<Var> from = ask.argsOnly() ? frame.stream().filter(v -> v.arg() >= 0).toList() : frame;
         if (ask.index() >= 0) {
             return from.stream().filter(v -> v.slot() == ask.index() && v.desc().equals(ask.desc())).findFirst().orElse(null);

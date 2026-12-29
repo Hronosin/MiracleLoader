@@ -112,7 +112,8 @@ public final class Dig {
             "org/spongepowered/asm/mixin/injection/callback/CancellationException",
             "org/spongepowered/asm/mixin/extensibility/IMixinConfigPlugin", "org/spongepowered/asm/mixin/extensibility/IMixinInfo",
             "org/spongepowered/asm/service/MixinService", "org/spongepowered/asm/service/IMixinService",
-            "org/spongepowered/asm/service/IClassBytecodeProvider", "org/spongepowered/asm/util/Annotations",
+            "org/spongepowered/asm/service/IClassBytecodeProvider", "org/spongepowered/asm/service/IClassProvider",
+            "org/spongepowered/asm/mixin/MixinEnvironment", "org/spongepowered/asm/util/Annotations",
             "net/fabricmc/loader/api/metadata/version/VersionPredicate", "net/fabricmc/loader/api/metadata/version/VersionPredicate$PredicateTerm",
             "net/fabricmc/loader/api/metadata/version/VersionInterval", "net/fabricmc/loader/api/metadata/version/VersionComparisonOperator",
             "com/llamalad7/mixinextras/injector/wrapoperation/Operation",
@@ -142,7 +143,40 @@ public final class Dig {
         return read(file, bytes, game, false);
     }
 
+    /**
+     * The jars a Fabric mod carries inside, by their paths in it: those its {@code fabric.mod.json}
+     * lists ({@code "jars"}), as Fabric Loader takes them. Loom puts them in {@code META-INF/jars/},
+     * other builds elsewhere (Controlify's {@code META-INF/embeddedJars/}).
+     */
+    public static java.util.Set<String> carried(byte[] jar) throws IOException {
+        try (ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(jar))) {
+            for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                if (e.getName().equals("fabric.mod.json")) {
+                    try {
+                        return carried(Json.parse(new String(z.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)));
+                    } catch (RuntimeException notJson) {
+                        return java.util.Set.of();
+                    }
+                }
+            }
+        }
+        return java.util.Set.of();
+    }
+
+    /** The same, of a parsed {@code fabric.mod.json}. */
+    public static java.util.Set<String> carried(Object mod) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (Object j : Json.arr(Json.get(mod, "jars"))) {
+            String f = Json.str(j, "file");
+            if (f != null) {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
     private static Jar read(String file, byte[] bytes, Function<String, byte[]> game, boolean agree) throws IOException {
+        java.util.Set<String> carried = carried(bytes);
         Map<String, byte[]> entries = new LinkedHashMap<>();
         try (ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(bytes))) {
             for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
@@ -265,9 +299,9 @@ public final class Dig {
                 } catch (RuntimeException ex) {
                     // a class that doesn't parse (an obfuscator's trick): not ours to judge
                 }
-            } else if (name.startsWith("META-INF/jars/") && name.endsWith(".jar")) {
+            } else if (carried.contains(name)) {
                 try {
-                    String n = name.substring("META-INF/jars/".length());
+                    String n = name.substring(name.lastIndexOf('/') + 1);
                     nested.add(agree ? jar(n, e.getValue(), game) : read(n, e.getValue(), game, false));
                 } catch (IOException | RuntimeException ex) {
                     // a nested library that isn't a Fabric mod: plain classes, nothing to dig
@@ -658,8 +692,12 @@ public final class Dig {
         String call = call(atValue, atTarget, at);
         // what can't be said at all, first
         for (String meth : methods) {
-            if (meth.startsWith("/")) {
-                return new Item(what, handler, target, Verdict.NEEDS, "a pattern target (/regex/)");
+            if (pattern(meth)) {
+                String bad = badPattern(meth);
+                if (bad != null) {
+                    return new Item(what, handler, target, Verdict.NEEDS, bad);
+                }
+                continue;                       // every method the patterns pick (since 1.48)
             }
             if (meth.contains("*") && !meth.equals("<init>*") && !meth.matches("[^*]+\\*") && !meth.equals("*")) {
                 // name*: every overload, and *: every method that has the point (since 1.29), fine
@@ -1145,6 +1183,7 @@ public final class Dig {
      * a mixin for another version, most likely. Mixin's {@code require} would fail the same way.
      */
     static String missingMethod(List<String> methods, Function<String, byte[]> game, List<String> targets) {
+        methods = methods.stream().filter(x -> !pattern(x)).toList();       // a pattern may pick none, as under Mixin
         if (game == null || targets.size() != 1) {
             return null;
         }
@@ -1168,6 +1207,52 @@ public final class Dig {
             }
         }
         return null;
+    }
+
+    /** Mixin's {@code MemberMatcher}: {@code /name/}, {@code owner=/.../}, {@code name=/.../}, {@code desc=/.../}, in any order. */
+    private static final java.util.regex.Pattern PATTERNS = java.util.regex.Pattern.compile("((owner|name|desc)\\s*=\\s*)?/(.*?)(?<!\\\\)/");
+
+    /** Whether a selector is one of regular expressions: Mixin goes by the slash it ends with. */
+    public static boolean pattern(String selector) {
+        return selector.endsWith("/");
+    }
+
+    /** What's wrong with a selector of patterns, as Mixin would throw; null when nothing is. */
+    static String badPattern(String selector) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        var m = PATTERNS.matcher(selector);
+        while (m.find()) {
+            if (!seen.add(m.group(2) == null ? "name" : m.group(2))) {
+                return "a pattern target naming its " + (m.group(2) == null ? "name" : m.group(2)) + " twice, which Mixin refuses too: " + selector;
+            }
+            try {
+                java.util.regex.Pattern.compile(m.group(3));
+            } catch (java.util.regex.PatternSyntaxException e) {
+                return "a pattern target that isn't a regular expression, which Mixin refuses too: " + selector;
+            }
+        }
+        return seen.isEmpty() ? "a pattern target it can't read, which Mixin refuses too: " + selector : null;
+    }
+
+    /**
+     * Whether a selector of patterns picks a method. Mixin's {@code MemberMatcher} asks owner, name
+     * and descriptor in turn and keeps the last answer, not all of them: with both a name and a
+     * descriptor given, the descriptor alone decides (sponge-mixin 0.17.5). So it does here.
+     */
+    public static boolean picks(String selector, String owner, String name, String desc) {
+        java.util.regex.Pattern[] want = new java.util.regex.Pattern[3];
+        var m = PATTERNS.matcher(selector);
+        while (m.find()) {
+            want["owner".equals(m.group(2)) ? 0 : "desc".equals(m.group(2)) ? 2 : 1] = java.util.regex.Pattern.compile(m.group(3));
+        }
+        String[] have = {owner, name, desc};
+        boolean picked = false;
+        for (int i = 0; i < 3; i++) {
+            if (want[i] != null) {
+                picked = want[i].matcher(have[i]).find();
+            }
+        }
+        return picked;
     }
 
     /** Whether a mixin of the jar adds the method an injection names (a name alone: any of that name) to its target. */

@@ -1095,7 +1095,58 @@ final class Stitches {
         if (p.names("networking/v1/ServerPlayConnectionEvents") || p.names("client/networking/v1/ClientPlayConnectionEvents")) {
             done.add("connections");
         }
+        logins(rgct, p, client, done);
         packetContexts(rgct, p, client, done);
+    }
+
+    /** Fabric's networking while a player logs in ({@link Doorbell}), where Fabric's mixins do each part. */
+    private static void logins(Rgct rgct, Pattern p, boolean client, List<String> done) {
+        if (!p.namesUnder("networking/v1/ServerLogin") && !p.namesUnder("networking/v1/LoginPacketSender")
+                && !p.namesUnder("client/networking/v1/ClientLogin")) {
+            return;
+        }
+        String login = "net.minecraft.network.protocol.login.";
+        rgct.target(login + "ClientboundCustomQueryPacket").method("readPayload", "(Lnet/minecraft/resources/Identifier;"
+                        + "Lnet/minecraft/network/FriendlyByteBuf;)Lnet/minecraft/network/protocol/login/custom/CustomQueryPayload;")
+                .interceptHead(ctx -> ctx.cancel(Doorbell.question(ctx.arg(0), ctx.arg(1))));
+        rgct.target(login + "ServerboundCustomQueryAnswerPacket").method("readPayload", "(ILnet/minecraft/network/FriendlyByteBuf;)"
+                        + "Lnet/minecraft/network/protocol/login/custom/CustomQueryAnswerPayload;")
+                .interceptHead(ctx -> ctx.cancel(Doorbell.answer(ctx.arg(1))));
+        String host = "net.minecraft.server.network.ServerLoginPacketListenerImpl";
+        rgct.target(host).method("<init>").interceptReturn(ctx -> Doorbell.login(ctx.self(), ctx.arg(0), ctx.arg(1)));
+        rgct.target(host).method("tick", "()V")
+                .wrapVoid(Rgct.call(host, "verifyLoginAndFinishConnectionSetup", "(Lcom/mojang/authlib/GameProfile;)V"),
+                        (Object self, Object profile, Redirect.Do2<Object, Object> letIn) -> {
+                            if (Doorbell.ready(self)) {
+                                letIn.call(self, profile);
+                            }
+                        });
+        rgct.target(host).method("handleCustomQueryPacket", "(L" + login.replace('.', '/') + "ServerboundCustomQueryAnswerPacket;)V")
+                .interceptHead(ctx -> {
+                    if (Doorbell.answered(ctx.self(), ctx.arg(0))) {
+                        ctx.cancel();
+                    }
+                });
+        String connection = "net.minecraft.network.Connection";
+        rgct.target(connection).method("sendPacket", "(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;Z)V")
+                .interceptHead(ctx -> Doorbell.sent(ctx.self(), ctx.arg(0)));
+        rgct.target(connection).method("validateListener", "(Lnet/minecraft/network/ProtocolInfo;Lnet/minecraft/network/PacketListener;)V")
+                .atHead(self -> Doorbell.over(self));
+        rgct.target(connection).method("channelInactive", "(Lio/netty/channel/ChannelHandlerContext;)V").atHead(self -> Doorbell.left(self));
+        rgct.target(connection).method("handleDisconnection", "(Z)V")
+                .atCall(Rgct.call("net.minecraft.network.PacketListener", "onDisconnect", "(Lnet/minecraft/network/DisconnectionDetails;)V"),
+                        self -> Doorbell.left(self));
+        if (client) {
+            String guest = "net.minecraft.client.multiplayer.ClientHandshakePacketListenerImpl";
+            rgct.target(guest).method("<init>").interceptReturn(ctx -> Doorbell.Client.login(ctx.self(), ctx.arg(0)));
+            rgct.target(guest).method("handleCustomQuery", "(L" + login.replace('.', '/') + "ClientboundCustomQueryPacket;)V")
+                    .interceptAfterCall(Rgct.call("java.util.function.Consumer", "accept", "(Ljava/lang/Object;)V"), ctx -> {
+                        if (Doorbell.Client.asked(ctx.self(), ctx.arg(0))) {
+                            ctx.cancel();
+                        }
+                    });
+        }
+        done.add("logins");
     }
 
     /**

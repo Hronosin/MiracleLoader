@@ -1,5 +1,6 @@
 package io.github.hronosin.miracle.cli;
 
+import io.github.hronosin.miracle.opwgb.read.Dig;
 import io.github.hronosin.miracle.opwgb.read.Json;
 
 import java.io.ByteArrayInputStream;
@@ -373,6 +374,7 @@ final class Lacuna {
         Map<String, byte[]> classes = new LinkedHashMap<>();
         Map<String, byte[]> jars = new LinkedHashMap<>();
         byte[] meta = null;
+        Set<String> carried = Dig.carried(bytes);
         try (ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(bytes))) {
             for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
                 String n = e.getName();
@@ -386,7 +388,7 @@ final class Lacuna {
                         return null;
                     }
                     classes.put(n, z.readAllBytes());
-                } else if (n.startsWith("META-INF/jars/") && n.endsWith(".jar")) {
+                } else if (carried.contains(n)) {
                     jars.put(n, z.readAllBytes());
                 } else if (n.equals("fabric.mod.json")) {
                     meta = z.readAllBytes();
@@ -416,7 +418,7 @@ final class Lacuna {
         for (Map.Entry<String, byte[]> j : jars.entrySet()) {
             Mod n;
             try {
-                n = mod(j.getKey().substring("META-INF/jars/".length()), j.getValue(), label, fabric);
+                n = mod(j.getKey().substring(j.getKey().lastIndexOf('/') + 1), j.getValue(), label, fabric);
             } catch (IOException | RuntimeException ex) {
                 continue;           // not a jar after all
             }
@@ -443,6 +445,7 @@ final class Lacuna {
      */
     static void read(byte[] jar, ClassSink sink, java.util.function.Consumer<String> injects) throws IOException {
         List<byte[]> nested = new ArrayList<>();
+        Set<String> carried = Dig.carried(jar);
         try (ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(jar))) {
             for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
                 String n = e.getName();
@@ -454,7 +457,7 @@ final class Lacuna {
                     } catch (RuntimeException ex) {
                         // not a class after all
                     }
-                } else if (n.startsWith("META-INF/jars/") && n.endsWith(".jar")) {
+                } else if (carried.contains(n)) {
                     nested.add(z.readAllBytes());
                 } else if (n.equals(EMBROIDERY_INJECTS)) {
                     injects.accept(new String(z.readAllBytes(), StandardCharsets.UTF_8));
@@ -596,7 +599,7 @@ final class Lacuna {
             Map<String, byte[]> files = new HashMap<>();
             try (ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(jar))) {
                 for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
-                    if (!e.isDirectory() && !e.getName().startsWith("META-INF/jars/")) {
+                    if (!e.isDirectory() && !e.getName().endsWith(".jar")) {
                         files.put(e.getName(), z.readAllBytes());
                     }
                 }

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "sums",
+  "version": "1.0.0",
+  "name": "Sums",
+  "description": "Expressions over operations, casts and choices; a mixin that extends another; selectors by pattern; a field's reads and writes counted together.",
+  "entrypoints": {"main": ["test.sums.Sums"]},
+  "mixins": ["sums.mixins.json"],
+  "depends": {"fabricloader": ">=0.16", "minecraft": "*"}
+}

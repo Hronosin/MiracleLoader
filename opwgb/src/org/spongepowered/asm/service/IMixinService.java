@@ -4,5 +4,7 @@ package org.spongepowered.asm.service;
 public interface IMixinService {
     String getName();
 
+    IClassProvider getClassProvider();
+
     IClassBytecodeProvider getBytecodeProvider();
 }

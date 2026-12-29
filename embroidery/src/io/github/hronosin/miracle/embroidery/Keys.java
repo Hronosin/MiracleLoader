@@ -30,6 +30,11 @@ public final class Keys {
         return key;
     }
 
+    /** Every key registered, as they come: the list itself. */
+    public static List<KeyMapping> all() {
+        return KEYS;
+    }
+
     public static InputConstants.Key bound(KeyMapping key) {
         return (InputConstants.Key) Reach.KEY.get(key);
     }

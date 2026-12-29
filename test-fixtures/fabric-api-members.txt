@@ -965,6 +965,57 @@ net/fabricmc/fabric/api/tag/convention/v2/TagUtil static field C_TAG_NAMESPACE L
 net/fabricmc/fabric/api/tag/convention/v2/TagUtil static field FABRIC_TAG_NAMESPACE Ljava/lang/String;
 net/fabricmc/fabric/api/tag/convention/v2/TagUtil static isIn(Lnet/minecraft/core/RegistryAccess;Lnet/minecraft/tags/TagKey;Ljava/lang/Object;)Z
 net/fabricmc/fabric/api/tag/convention/v2/TagUtil static isIn(Lnet/minecraft/tags/TagKey;Ljava/lang/Object;)Z
+== fabric-creative-tab-api-v1 5.0.33+d014d2f6ed (Fabric API 0.170.1+26.4.1)
+net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen class
+net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen getCurrentPage()I
+net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen getPage(Lnet/minecraft/world/item/CreativeModeTab;)I
+net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen getPageCount()I
+net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen getSelectedTab()Lnet/minecraft/world/item/CreativeModeTab;
+net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen getTabsOnPage(I)Ljava/util/List;
+net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen hasAdditionalPages()Z
+net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen setSelectedTab(Lnet/minecraft/world/item/CreativeModeTab;)Z
+net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen switchToNextPage()Z
+net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen switchToPage(I)Z
+net/fabricmc/fabric/api/client/creativetab/v1/FabricCreativeModeInventoryScreen switchToPreviousPage()Z
+net/fabricmc/fabric/api/creativetab/v1/CreativeModeTabEvents class
+net/fabricmc/fabric/api/creativetab/v1/CreativeModeTabEvents static field MODIFY_OUTPUT_ALL Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/creativetab/v1/CreativeModeTabEvents static modifyOutputEvent(Lnet/minecraft/resources/ResourceKey;)Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/creativetab/v1/CreativeModeTabEvents$ModifyOutput class
+net/fabricmc/fabric/api/creativetab/v1/CreativeModeTabEvents$ModifyOutput modifyOutput(Lnet/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput;)V
+net/fabricmc/fabric/api/creativetab/v1/CreativeModeTabEvents$ModifyOutputAll class
+net/fabricmc/fabric/api/creativetab/v1/CreativeModeTabEvents$ModifyOutputAll modifyOutput(Lnet/minecraft/world/item/CreativeModeTab;Lnet/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTab class
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTab static builder()Lnet/minecraft/world/item/CreativeModeTab$Builder;
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput <init>(Lnet/minecraft/world/item/CreativeModeTab$ItemDisplayParameters;Ljava/util/List;Ljava/util/List;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput accept(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/CreativeModeTab$TabVisibility;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput class
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput getContext()Lnet/minecraft/world/item/CreativeModeTab$ItemDisplayParameters;
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput getDisplayStacks()Ljava/util/List;
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput getEnabledFeatures()Lnet/minecraft/world/flag/FeatureFlagSet;
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput getSearchTabStacks()Ljava/util/List;
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertAfter(Ljava/util/function/Predicate;Ljava/util/Collection;Lnet/minecraft/world/item/CreativeModeTab$TabVisibility;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertAfter(Lnet/minecraft/world/item/ItemStack;Ljava/util/Collection;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertAfter(Lnet/minecraft/world/item/ItemStack;Ljava/util/Collection;Lnet/minecraft/world/item/CreativeModeTab$TabVisibility;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertAfter(Lnet/minecraft/world/item/ItemStack;[Lnet/minecraft/world/item/ItemStack;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertAfter(Lnet/minecraft/world/item/ItemStack;[Lnet/minecraft/world/level/ItemLike;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertAfter(Lnet/minecraft/world/level/ItemLike;Ljava/util/Collection;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertAfter(Lnet/minecraft/world/level/ItemLike;Ljava/util/Collection;Lnet/minecraft/world/item/CreativeModeTab$TabVisibility;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertAfter(Lnet/minecraft/world/level/ItemLike;[Lnet/minecraft/world/item/ItemStack;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertAfter(Lnet/minecraft/world/level/ItemLike;[Lnet/minecraft/world/level/ItemLike;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertBefore(Ljava/util/function/Predicate;Ljava/util/Collection;Lnet/minecraft/world/item/CreativeModeTab$TabVisibility;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertBefore(Lnet/minecraft/world/item/ItemStack;Ljava/util/Collection;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertBefore(Lnet/minecraft/world/item/ItemStack;Ljava/util/Collection;Lnet/minecraft/world/item/CreativeModeTab$TabVisibility;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertBefore(Lnet/minecraft/world/item/ItemStack;[Lnet/minecraft/world/item/ItemStack;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertBefore(Lnet/minecraft/world/item/ItemStack;[Lnet/minecraft/world/level/ItemLike;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertBefore(Lnet/minecraft/world/level/ItemLike;Ljava/util/Collection;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertBefore(Lnet/minecraft/world/level/ItemLike;Ljava/util/Collection;Lnet/minecraft/world/item/CreativeModeTab$TabVisibility;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertBefore(Lnet/minecraft/world/level/ItemLike;[Lnet/minecraft/world/item/ItemStack;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput insertBefore(Lnet/minecraft/world/level/ItemLike;[Lnet/minecraft/world/level/ItemLike;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput prepend(Lnet/minecraft/world/item/ItemStack;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput prepend(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/CreativeModeTab$TabVisibility;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput prepend(Lnet/minecraft/world/level/ItemLike;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput prepend(Lnet/minecraft/world/level/ItemLike;Lnet/minecraft/world/item/CreativeModeTab$TabVisibility;)V
+net/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput shouldShowOpRestrictedItems()Z
 == fabric-data-attachment-api-v1 2.2.55+d014d2f6ed (Fabric API 0.170.0+26.4.1)
 net/fabricmc/fabric/api/attachment/v1/AttachmentRegistry class
 net/fabricmc/fabric/api/attachment/v1/AttachmentRegistry static builder()Lnet/fabricmc/fabric/api/attachment/v1/AttachmentRegistry$Builder;
@@ -2833,6 +2884,14 @@ net/fabricmc/fabric/api/client/screen/v1/Screens class
 net/fabricmc/fabric/api/client/screen/v1/Screens static getFont(Lnet/minecraft/client/gui/screens/Screen;)Lnet/minecraft/client/gui/Font;
 net/fabricmc/fabric/api/client/screen/v1/Screens static getMinecraft(Lnet/minecraft/client/gui/screens/Screen;)Lnet/minecraft/client/Minecraft;
 net/fabricmc/fabric/api/client/screen/v1/Screens static getWidgets(Lnet/minecraft/client/gui/screens/Screen;)Ljava/util/List;
+== fabric-tag-api-v1 2.1.21+d014d2f6ed (Fabric API 0.170.1+26.4.1)
+net/fabricmc/fabric/api/tag/client/v1/ClientTags class
+net/fabricmc/fabric/api/tag/client/v1/ClientTags static getOrCreateLocalTag(Lnet/minecraft/tags/TagKey;)Ljava/util/Set;
+net/fabricmc/fabric/api/tag/client/v1/ClientTags static isInLocal(Lnet/minecraft/tags/TagKey;Lnet/minecraft/resources/ResourceKey;)Z
+net/fabricmc/fabric/api/tag/client/v1/ClientTags static isInWithLocalFallback(Lnet/minecraft/tags/TagKey;Ljava/lang/Object;)Z
+net/fabricmc/fabric/api/tag/client/v1/ClientTags static isInWithLocalFallback(Lnet/minecraft/tags/TagKey;Lnet/minecraft/core/Holder;)Z
+net/fabricmc/fabric/api/tag/v1/FabricTagFile class
+net/fabricmc/fabric/api/tag/v1/FabricTagFile remove()Ljava/util/List;
 == fabric-transfer-api-v1 8.0.41+d014d2f6ed (Fabric API 0.170.0+26.4.1)
 net/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRenderHandler appendTooltip(Lnet/fabricmc/fabric/api/transfer/v1/fluid/FluidVariant;Ljava/util/List;Lnet/minecraft/world/item/TooltipFlag;)V
 net/fabricmc/fabric/api/transfer/v1/client/fluid/FluidVariantRenderHandler class

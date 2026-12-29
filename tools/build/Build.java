@@ -138,7 +138,10 @@ public final class Build {
         for (String j : List.of("miracle-loader", "miracle-toolchain", "opwgb", "miracle-embroidery")) {
             Path classes = OUT.resolve("classes").resolve(j);
             mkdirs(classes.resolve("META-INF/miracle"));
-            Files.copy(Paths.get("docs/icon.png"), classes.resolve("icon.png"));
+            // A module with a face of its own keeps it; its resources are copied later.
+            if (!Files.exists(Paths.get(j, "resources", "icon.png"))) {
+                Files.copy(Paths.get("docs/icon.png"), classes.resolve("icon.png"));
+            }
             Files.writeString(classes.resolve("META-INF/miracle/.gospel"), GOSPEL + "\n");
         }
 

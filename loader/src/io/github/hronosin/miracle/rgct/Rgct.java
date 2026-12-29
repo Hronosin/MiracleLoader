@@ -343,7 +343,8 @@ public final class Rgct {
      * The code loading a local's value, named as the class file's table of locals names it (since
      * 1.26): a point for the hooks at a call, as at a static call {@code T load()}: {@code atCall}
      * and {@code interceptCall} before the load ({@code setLocal} there changes what's loaded),
-     * {@code afterCall} and {@code interceptAfterCall} after it. A load isn't wrapped or redirected.
+     * {@code afterCall} and {@code interceptAfterCall} after it, and {@code modifyResult} (since 1.48)
+     * changes the value loaded, this once, the local staying as it was. A load isn't wrapped or redirected.
      * {@code descriptor} is the local's type. Each load counts for {@code encore}. A class built
      * without its table of locals has no named locals to load.
      */
@@ -401,6 +402,49 @@ public final class Rgct {
             throw new IllegalArgumentException("the operator " + operator + ": " + (identity ? "== or !=" : "== != < >= > <="));
         }
         return new Call("java.lang.Object", COMPARE + operator + ":" + form, descriptor, false);
+    }
+
+    /** An operation on two numbers ({@link #operation}): {@code <operation>} and the operator. */
+    static final String OPERATION = "<operation>";
+
+    /**
+     * An operation on two numbers in the patched method's code ({@code height - 12}, {@code a * b}),
+     * as a call to hook (since 1.48): it acts as a static call {@code T operation(T a, T b)} giving
+     * {@code a operator b}. {@code modifyResult} changes what it gave, {@code modifyArg} one of the two
+     * numbers, {@code wrap} gets both and the operation as {@code original}, {@code redirect} replaces
+     * it, and the hooks at a call run right before and after it. {@code operator} is one of
+     * {@code + - * / %}, and for ints and longs {@code << >> >>> & | ^}; {@code descriptor} is the
+     * type it's done in: {@code "I"} (bytes, shorts, chars and booleans are ints in the code),
+     * {@code "J"}, {@code "F"} or {@code "D"}. A long is shifted by an int. Every match counts for
+     * {@code encore}. javac works out what's constant itself ({@code 2 * 9} is 18 in the code), writes
+     * {@code i++} and {@code i += 3} of an int local as one instruction, and joins strings another
+     * way: none of those is an operation here.
+     *
+     * <pre>{@code
+     * .modifyResult(Rgct.operation("-", "I").encore(0), (Integer y) -> y - 20)
+     * }</pre>
+     */
+    public static Call operation(String operator, String descriptor) {
+        boolean bits = java.util.List.of("<<", ">>", ">>>", "&", "|", "^").contains(operator);
+        if (!bits && !java.util.List.of("+", "-", "*", "/", "%").contains(operator)) {
+            throw new IllegalArgumentException("the operator " + operator + ": + - * / % << >> >>> & | ^");
+        }
+        if (!java.util.List.of("I", "J", "F", "D").contains(descriptor)) {
+            throw new IllegalArgumentException("an operation in " + descriptor + ": it's done in I, J, F or D");
+        }
+        if (bits && (descriptor.equals("F") || descriptor.equals("D"))) {
+            throw new IllegalArgumentException("the operator " + operator + " is for ints and longs, not " + descriptor);
+        }
+        String by = operator.startsWith("<") || operator.startsWith(">") ? "I" : descriptor;
+        return new Call("java.lang.Object", OPERATION + operator, "(" + descriptor + by + ")" + descriptor, false);
+    }
+
+    /** A number negated ({@code -x}), as a static call {@code T negation(T x)}: see {@link #operation}. {@code I}, {@code J}, {@code F} or {@code D}. */
+    public static Call negation(String descriptor) {
+        if (!java.util.List.of("I", "J", "F", "D").contains(descriptor)) {
+            throw new IllegalArgumentException("a negation in " + descriptor + ": it's done in I, J, F or D");
+        }
+        return new Call("java.lang.Object", OPERATION + "-", "(" + descriptor + ")" + descriptor, false);
     }
 
     /** The operator a comparison is false for: {@code ==} and {@code !=}, {@code <} and {@code >=}, {@code >} and {@code <=}. */

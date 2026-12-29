@@ -18,18 +18,34 @@ public final class MixinService {
     private static final IMixinService SERVICE = new IMixinService() {
         @Override
         public String getName() {
-            return "OPWGB (MiracleLoader)";
+            return "Knot/Fabric";               // what Fabric Loader's says: mods tell the loader by it (Controlify)
+        }
+
+        @Override
+        public IClassProvider getClassProvider() {
+            return new IClassProvider() {
+                @Override
+                public Class<?> findClass(String name) throws ClassNotFoundException {
+                    return findClass(name, true);
+                }
+
+                @Override
+                public Class<?> findClass(String name, boolean initialize) throws ClassNotFoundException {
+                    return Class.forName(name, initialize, loader());
+                }
+
+                @Override
+                public Class<?> findAgentClass(String name, boolean initialize) throws ClassNotFoundException {
+                    return Class.forName(name, initialize, MixinService.class.getClassLoader());
+                }
+            };
         }
 
         @Override
         public IClassBytecodeProvider getBytecodeProvider() {
             return name -> {
                 String file = name.replace('.', '/') + ".class";
-                ClassLoader loader = Thread.currentThread().getContextClassLoader();
-                if (loader == null) {
-                    loader = MixinService.class.getClassLoader();
-                }
-                try (InputStream in = loader.getResourceAsStream(file)) {
+                try (InputStream in = loader().getResourceAsStream(file)) {
                     if (in == null) {
                         throw new ClassNotFoundException(name);
                     }
@@ -42,6 +58,11 @@ public final class MixinService {
             };
         }
     };
+
+    private static ClassLoader loader() {
+        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        return loader != null ? loader : MixinService.class.getClassLoader();
+    }
 
     private MixinService() {
     }
