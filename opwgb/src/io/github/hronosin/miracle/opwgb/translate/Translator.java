@@ -161,6 +161,13 @@ public final class Translator {
     /** A class OPWGB's jar has, and the translator's own copy elsewhere (miracle.jar's, for exhume) hasn't. */
     private static final String OPWGB_MARK = "io/github/hronosin/miracle/opwgb/run/Translated.class";
     private static volatile Object standIns;
+    private static volatile String forGame;
+
+    /** Which version of the game exhume reads mods against: Miracle Embroidery's variant for it comes first, as the loader has it. */
+    public static void forGame(String version) {
+        forGame = version;
+        standIns = null;
+    }
 
     /**
      * Where the stand-ins are, that translating checks a mod against: the translator's own class
@@ -180,6 +187,9 @@ public final class Translator {
                     if (Files.isRegularFile(opwgb)) {
                         List<java.net.URL> urls = new ArrayList<>(List.of(opwgb.toUri().toURL()));
                         if (Files.isRegularFile(embroidery)) {
+                            if (forGame != null) {
+                                urls.add(java.net.URI.create("jar:" + embroidery.toUri() + "!/META-INF/miracle/baked/" + forGame + "/").toURL());
+                            }
                             urls.add(embroidery.toUri().toURL());
                         }
                         s = new java.net.URLClassLoader(urls.toArray(java.net.URL[]::new), ClassLoader.getPlatformClassLoader());
@@ -488,6 +498,11 @@ public final class Translator {
         s.append("authors = [").append(String.join(", ", authors.stream().map(Translator::q).toList())).append("]\n");
         s.append("entrypoint = ").append(q(ENTRYPOINT)).append('\n');
         s.append("depends = [").append(String.join(", ", depends.stream().map(Translator::q).toList())).append("]\n");
+        List<String> provides = Json.arr(Json.get(mod, "provides")).stream().map(String::valueOf)
+                .filter(p -> p.matches("[a-z][a-z0-9_-]{1,63}") && !p.equals(id) && !p.equals("miracle")).toList();
+        if (!provides.isEmpty()) {
+            s.append("provides = [").append(String.join(", ", provides.stream().map(Translator::q).toList())).append("]\n");
+        }
         if (Json.get(mod, "icon") instanceof Map<?, ?> sizes) {
             Map<String, String> icons = new LinkedHashMap<>();
             sizes.forEach((k, v) -> {

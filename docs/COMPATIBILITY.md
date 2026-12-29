@@ -81,6 +81,8 @@ Started and looked at, but not compared with Fabric:
 |---|---|---|---|
 | Controlify | 4.1.0 | 1.48 | With YACL and Mod Menu: its SDL library loads with its list of 499 controllers, a world and the game's menus open with its hooks in them. No controller was at hand: playing with one isn't checked |
 | Dynamic Crosshair | 9.16 | 1.48 | With YACL: a world and the game's menus open. How its crosshair changes isn't checked |
+| LambDynamicLights | 4.14.1 | 1.49 | A torch in hand lights the ground around at night, and no torch doesn't |
+| Ok Zoomer | 20.0.0-beta.1 | 1.49 | With Mod Menu: its key held zooms in, let go zooms back; its HUD and crosshair options as its config says |
 
 ## Translates, but doesn't run yet
 

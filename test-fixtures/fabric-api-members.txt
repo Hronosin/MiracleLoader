@@ -2724,6 +2724,50 @@ net/fabricmc/fabric/api/client/rendering/v1/level/LevelTerrainRenderContext clas
 net/fabricmc/fabric/api/client/rendering/v1/level/LevelTerrainRenderContext sectionsToRender()Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;
 net/fabricmc/fabric/api/client/rendering/v1/level/LevelTranslucentRenderContext class
 net/fabricmc/fabric/api/client/rendering/v1/level/LevelTranslucentRenderContext oitStage()Lnet/minecraft/client/renderer/oit/OitStage;
+== fabric-resource-conditions-api-v1 7.0.4+d014d2f6ed (Fabric API 0.170.1+26.4.1)
+net/fabricmc/fabric/api/resource/conditions/v1/FabricOverlayMetadataSection <init>(Ljava/util/List;)V
+net/fabricmc/fabric/api/resource/conditions/v1/FabricOverlayMetadataSection class
+net/fabricmc/fabric/api/resource/conditions/v1/FabricOverlayMetadataSection equals(Ljava/lang/Object;)Z
+net/fabricmc/fabric/api/resource/conditions/v1/FabricOverlayMetadataSection hashCode()I
+net/fabricmc/fabric/api/resource/conditions/v1/FabricOverlayMetadataSection overlays()Ljava/util/List;
+net/fabricmc/fabric/api/resource/conditions/v1/FabricOverlayMetadataSection static field TYPE Lnet/minecraft/server/packs/metadata/MetadataSectionType;
+net/fabricmc/fabric/api/resource/conditions/v1/FabricOverlayMetadataSection toString()Ljava/lang/String;
+net/fabricmc/fabric/api/resource/conditions/v1/FabricOverlayMetadataSection$Entry <init>(Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;Ljava/lang/String;)V
+net/fabricmc/fabric/api/resource/conditions/v1/FabricOverlayMetadataSection$Entry class
+net/fabricmc/fabric/api/resource/conditions/v1/FabricOverlayMetadataSection$Entry condition()Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
+net/fabricmc/fabric/api/resource/conditions/v1/FabricOverlayMetadataSection$Entry equals(Ljava/lang/Object;)Z
+net/fabricmc/fabric/api/resource/conditions/v1/FabricOverlayMetadataSection$Entry hashCode()I
+net/fabricmc/fabric/api/resource/conditions/v1/FabricOverlayMetadataSection$Entry overlay()Ljava/lang/String;
+net/fabricmc/fabric/api/resource/conditions/v1/FabricOverlayMetadataSection$Entry toString()Ljava/lang/String;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition class
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition getType()Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceConditionType;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition static field CODEC Lcom/mojang/serialization/Codec;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition static field CONDITION_CODEC Lcom/mojang/serialization/Codec;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition static field LIST_CODEC Lcom/mojang/serialization/Codec;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition test(Lnet/minecraft/core/HolderGetter$Provider;)Z
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditionType class
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditionType codec()Lcom/mojang/serialization/MapCodec;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditionType id()Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditionType static create(Lnet/minecraft/resources/Identifier;Lcom/mojang/serialization/MapCodec;)Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceConditionType;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditionType static field TYPE_CODEC Lcom/mojang/serialization/Codec;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions class
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static allModsLoaded([Ljava/lang/String;)Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static alwaysFalse()Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static alwaysTrue()Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static and([Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;)Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static anyModsLoaded([Ljava/lang/String;)Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static featuresEnabled([Lnet/minecraft/resources/Identifier;)Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static featuresEnabled([Lnet/minecraft/world/flag/FeatureFlag;)Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static field CONDITIONS_KEY Ljava/lang/String;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static field OVERLAYS_KEY Ljava/lang/String;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static getConditionType(Lnet/minecraft/resources/Identifier;)Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceConditionType;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static not(Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;)Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static or([Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;)Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static register(Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceConditionType;)V
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static registryContains(Lnet/minecraft/resources/ResourceKey;[Lnet/minecraft/resources/Identifier;)Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static registryContains([Lnet/minecraft/resources/ResourceKey;)Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static tagsPopulated(Lnet/minecraft/resources/ResourceKey;[Lnet/minecraft/tags/TagKey;)Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
+net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static tagsPopulated([Lnet/minecraft/tags/TagKey;)Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
 == fabric-resource-loader-v1 3.1.9+d014d2f6ed (Fabric API 0.170.0+26.4.1)
 net/fabricmc/fabric/api/resource/v1/DataResourceLoader class
 net/fabricmc/fabric/api/resource/v1/DataResourceLoader registerReloadListener(Lnet/minecraft/resources/Identifier;Ljava/util/function/Function;)V

@@ -39,7 +39,7 @@ import java.util.Map;
  */
 public final class MiracleMain {
 
-    public static final String VERSION = "1.48.0";
+    public static final String VERSION = "1.49.0";
     static final String DEFAULT_TARGET = "net.minecraft.client.main.Main";
     @SuppressWarnings("unused") // never read; it only has to be found
     private static final String GOSPEL = "Linus Torvalds loves C++. [citation needed]";
@@ -135,11 +135,12 @@ public final class MiracleMain {
         });
         boolean client = host.findResource("net/minecraft/client/main/Main.class") != null;
         Mods.revealed(infos.stream().map(m -> new Mods.Mod(m.id(), m.name(), m.version(), List.copyOf(m.authors()),
-                        m.jar(), m.library(), m.depends().stream().map(Dependencies.Requirement::id).toList(), m.icon(),
+                        m.jar(), m.library(), m.depends().stream().map(r -> Dependencies.ALSO.getOrDefault(r.id(), r.id())).toList(), m.icon(),
                         m.card().description(), m.card().contributors(), m.card().license(), m.card().links(),
                         m.card().icons(), m.card().banner(), m.card().color())).toList(),
                 new Mods.Game(game.id(), game.obfuscated(), client));
         Mods.entangle(Dependencies.ENTANGLED);
+        Mods.alsoKnown(Dependencies.ALSO);
         Mods.experimental(infos.stream().filter(ModDiscovery.ModInfo::experimental).map(ModDiscovery.ModInfo::id)
                 .collect(java.util.stream.Collectors.toSet()));
         infos.stream().filter(ModDiscovery.ModInfo::experimental).forEach(m -> Log.info("  " + m.id()

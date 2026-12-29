@@ -1,6 +1,6 @@
 id = "miracle-toolchain"
 name = "MiracleToolChain"
-version = "1.47.0"
+version = "1.49.0"
 description = "The library for Miracle mods: items, blocks, entities, commands, configs, screens, packets and events, on 1.21.11 and 26.x."
 license = "MIT"
 links = { homepage = "https://github.com/Hronosin/MiracleLoader", issues = "https://github.com/Hronosin/MiracleLoader/issues" }

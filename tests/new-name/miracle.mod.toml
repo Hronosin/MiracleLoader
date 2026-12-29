@@ -1,0 +1,6 @@
+id = "z-new-name"
+name = "New Name"
+version = "2.0.0"
+library = true
+# answers to what it was called, and to an id a real mod has (which stays that mod's)
+provides = ["old-name", "dep-lib"]

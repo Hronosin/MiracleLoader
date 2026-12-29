@@ -47,6 +47,7 @@ final class Exhume {
                 }
             } else {
                 Mojang.Version v = Mojang.version(minecraft);
+                io.github.hronosin.miracle.opwgb.translate.Translator.forGame(minecraft);
                 cp.add(Mojang.clientJar(v));
                 cp.addAll(Mojang.compileLibraries(v));
             }

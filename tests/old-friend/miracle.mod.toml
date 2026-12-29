@@ -1,0 +1,3 @@
+id = "a-old-friend"
+entrypoint = "test.oldfriend.OldFriend"
+depends = ["old-name>=1.5", "dep-lib"]

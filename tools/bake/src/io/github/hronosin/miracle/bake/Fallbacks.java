@@ -239,6 +239,23 @@ final class Fallbacks {
         Set<String> drop = new HashSet<>();
         for (MethodModel m : partial.methods()) {
             String name = m.methodName().stringValue();
+            if (m.flags().has(AccessFlag.ABSTRACT) && !realMethods.containsKey(key(m))) {
+                // An abstract method whose types moved: the new one stands for the real, which this version can't link.
+                List<MethodModel> moved = real.methods().stream()
+                        .filter(x -> x.flags().has(AccessFlag.ABSTRACT) && x.methodName().stringValue().equals(name)
+                                && x.methodTypeSymbol().parameterCount() == m.methodTypeSymbol().parameterCount()
+                                && !drop.contains(key(x)) && namesMissing(x.methodType().stringValue(), gameHas))
+                        .toList();
+                for (MethodModel x : moved) {
+                    drop.add(key(x));
+                    replaced[0]++;
+                    notes.add("replaced " + who + "#" + key(x) + " with #" + key(m) + " (abstract; its types aren't in this version)");
+                }
+                if (!moved.isEmpty()) {
+                    take.add(m);
+                }
+                continue;
+            }
             if (m.code().isEmpty() || name.equals("<init>") || name.equals("<clinit>")
                     || name.equals("$deserializeLambda$")) {
                 continue; // declarations, the partial class's own plumbing

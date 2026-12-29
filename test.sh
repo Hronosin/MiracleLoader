@@ -665,7 +665,8 @@ expect wings-native "jumpPower=0.42"
 cp "$T/nest-mod.jar" "$BAKED/"
 out="$("$JAVA" -jar build/miracle-bake.jar --native fake=build/fake-minecraft.jar \
         --obf fake-obf=build/fake-minecraft-obf.jar,test-fixtures/fake-obf-game/mappings.txt "$BAKED/nest-mod.jar" 2>&1)"
-expect bake-nest "fake-obf  obfuscated    ok, 2 game references translated, 2 fallback method(s), 3 fallback class(es), baked"
+expect bake-nest "fake-obf  obfuscated    ok, 2 game references translated, 4 fallback method(s), 3 fallback class(es), baked"
+expect bake-nest "note: replaced test.nest.Perch#on(Lnet/minecraft/world/entity/Wings;)Ljava/lang/String; with #on(Lnet/minecraft/world/entity/player/Player;)Ljava/lang/String; (abstract; its types aren't in this version)"
 expect bake-nest "note: replaced test.nest.NestMod#perch(Lnet/minecraft/world/entity/Wings;)Ljava/lang/String; with #perch(Lnet/minecraft/world/entity/player/Player;)Ljava/lang/String; (its types aren't in this version)"
 expect bake-nest "note: added class test.nest.NestMod\$fallback\$fake_obf\$1"
 expect bake-nest "note: replaced class test.nest.NestMod\$Feathers"
@@ -1164,7 +1165,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.48.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.49.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -2132,6 +2133,14 @@ run_with cycle "$T/cycle-a.jar" "$T/cycle-b.jar"
 expect_code cycle 1
 expect cycle "These mods depend on each other in a circle: cycle-a -> cycle-b -> cycle-a."
 
+# --- provides: a mod's other ids (since 1.49) ---------------------------------------------------
+run_with provides "$T/old-friend.jar" "$T/new-name.jar" "$T/dep-lib.jar"
+expect_code provides 0
+expect provides "[old-friend] order: [z-new-name, dep-lib, a-old-friend]"
+expect provides "[old-friend] old-name is z-new-name, dep-lib is dep-lib, loaded true false, I need [z-new-name, dep-lib]"
+run_with provides-none "$T/old-friend.jar" "$T/dep-lib.jar"
+expect provides-none "a-old-friend needs old-name >= 1.5, which is not in the mods folder."
+
 # --- entangles: soft dependencies -------------------------------------------------------------
 run_with entangles "$T/entangler.jar" "$T/z-partner.jar" "$T/y-old.jar" "$T/w-needy.jar"
 expect_code entangles 0
@@ -2352,9 +2361,9 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    Event and EventFactory: nothing more, nothing less (42 members)"
     expect embroidery-selftest "ok    interaction events: nothing more, nothing less (58 members)"
     # every stand-in against Fabric API's jar (test-fixtures/fabric-api-members.txt), and how much of each module is here
-    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1's reference read: 26 modules, 570 classes, 2680 members"
-    expect embroidery-selftest "ok    every public class of ours under net/fabricmc/fabric/api/ is Fabric API's (387 classes, 2 classes or members known otherwise)"
-    expect embroidery-selftest "ok    every public or protected member of theirs is Fabric API's own, signature and all (2185 members)"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1's reference read: 27 modules, 575 classes, 2718 members"
+    expect embroidery-selftest "ok    every public class of ours under net/fabricmc/fabric/api/ is Fabric API's (393 classes, 2 classes or members known otherwise)"
+    expect embroidery-selftest "ok    every public or protected member of theirs is Fabric API's own, signature and all (2234 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-api-base: 69 of 82 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-api-lookup-api-v1: whole (50 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-block-api-v1: 6 of 33 members"
@@ -2365,13 +2374,17 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-entity-events-v1: 10 of 68 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-events-interaction-v0: whole (54 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-item-api-v1: whole (114 members)"
-    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-key-mapping-api-v1: 2 of 13 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-lifecycle-events-v1: whole (80 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-message-api-v1: whole (63 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-model-loading-api-v1: 48 of 104 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-networking-api-v1: 129 of 210 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-creative-tab-api-v1: 10 of 44 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-tag-api-v1: 4 of 5 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-key-mapping-api-v1: 13 of 13 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-resource-conditions-api-v1: 38 of 38 members"
+    expect embroidery-selftest "ok    conditions: each read from JSON holds or not as Fabric's, a list meaning all of them"
+    expect embroidery-selftest "ok    conditions: an unknown one can't be read, and the file it's in is loaded"
+    expect embroidery-selftest "ok    key contexts: which conflict with which, asked from either side"
     expect embroidery-selftest "ok    login: a channel has one receiver, the first, until it's taken off"
     expect embroidery-selftest "ok    login: a copy is its own, a slice the same bytes"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-permission-api-v1: whole (57 members)"

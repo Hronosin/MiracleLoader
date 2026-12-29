@@ -119,6 +119,7 @@ final class Stitches {
         items(rgct, p, client, done);
         permissions(rgct, p, client, done);
         attachments(rgct, p, client, done);
+        conditions(rgct, done);
         if (p.names("resource/v1/ResourceLoader")) {
             if (client) {
                 rgct.target("net.minecraft.server.packs.resources.ReloadableResourceManager")
@@ -165,6 +166,45 @@ final class Stitches {
             Vicar.transformers(rgct, (key, transforms, source, lookup) -> Sampler.transformers(key, transforms, source, lookup));
             done.add("block transformer events");
         }
+    }
+
+    /**
+     * Resource conditions ({@link Provisos}): data asks for them, no class of a mod has to, and a
+     * world's own packs may too; so they're stitched whenever there's a Fabric mod.
+     */
+    private static void conditions(Rgct rgct, List<String> done) {
+        String parse = "(Lcom/mojang/serialization/DynamicOps;Ljava/lang/Object;)Lcom/mojang/serialization/DataResult;";
+        rgct.target("net.minecraft.server.ReloadableServerResources").method("loadResources")
+                .interceptHead(ctx -> Provisos.features(ctx.arg(3)));
+        rgct.target("net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener")
+                .method("prepare", "(Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/util/profiling/ProfilerFiller;)Ljava/util/Map;")
+                .wrap(Rgct.call("com.mojang.serialization.Codec", "parse", parse),
+                        (Object codec, Object ops, Object json, Redirect.Call3<Object, Object, Object, Object> original) ->
+                                Provisos.parse(codec, ops, json, original.here().local("entry"), original))
+                .and()
+                .method("lambda$prepare$0", "(Ljava/util/Map;Lnet/minecraft/resources/Identifier;Ljava/lang/Object;)V")
+                .interceptHead(ctx -> {
+                    if (Provisos.leftOut(ctx.arg(2))) {
+                        ctx.cancel();
+                    }
+                });
+        rgct.target("net.minecraft.resources.ResourceManagerRegistryLoadTask").method("lambda$load$2",
+                        "(Lnet/minecraft/resources/FileToIdConverter;Lnet/minecraft/resources/RegistryOps;Lnet/minecraft/resources/Identifier;"
+                                + "Lnet/minecraft/server/packs/resources/Resource;)Lnet/minecraft/resources/RegistryLoadTask$PendingRegistration;")
+                .interceptHead(ctx -> Provisos.reading(ctx.self()))
+                .interceptReturn(ctx -> {
+                    if (Provisos.read()) {
+                        ctx.setReturnValue(null);       // ParallelMapTransform keeps no null
+                    }
+                });
+        rgct.target("net.minecraft.resources.RegistryLoadTask$PendingRegistration").method("loadFromResource")
+                .wrap(Rgct.call("com.mojang.serialization.Decoder", "parse", parse),
+                        (Object decoder, Object ops, Object json, Redirect.Call3<Object, Object, Object, Object> original) ->
+                                Provisos.parseEntry(decoder, ops, json, original.here().arg(2), original));
+        rgct.target("net.minecraft.server.packs.repository.Pack").method("readPackMetadata")
+                .interceptAfterCall(Rgct.store("overlaySet", "Ljava/util/List;"),
+                        ctx -> ctx.setLocal("overlaySet", Provisos.overlays(ctx.local("overlaySet"), ctx.local("pack"))));
+        done.add("resource conditions");
     }
 
     /**
@@ -1425,9 +1465,63 @@ final class Stitches {
                         });
     }
 
+    /** Keys that work only in their context ({@link Keys}): each hook where Fabric's mixin is. */
+    private static void keyContexts(Rgct rgct) {
+        String key = "Lcom/mojang/blaze3d/platform/InputConstants$Key;";
+        String mapping = "net.minecraft.client.KeyMapping";
+        Rgct.Call each = Rgct.call(mapping, "forAllKeyMappings", "(" + key + "Ljava/util/function/Consumer;)V");
+        Rgct.Call set = Rgct.call(mapping, "set", "(" + key + "Z)V");
+        Rgct.Call click = Rgct.call(mapping, "click", "(" + key + ")V");
+        Rgct.Call heard = Rgct.call("com.mojang.blaze3d.platform.FramerateLimitTracker", "onInputReceived", "()V");
+        rgct.target(mapping)
+                .method("click", "(" + key + ")V")
+                .wrapVoid(each, (Object k, Object what, Redirect.Do2<Object, Object> original) -> original.call(k, Keys.active(what)))
+                .and()
+                .method("set", "(" + key + "Z)V")
+                .wrapVoid(each, (Object k, Object what, Redirect.Do2<Object, Object> original) ->
+                        original.call(k, (Boolean) original.here().arg(1) ? Keys.active(what) : what))
+                .and()
+                .method("isDown", "()Z")
+                .interceptReturn(ctx -> {
+                    if ((Boolean) ctx.returnValue() && Keys.asleep(ctx.self())) {
+                        ctx.setReturnValue(false);
+                    }
+                })
+                .and()
+                .method("consumeClick", "()Z")
+                .interceptHead(ctx -> {
+                    if (Keys.asleep(ctx.self())) {
+                        ctx.cancel(false);
+                    }
+                })
+                .and()
+                .method("same", "(Lnet/minecraft/client/KeyMapping;)Z")
+                .interceptReturn(ctx -> {
+                    if ((Boolean) ctx.returnValue() && !Keys.conflict(ctx.self(), ctx.arg(0))) {
+                        ctx.setReturnValue(false);
+                    }
+                });
+        rgct.target("net.minecraft.client.ToggleKeyMapping").method("release", "()V")
+                .wrap(Rgct.call("net.minecraft.client.ToggleKeyMapping", "isDown", "()Z"),
+                        (Object k, Redirect.Call1<Object, Object> original) -> Keys.asleep(k) ? Keys.held(k) : original.call(k));
+        rgct.target("net.minecraft.client.KeyboardHandler").method("keyPress", "(JILnet/minecraft/client/input/KeyEvent;)V")
+                .interceptAfterCall(heard, ctx -> Keys.keyHeard((Integer) ctx.arg(1), ctx.arg(2)))
+                .wrapVoid(set, (Object k, Object down, Redirect.Do2<Object, Object> original) ->
+                        Keys.pressed(original.here().local("screen") != null, () -> original.call(k, down)))
+                .wrapVoid(click, (Object k, Redirect.Do1<Object> original) ->
+                        Keys.pressed(original.here().local("screen") != null, () -> original.call(k)));
+        rgct.target("net.minecraft.client.MouseHandler").method("onButton", "(JLnet/minecraft/client/input/MouseButtonInfo;I)V")
+                .interceptAfterCall(heard, ctx -> Keys.buttonHeard(ctx.arg(1), (Integer) ctx.arg(2)))
+                .wrapVoid(set, (Object k, Object down, Redirect.Do2<Object, Object> original) ->
+                        Keys.pressed(Keys.mouseInScreen(), () -> original.call(k, down)))
+                .wrapVoid(click, (Object k, Redirect.Do1<Object> original) ->
+                        Keys.pressed(Keys.mouseInScreen(), () -> original.call(k)));
+    }
+
     private static void clientOnly(Rgct rgct, Pattern p, List<String> done) {
-        boolean keys = p.names("client/screen/v1/ScreenKeyboardEvents");
-        boolean mouse = p.names("client/screen/v1/ScreenMouseEvents");
+        boolean contexts = p.names("client/keymapping/v1/KeyMappingContext");     // they hear the screens' keys and mouse themselves
+        boolean keys = contexts || p.names("client/screen/v1/ScreenKeyboardEvents");
+        boolean mouse = contexts || p.names("client/screen/v1/ScreenMouseEvents");
         if (p.names("client/screen/v1/ScreenEvents") || p.names("client/screen/v1/Screens") || keys || mouse) {
             // a screen's own events are made as it's initialized: the keyboard's and the mouse's need that too
             String screen = "net.minecraft.client.gui.screens.Screen";
@@ -1565,7 +1659,14 @@ final class Stitches {
         }
         if (p.names("client/keymapping/v1/KeyMappingHelper")) {
             rgct.target("net.minecraft.client.Options").method("load", "()V").atHead(self -> Keys.load(self));
+            rgct.target("net.minecraft.client.KeyMapping$Category")
+                    .method("register", "(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/client/KeyMapping$Category;")
+                    .interceptReturn(ctx -> Keys.sortCategories());
             done.add("keys");
+        }
+        if (contexts) {
+            keyContexts(rgct);
+            done.add("keys' contexts");
         }
         if (p.names("client/rendering/v1/hud/HudElementRegistry")) {
             rgct.target(HUD).method("extractRenderState", hudDraw())

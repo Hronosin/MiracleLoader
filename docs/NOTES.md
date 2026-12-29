@@ -127,3 +127,9 @@ What has been done, version by version, and what was learned on the way: the log
   - On real 26.4.1 clients: Controlify and Dynamic Crosshair start and open screens; the login questions in singleplayer and on a dedicated server. No controller to try.
   - The fixture `tests/fabric-sums` caught a pattern taking only the first method it matches. The self-test's reference has two more modules (creative tabs, tags), from Fabric API 0.170.1.
   - test.sh 2131, and as a Java agent 2131.
+- [x] 1.49: Embroidery 0.22, OPWGB 1.15.1, toolchain 1.49. "One more round of Embroidery": what LambDynamicLights and Ok Zoomer were waiting for.
+  - Fabric's resource conditions and `KeyMappingContext`, both modules whole (38 and 13 members).
+  - Found on the way: OPWGB, exhume and lacuna read Embroidery's 26.3 shapes on 26.4 (nobody had asked for a member that differs); `provides` in fabric.mod.json was dropped, so the Yumi libraries weren't found by the names they provide: now a key of `miracle.mod.toml` too; a mod's own `pack.mcmeta` overlays were ignored, the game's kind too; a fallback couldn't change an interface's abstract method.
+  - Checked on real games: a conditions probe on dedicated servers 26.3 and 26.4.1; LambDynamicLights (a torch in hand at night), Ok Zoomer and a keys probe on 26.4.1 clients. Neither compared with the real Fabric.
+  - test.sh 2140, and as a Java agent 2140.
+  - Next by what the scouted jars miss: Fzzy Config (configuration networking, creative tabs, registry builder), then Balm, REI and Puzzles Lib's loot events, menus, entity events.

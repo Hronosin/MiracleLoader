@@ -155,8 +155,10 @@ public final class Mods {
         return List.copyOf(require().values());
     }
 
+    /** The mod with this id, or (since 1.49) the one that {@code provides} it. */
     public static Optional<Mod> get(String id) {
-        return Optional.ofNullable(require().get(id));
+        Map<String, Mod> all = require();
+        return Optional.ofNullable(all.get(alsoKnown.getOrDefault(id, id)));
     }
 
     /** The mod with this id; throws if it isn't loaded. */
@@ -165,7 +167,15 @@ public final class Mods {
     }
 
     public static boolean isLoaded(String id) {
-        return require().containsKey(id);
+        return get(id).isPresent();
+    }
+
+    private static volatile Map<String, String> alsoKnown = Map.of();
+
+    /** Loader use only: the other ids mods answer to ({@code provides}), and whose each is. */
+    @Internal
+    public static void alsoKnown(Map<String, String> others) {
+        alsoKnown = Map.copyOf(others);
     }
 
     public static Game game() {

@@ -2,16 +2,20 @@ package io.github.hronosin.miracle.toolchain;
 
 import io.github.hronosin.miracle.api.Mods;
 import io.github.hronosin.miracle.rgct.Rgct;
+import net.minecraft.SharedConstants;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.PathPackResources;
+import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackSource;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,6 +48,9 @@ import java.util.jar.JarFile;
  * {@code "replace": true}, such as {@code data/minecraft/tags/block/mineable/pickaxe.json} or
  * {@code data/c/tags/item/ingots.json}; atlases; {@code sounds.json}; languages), and anything
  * else replaces the file below it (a vanilla recipe, model or texture).
+ *
+ * <p>Since 1.49 a {@code pack.mcmeta} in the jar may lay folders over them for some versions of the
+ * game ({@code "overlays"}), as in any pack.
  */
 public class Scripture {
 
@@ -99,7 +106,7 @@ public class Scripture {
                 .method("<init>", "(Lnet/minecraft/server/packs/PackType;Ljava/util/List;)V")
                 .interceptHead(ctx -> {
                     List<?> packs = (List<?>) ctx.arg(1);
-                    List<?> with = withPsalms(packs);
+                    List<?> with = withPsalms(packs, ctx.arg(0));
                     if (with != packs) {
                         ctx.setArg(1, with);
                     }
@@ -112,19 +119,24 @@ public class Scripture {
     }
 
     /** The packs, with each revealed mod's pack right after vanilla's (or first), in mod order. */
-    static List<?> withPsalms(List<?> packs) {
-        return Choirloft.withPsalms(packs);
+    static List<?> withPsalms(List<?> packs, Object type) {
+        return Choirloft.withPsalms(packs, (PackType) type);
     }
 
     /** The packs made, apart: Java checking this would load the game's chat and pack classes with Scripture, inside transform(). */
     private static final class Choirloft {
         @SuppressWarnings("unchecked")
-        static List<?> withPsalms(List<?> packs) {
+        static List<?> withPsalms(List<?> packs, PackType type) {
             List<PackResources> mine = new ArrayList<>();
             for (Psalm p : PSALTER) {
                 if (!p.revealed().isEmpty()) {
-                    mine.add(new PathPackResources(new PackLocationInfo("miracle/" + p.modId(), Component.literal(p.modId()),
-                            PackSource.BUILT_IN, Optional.empty()), p.root().get()));
+                    PackLocationInfo info = new PackLocationInfo("miracle/" + p.modId(), Component.literal(p.modId()),
+                            PackSource.BUILT_IN, Optional.empty());
+                    Path root = p.root().get();
+                    mine.add(new PathPackResources(info, root));
+                    for (String overlay : overlays(info, root, type)) {
+                        mine.add(new PathPackResources(info, root.resolve(overlay)));
+                    }
                 }
             }
             for (Canon.Book b : Canon.BOOKS) {
@@ -143,6 +155,22 @@ public class Scripture {
             }
             out.addAll(at, mine);
             return out;
+        }
+
+        /** The folders the mod's {@code pack.mcmeta} lays over its files for this version of the game, as any pack's; most say none. */
+        private static List<String> overlays(PackLocationInfo info, Path root, PackType type) {
+            Path mcmeta = root.resolve("pack.mcmeta");
+            try {
+                if (!Files.isRegularFile(mcmeta) || !Files.readString(mcmeta).contains("overlays\"")) {
+                    return List.of();
+                }
+            } catch (IOException e) {
+                io.github.hronosin.miracle.Log.warn("MiracleToolChain: can't read " + info.id() + "'s pack.mcmeta: " + e);
+                return List.of();
+            }
+            Pack.Metadata read = Pack.readPackMetadata(info, new PathPackResources.PathResourcesSupplier(root),
+                    SharedConstants.getCurrentVersion().packVersion(type), type);
+            return read == null ? List.of() : read.overlays();      // null: the game says why in its log
         }
     }
 

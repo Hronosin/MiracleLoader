@@ -95,6 +95,7 @@ my-mod/
 | `channel` | string | no | since 1.9.0. `"stable"` (the default) or `"experimental"`: which channel of a library this jar is (8.2). Anything else is refused. |
 | `communes_since` | string | no | since 1.6.0. The oldest version of this mod that may be on the other side of a connection with this one (9.14). Default: only its own version. A version newer than the mod's own is logged and ignored. |
 | `entangles` | string array | no | since 1.1.0. The same form as `depends`, but soft: a mod listed here may be missing. If it's there, in a version that's new enough, it loads first and the two are *entangled* (`Mods.entangled`, 8.5); see 8.2. For optional links to other mods (Event Horizon's `Wormhole`, 9.15). |
+| `provides` | string array | no | since 1.49.0. Other ids this mod answers to (one it had before it was renamed, one it stands in for): `depends`, `entangles`, `Mods.get`, `Mods.of` and `Mods.isLoaded` with one of them mean this mod, its version the mod's own. An id that is a real mod's stays that mod's; of two mods providing one id, the first by id has it. |
 
 A key and its other name (`description` and `gospel`, `contributors` and `apostles`, `links` and `relics`) are one key: giving both is refused, naming both. Every refusal names the jar and the key (`card.jar: miracle.mod.toml, color = "gold": ...`) and stops the game, as a broken `miracle.mod.toml` does (8.2); what is reported and dropped is a warning. Launchers don't read this file; 8.47 says what they get.
 
@@ -475,6 +476,7 @@ When a target lacks something the mod uses, the author writes a *fallback*: a pa
 - since 1.6.0, **anonymous and local classes** of a partial class (and whatever is nested in them) are renamed like its lambdas, `Outer$1` to `Outer$fallback$<v>$1`, and added; every reference to them in the fallback's classes, their `InnerClasses`, `EnclosingMethod`, `NestHost` and `NestMembers` follow;
 - the merged class's `InnerClasses` and `NestMembers` are the union of the main class's and the fallback's, so the fallback's nested classes are nestmates of the real class (private access works as written);
 - since 1.6.0, what **only replaced code used** goes: the main code's lambda bodies, and anonymous and local classes (with what's nested in them), of a nest the fallback touched, that no remaining code of the mod refers to, are dropped from the variant and noted (`dropped <class>`, `dropped <n> lambda bodies in <class>`), so the references they make don't count as holes. `$deserializeLambda$` doesn't keep a lambda: where it would make a dropped one, it throws `IllegalArgumentException`, as it does for any lambda it doesn't know. Named classes are never dropped (reflection can name them); replace them with a whole one instead;
+- since 1.49, an **abstract** method of the partial class whose name and descriptor the main class doesn't have replaces its abstract methods of that name and number of parameters whose types this version doesn't have (noted as `replaced … (abstract; its types aren't in this version)`); any other abstract method is a declaration, as before;
 - since 1.28, a **top-level class** of the fallback that names a superclass or an interface its main class doesn't have is *whole*, as a named nested class is (noted as `replaced class … (it names a superclass or interface the real one lacks: whole)`): a header can't be patched method by method. A partial class that leaves `extends` and `implements` out, as partial classes do to compile without them, stays partial;
 - a class that exists only in the fallback folder is added as is (with its own nested classes).
 
@@ -1337,6 +1339,24 @@ Not done: Fabric Loader's own icon isn't in OPWGB's jar, so Mod Menu shows its "
 **Checked** by `test.sh` (`tests/scale-mod`, `tests/fabric-sums`, a jar inside `META-INF/embeddedJars`), the self-test (`login:` lines), and on real 26.4.1 clients: a probe mod's three login questions (answered by a global receiver, by one of the connection's own, and by none) in a world of one's own and on a dedicated server, the player joining after; Controlify 4.1.0 and Dynamic Crosshair starting, a world made, their screens opened. Not checked: Controlify with a controller; these against the real Fabric, line by line.
 
 Not done: a mixin's constructor setting a field of the target's own (Debugify, one of its fixes); mods' creative tabs; `fabric:remove` in the server's own tags.
+
+### 8.50 Resource conditions, keys' contexts, packs' overlays (since 1.49.0; Miracle Embroidery 0.22, OPWGB 1.15.1)
+
+**Fabric's resource conditions** (`fabric-resource-conditions-api-v1`, all 38 members). A JSON file's `"fabric:load_conditions"` (one condition, or a list that must all hold) decides whether it's loaded; left out, it's as if it weren't there, and isn't parsed. Data asks for them, not code, so they're stitched whenever there is a Fabric mod: every pack's files, a world's too.
+
+- The conditions: `true`, `false`, `not`, `and`, `or`, `all_mods_loaded`, `any_mods_loaded` (by OPWGB's `FabricLoader`: MiracleLoader's own mods count), `tags_populated`, `features_enabled`, `registry_contains`; mods register their own.
+- Where: `SimpleJsonResourceReloadListener.prepare`, and each file of a data-driven registry (`RegistryLoadTask.PendingRegistration.loadFromResource`): recipes, advancements, loot tables, damage types, biomes and the rest. For a registry still loading, `registry_contains` looks for the entry's file.
+- As under Fabric: conditions that can't be read are said in the log and the file is loaded; `features_enabled` fails for the registries read before the server's features are known.
+- `"fabric:overlays"` in a `pack.mcmeta`: overlays laid when their condition holds, over the game's own.
+- Not here: the order of keys in generated data (Fabric's data generator).
+
+**Overlays of mods' own packs.** MiracleToolChain's `Scripture` reads a `pack.mcmeta` in a mod's jar: the folders its `"overlays"` name for this version of the game (and, with Embroidery, Fabric's) are laid over the mod's `data/` and `assets/`, as in any pack. Before, they were ignored.
+
+**Keys' contexts** (`KeyMappingContext`, with it all 13 members of `fabric-key-mapping-api-v1`): `IN_GAME`, `IN_SCREEN`, `ALL`, `forScreen(...)`, or a mod's own. A key registered with one is down, and counts clicks, only while it's on; screens' presses come to it before mods' screen listeners; keys conflict in Controls only where their contexts do. Keys without one are as the game has them. Categories mods register are sorted after the game's, by id. The hooks are there only when a mod names `KeyMappingContext`.
+
+**The API in the running version's shape.** Where Fabric API's shape differs between versions of the game (`ResourceCondition.test`), OPWGB checks a mod against the variant for the game it runs on, `miracle exhume --minecraft` against that version's, and `miracle lacuna` against all of them. Before, a mod for 26.4 was refused for calling what is only in 26.4's. fabric.mod.json's `provides` is kept (3.2).
+
+**Checked** by `test.sh`, the self-test, and on real games: a mod with 24 files of conditions in each of recipes, advancements, loot tables and damage types, with both kinds of overlays, on dedicated servers 26.3 and 26.4.1, started and reloaded; seven keys pressed in the game, in chat and in options, and LambDynamicLights and Ok Zoomer, on 26.4.1 clients. Not compared with the real Fabric line by line.
 
 ## 9. The library
 

@@ -23,10 +23,11 @@ final class ModDiscovery {
     /**
      * {@code entrypoint} is null for a library mod: it only brings classes for other mods.
      * {@code bake} is null for a mod that never went through miracle-bake.
+     * {@code provides}: other ids it answers to.
      */
     record ModInfo(String id, String name, String version, String entrypoint, List<String> authors, Path jar,
                    BakeInfo bake, List<Dependencies.Requirement> depends, String icon,
-                   List<Dependencies.Requirement> entangles, boolean experimental, ModCard card) {
+                   List<Dependencies.Requirement> entangles, boolean experimental, ModCard card, List<String> provides) {
         String display() {
             return name + " (" + id + " " + version + (experimental ? ", experimental" : "") + ")";
         }
@@ -174,6 +175,12 @@ final class ModDiscovery {
                 throw new DiscoveryException(jar.getFileName() + ": " + METADATA_FILE + ", entangles: " + e.getMessage());
             }
         }
+        List<String> provides = optionalList(toml, "provides");
+        for (String other : provides) {
+            if (!other.matches("[a-z][a-z0-9_-]{1,63}") || other.equals("miracle")) {
+                throw new DiscoveryException(jar.getFileName() + ": " + METADATA_FILE + ", provides: '" + other + "' is not a mod's id");
+            }
+        }
         ModCard card;
         try (JarFile jf = new JarFile(jar.toFile())) {
             card = ModCard.read(toml, jar.getFileName().toString(), p -> jf.getJarEntry(p) != null, Log::warn);
@@ -181,7 +188,7 @@ final class ModDiscovery {
             throw new DiscoveryException(e.getMessage());
         }
         return new ModInfo(id, name, version, entrypoint, authors, jar, bake, List.copyOf(depends), card.icon(),
-                List.copyOf(entangles), channel.equals("experimental"), card);
+                List.copyOf(entangles), channel.equals("experimental"), card, List.copyOf(provides));
     }
 
     private static String requireString(Map<String, Object> toml, String key, Path jar) throws DiscoveryException {

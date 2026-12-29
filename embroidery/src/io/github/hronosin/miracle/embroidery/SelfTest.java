@@ -182,6 +182,7 @@ final class SelfTest {
                 && ModelHelper.faceFromIndex(ModelHelper.toFaceIndex(Direction.SOUTH)) == Direction.SOUTH
                 && ModelHelper.faceFromIndex(6) == null);
         logins();
+        conditions();
         check("a second renderer can't be registered", throwsWith(() -> {
             Renderer.register(renderer);
             Renderer.register(renderer);
@@ -724,6 +725,52 @@ final class SelfTest {
     private static net.minecraft.client.gui.screens.Screen screen(String title) {
         return new net.minecraft.client.gui.screens.Screen(null, null, net.minecraft.network.chat.Component.literal(title)) {
         };
+    }
+
+    /** Resource conditions and key contexts (0.22), without a game: what each is, read and asked. */
+    private static void conditions() {
+        String yes = "{\"condition\": \"fabric:true\"}";
+        String no = "{\"condition\": \"fabric:false\"}";
+        Map<String, Boolean> all = new java.util.LinkedHashMap<>();
+        all.put(yes, true);
+        all.put(no, false);
+        all.put("[]", true);
+        all.put("[" + yes + ", " + yes + "]", true);
+        all.put("[" + yes + ", " + no + "]", false);
+        all.put("{\"condition\": \"fabric:not\", \"value\": " + no + "}", true);
+        all.put("{\"condition\": \"fabric:and\", \"values\": [" + yes + ", " + no + "]}", false);
+        all.put("{\"condition\": \"fabric:or\", \"values\": [" + no + ", " + yes + "]}", true);
+        all.put("{\"condition\": \"fabric:or\", \"values\": []}", false);
+        all.put("{\"condition\": \"fabric:tags_populated\", \"values\": [\"minecraft:logs\"]}", false);       // no registries to ask
+        check("conditions: each read from JSON holds or not as Fabric's, a list meaning all of them", all.entrySet().stream()
+                .allMatch(e -> Provisos.loads(json("{\"fabric:load_conditions\": " + e.getKey() + "}"), null, "a test") == e.getValue()));
+        check("conditions: an unknown one can't be read, and the file it's in is loaded",
+                Provisos.loads(json("{\"fabric:load_conditions\": [{\"condition\": \"nobody:knows\"}]}"), null, "a test")
+                        && Provisos.loads(json("{\"a\": 1}"), null, "a test") && Provisos.loads(json("[1]"), null, "a test"));
+
+        var game = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingContext.IN_GAME;
+        var screen = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingContext.IN_SCREEN;
+        var any = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingContext.ALL;
+        var container = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingContext.forScreen(
+                net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class);
+        var chest = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingContext.forScreen(
+                net.minecraft.client.gui.screens.inventory.ContainerScreen.class);
+        var chat = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingContext.forScreen(net.minecraft.client.gui.screens.ChatScreen.class);
+        check("key contexts: which conflict with which, asked from either side", both(game, game) && !both(game, screen) && !both(game, chest)
+                && both(any, game) && both(any, screen) && both(any, chat) && both(screen, chest) && both(container, chest) && !both(chat, chest));
+    }
+
+    private static com.google.gson.JsonElement json(String s) {
+        return com.google.gson.JsonParser.parseString(s);
+    }
+
+    private static boolean both(net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingContext a,
+                                net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingContext b) {
+        boolean one = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingContext.conflicts(a, b);
+        if (one != net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingContext.conflicts(b, a)) {
+            throw new AssertionError(a + " and " + b);
+        }
+        return one;
     }
 
     /** Login networking's own parts (0.21): the buffers as Fabric makes them, and who answers what. */

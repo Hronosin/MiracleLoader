@@ -91,6 +91,8 @@ final class Foreign {
         Set<String> keep = new HashSet<>(Set.of("nested"));
         List<URL> urls = new ArrayList<>(List.of(opwgb.toUri().toURL()));
         if (embroidery != null) {
+            // its variant for this game first, as the game will load it (since 1.49): what changed shape is the running version's
+            urls.add(java.net.URI.create("jar:" + embroidery.toUri() + "!/META-INF/miracle/baked/" + gameId + "/").toURL());
             urls.add(embroidery.toUri().toURL());
         }
         // and the loader's own RGCT, a copy of its own: the translator puts the plan it writes to it, as the game

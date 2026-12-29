@@ -17,6 +17,9 @@ import java.util.Set;
  * ({@code Mods.entangled}); if it's too old, a warning says so and they aren't. An entanglement
  * that would close a circle (the other mod already needs this one) is dropped, with a warning:
  * someone has to go first.
+ *
+ * <p>{@code provides = ["old-id"]}: other ids a mod answers to, for a mod renamed or standing in
+ * for another. What asks for one gets it; a mod whose own id that is comes before.
  */
 final class Dependencies {
 
@@ -64,6 +67,15 @@ final class Dependencies {
     static List<ModDiscovery.ModInfo> resolve(List<ModDiscovery.ModInfo> mods, String loaderVersion) {
         Map<String, ModDiscovery.ModInfo> byId = new LinkedHashMap<>();
         mods.forEach(m -> byId.put(m.id(), m));
+        Map<String, String> also = new LinkedHashMap<>();
+        for (ModDiscovery.ModInfo m : mods) {
+            for (String other : m.provides()) {
+                if (byId.putIfAbsent(other, m) == null) {
+                    also.put(other, m.id());
+                }
+            }
+        }
+        ALSO = also;
 
         List<String> problems = new ArrayList<>();
         for (ModDiscovery.ModInfo m : mods) {
@@ -110,7 +122,7 @@ final class Dependencies {
             List<String> needs = new ArrayList<>();
             for (Requirement r : m.depends()) {
                 if (byId.containsKey(r.id())) {
-                    needs.add(r.id());
+                    needs.add(byId.get(r.id()).id());
                 }
             }
             after.put(m.id(), needs);
@@ -139,13 +151,13 @@ final class Dependencies {
                     Log.warn(m.id() + " entangles " + r + ", but the stable " + r.id() + " is here: not entangled with it.");
                     continue;
                 }
-                if (reaches(r.id(), m.id(), after)) {
+                if (reaches(other.id(), m.id(), after)) {
                     Log.warn(m.id() + " entangles " + r.id() + ", but " + r.id() + " already needs " + m.id()
                             + " (directly or through others): " + r.id() + " goes after it, not before.");
                     continue;
                 }
-                after.get(m.id()).add(r.id());
-                mine.add(r.id());
+                after.get(m.id()).add(other.id());
+                mine.add(other.id());
             }
             entangled.put(m.id(), List.copyOf(mine));
         }
@@ -161,6 +173,9 @@ final class Dependencies {
 
     /** Who each mod ended up entangled with, after the last {@link #resolve}. */
     static Map<String, List<String>> ENTANGLED = Map.of();
+
+    /** The other ids mods answer to, and whose each is, after the last {@link #resolve}. */
+    static Map<String, String> ALSO = Map.of();
 
     /** Whether {@code from} needs {@code to}, directly or through others. */
     private static boolean reaches(String from, String to, Map<String, List<String>> after) {

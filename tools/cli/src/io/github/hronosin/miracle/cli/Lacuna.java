@@ -202,6 +202,7 @@ final class Lacuna {
                 Cls c = cls(ClassFile.of().parse(bytes));
                 embroidery.putIfAbsent(c.name(), c);
             }, text -> stitched.lines(text, false));
+            variants(embroideryJar, embroidery);
         } catch (IOException | RuntimeException ex) {
             return usage("Miracle Embroidery at " + embroideryJar + " doesn't read: " + ex.getMessage());
         }
@@ -466,6 +467,22 @@ final class Lacuna {
         }
         for (byte[] b : nested) {
             read(b, sink, injects);
+        }
+    }
+
+    /** What a jar's variants baked for other versions of the game have besides: a method whose types changed in 26.4 is only there. */
+    private static void variants(Path jar, Map<String, Cls> into) throws IOException {
+        String baked = "META-INF/miracle/baked/";
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(jar.toFile())) {
+            for (ZipEntry e : java.util.Collections.list(z.entries())) {
+                if (e.getName().startsWith(baked) && e.getName().endsWith(".class")) {
+                    Cls c = cls(ClassFile.of().parse(z.getInputStream(e).readAllBytes()));
+                    Cls main = into.putIfAbsent(c.name(), c);
+                    if (main != null) {
+                        main.members().addAll(c.members());
+                    }
+                }
+            }
         }
     }
 
