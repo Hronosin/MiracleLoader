@@ -23,13 +23,20 @@ final class ModDiscovery {
     /**
      * {@code entrypoint} is null for a library mod: it only brings classes for other mods.
      * {@code bake} is null for a mod that never went through miracle-bake.
-     * {@code provides}: other ids it answers to.
+     * {@code provides}: other ids it answers to. {@code namespace}: where its classes go when another mod has
+     * namesakes ({@link Namespaces}), or null.
      */
     record ModInfo(String id, String name, String version, String entrypoint, List<String> authors, Path jar,
                    BakeInfo bake, List<Dependencies.Requirement> depends, String icon,
-                   List<Dependencies.Requirement> entangles, boolean experimental, ModCard card, List<String> provides) {
+                   List<Dependencies.Requirement> entangles, boolean experimental, ModCard card, List<String> provides,
+                   String namespace) {
         String display() {
             return name + " (" + id + " " + version + (experimental ? ", experimental" : "") + ")";
+        }
+
+        /** The same mod, read from another jar, its entrypoint by the name it has there. */
+        ModInfo in(Path jar, String entrypoint) {
+            return new ModInfo(id, name, version, entrypoint, authors, jar, bake, depends, icon, entangles, experimental, card, provides, namespace);
         }
 
         boolean library() {
@@ -223,6 +230,14 @@ final class ModDiscovery {
                 throw new DiscoveryException(jar.getFileName() + ": " + METADATA_FILE + ", provides: '" + other + "' is not a mod's id");
             }
         }
+        String namespace = optionalString(toml, "namespace", null);
+        if (namespace != null) {
+            try {
+                namespace = Namespaces.check(namespace);
+            } catch (IllegalArgumentException e) {
+                throw new DiscoveryException(jar.getFileName() + ": " + METADATA_FILE + ", " + e.getMessage());
+            }
+        }
         ModCard card;
         try {
             card = ModCard.read(toml, jar.getFileName().toString(), p -> jf.getJarEntry(p) != null, Log::warn);
@@ -230,7 +245,7 @@ final class ModDiscovery {
             throw new DiscoveryException(e.getMessage());
         }
         return new ModInfo(id, name, version, entrypoint, authors, jar, bake, List.copyOf(depends), card.icon(),
-                List.copyOf(entangles), channel.equals("experimental"), card, List.copyOf(provides));
+                List.copyOf(entangles), channel.equals("experimental"), card, List.copyOf(provides), namespace);
     }
 
     private static String requireString(Map<String, Object> toml, String key, Path jar) throws DiscoveryException {

@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.50.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.51.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -151,6 +151,14 @@ color = "#d4af37"
 ```
 
 Since 1.50 the file may be written as TOML usually is: arrays over several lines, `'literal'` and `"""multi-line"""` strings, `\u` escapes, and a table as a section (`[links]`, then `homepage = "..."` lines, at the end of the file) or as dotted keys (`links.homepage = "..."`). A file saved by Notepad (with a byte order mark) reads too. Still out, on purpose: nested tables, arrays of tables, dates, arrays of anything but strings.
+
+**Namespaces** (since 1.51). Two mods with a class of the same full name used to get one class between them, the first jar's, and one of them broke. One line keeps yours out of it, as in C++, with any words you like as tags at the end:
+
+```toml
+namespace = "hronosin::legacy::client#old#fork_by_someone"
+```
+
+Your code stays as it is: `import legacy.LegacyClient;`. Only if another mod brings its own `legacy.LegacyClient` do your classes move into your namespace, as the game starts, along with the mods built on yours. Without the line, the clash is at least said at the start, naming both jars.
 
 The startup log shows each mod as `Hello Mod (hello-mod 0.1.0), by Hronosin: <the description's first line>`, and the contributors on a line of their own. Mods see it all through `Mods.of(id)`: `description()`, `contributors()` (with roles), `license()`, `links()`, `icon(size)` and `iconBytes(size)`, `bannerBytes()`, `color()`.
 
@@ -1490,6 +1498,7 @@ Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md]
 - [x] 1.48: Controlify and Dynamic Crosshair start on 26.4.1: OPWGB 1.15 reads MixinExtras' expressions by its own grammar, mixins that extend a mod's other mixins, targets by pattern; operations (`a - b`, `-x`) as calls for RGCT; Fabric's login networking in Miracle Embroidery
 - [x] 1.49: LambDynamicLights and Ok Zoomer run on 26.4.1: Fabric's resource conditions and keys' contexts whole in Miracle Embroidery; `provides`, other ids a mod answers to; overlays in a mod's own `pack.mcmeta`
 - [x] 1.50: fixes, speed and limits: Telepathy survives players who leave and carries messages in pieces (1 MiB up, 64 MiB down), a throwing event handler is logged instead of crashing; Event Horizon 1.2 holds on bad inputs, doesn't load chunks for rays, and its world state ends with the world; the loader starts faster (game jars read past their signatures, OPWGB handlers through generated classes), says what's wrong in a mods folder, and reads more of TOML
+- [x] 1.51: namespaces: `namespace = "author::mod#tags"`, so two mods with a class of the same name both work, and a clash is said at the start
 - [x] 1.32: tags in the Sacraments (`Sacraments.fuel("#minecraft:wool", 77)`): a word on a tag is a word on what the data puts in it, `/reload` included, on 26.x and 1.21.11; Embroidery 0.7 with Fabric's `TagKey` forms
 - [x] 1.31: Miracle Embroidery 0.6: Fabric API's content registries on `Sacraments`, every word signed with its mod's id (MiracleToolChain's `Vicar`); a mod's later word on a thing counts whichever name it used; OPWGB names a missing method's parameters
 - [x] 1.30: MiracleToolChain's `Sacraments` (`Uses`): fuel, compost, fire, and tools on blocks (strip, till, flatten, wax), the same calls before 26.3's item components and block transformers and after. And a security pass over everything that comes from outside: a nested Fabric jar could write outside the cache by its id, a native library's entry by an absolute name; a client could fill the server's memory with mod lists or queue megabyte batches, and write into its log; a server's pack could crash clients with nesting or freeze them with particles; publishing tokens followed redirects. All fixed, with tests. [Why there's still no security manager](#security-or-there-is-no-security-manager)

@@ -39,7 +39,7 @@ import java.util.Map;
  */
 public final class MiracleMain {
 
-    public static final String VERSION = "1.50.0";
+    public static final String VERSION = "1.51.0";
     static final String DEFAULT_TARGET = "net.minecraft.client.main.Main";
     @SuppressWarnings("unused") // never read; it only has to be found
     private static final String GOSPEL = "Linus Torvalds loves C++. [citation needed]";
@@ -117,8 +117,9 @@ public final class MiracleMain {
         GameVersion game = GameVersion.detect(host);
         Timing.step("game version");
         List<ModDiscovery.ModInfo> infos;
+        List<java.nio.file.Path> translated;
         try {
-            List<java.nio.file.Path> translated = Foreign.translate(modsDir, host, game.id());
+            translated = Foreign.translate(modsDir, host, game.id());
             Timing.step("Fabric mods (OPWGB)");
             infos = ModDiscovery.discover(modsDir, translated);
         } catch (ModDiscovery.DiscoveryException e) {
@@ -127,6 +128,9 @@ public final class MiracleMain {
         Timing.step("discovery");
         infos = Dependencies.resolve(infos, VERSION);
         Timing.step("dependencies");
+        infos = Namespaces.settle(infos, java.util.Set.copyOf(translated),
+                modsDir.toAbsolutePath().normalize().resolveSibling(".miracle").resolve("namespaces"));
+        Timing.step("namespaces");
         Log.info("Game: " + game.describe());
         Log.info("Found " + infos.size() + " mod(s)" + (infos.isEmpty() ? "." : ":"));
         infos.forEach(m -> {

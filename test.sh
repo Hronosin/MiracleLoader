@@ -1190,7 +1190,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.50.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.51.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -2193,6 +2193,56 @@ lib_jar self-stand 'provides = ["other-self"]' 'depends = ["other-self"]'
 run_with provides-self build/libjar/self-stand.jar
 expect_code provides-self 1
 expect provides-self "self-stand depends on other-self, which it provides itself: it depends on itself."
+
+# --- namespaces: two mods with a class of the same full name (since 1.51) -----------------------
+NS="$ROOT/build/ns" && rm -rf "$NS" && mkdir -p "$NS/friend"
+"$JAVAC_BIN" -d "$NS/friend" -cp "$ROOT/build/miracle-loader.jar:$T/ns-mine.jar" test-fixtures/ns-friend/test/nsfriend/Friend.java
+cp test-fixtures/ns-friend/miracle.mod.toml "$NS/friend/"
+"$JARTOOL" cfM "$NS/ns-friend.jar" -C "$NS/friend" .
+ns_toml() {   # ns_toml <mod> <out.jar> <namespace, or nothing>: the mod with that namespace instead
+    cp "$T/$1.jar" "$NS/$2" && mkdir -p "$NS/toml"
+    { grep -v '^namespace' "tests/$1/miracle.mod.toml"; [ -z "$3" ] || printf 'namespace = "%s"\n' "$3"; } > "$NS/toml/miracle.mod.toml"
+    "$JARTOOL" uf "$NS/$2" -C "$NS/toml" miracle.mod.toml
+}
+run_with ns-alone "$T/ns-mine.jar"                                       # nobody to clash with: nothing moves
+expect_code ns-alone 0
+expect ns-alone "[ns-mine] record: java.util.List<legacy.LegacyClient[]>, mine, with a neighbour"
+expect_not ns-alone "Namespaces:"
+for how in "" 1; do
+    AGENT="$how" run_with "ns-both$how" "$T/ns-mine.jar" "$T/ns-genius.jar" "$NS/ns-friend.jar"
+    expect_code "ns-both$how" 0
+    expect "ns-both$how" "Namespaces: ns-mine and ns-genius each have their own legacy.LegacyClient. ns-mine's live in hronosin::legacy::client#old#fork-by_someone, so both work."
+    expect "ns-both$how" "[ns-genius] the genius's"
+    expect "ns-both$how" "[ns-mine] mine, with a neighbour; a note beside the class"
+    expect "ns-both$how" "[ns-mine] by its name: mine, with a neighbour"
+    expect "ns-both$how" "[ns-mine] a service: mine, with a neighbour"
+    expect "ns-both$how" "[ns-mine] record: java.util.List<ns.hronosin.legacy.client.\$old.\$fork\$2d\$by_someone.legacy.LegacyClient[]>, mine, with a neighbour"
+    expect "ns-both$how" "[ns-mine] whose: ns-mine"
+    expect "ns-both$how" "[ns-friend] mine, with a neighbour"            # it finds the class where it went
+done
+ns_toml ns-mine mine-none.jar ""
+run_with ns-none "$NS/mine-none.jar" "$T/ns-genius.jar"                  # nobody has one: said at the start, by name
+expect ns-none "Two mods have a class of the same name: ns-genius.jar and mine-none.jar each bring their own legacy.LegacyClient. Both get ns-genius's, so ns-mine may break."
+cp "$T/ns-genius.jar" "$NS/twin.jar" && mkdir -p "$NS/toml"
+printf 'id = "ns-twin"\nentrypoint = "test.nsgenius.Genius"\n' > "$NS/toml/miracle.mod.toml"
+"$JARTOOL" uf "$NS/twin.jar" -C "$NS/toml" miracle.mod.toml
+run_with ns-same "$T/ns-genius.jar" "$NS/twin.jar"                       # the very same class twice is no clash
+expect_code ns-same 0
+expect_not ns-same "Two mods have a class"
+printf 'id = "ns-third"\nlibrary = true\nnamespace = "hronosin::legacy::client#old#fork-by_someone"\n' > "$NS/toml/miracle.mod.toml"
+mkdir -p "$NS/third/legacy" && printf 'package legacy; public class LegacyClient { int third; }' > "$NS/third/LegacyClient.java"
+"$JAVAC_BIN" -d "$NS/third" "$NS/third/LegacyClient.java" && cp "$NS/toml/miracle.mod.toml" "$NS/third/"
+"$JARTOOL" cfM "$NS/third.jar" -C "$NS/third" .
+run_with ns-crowd "$T/ns-mine.jar" "$T/ns-genius.jar" "$NS/third.jar"    # two in one namespace: that's what tags are for
+expect_code ns-crowd 1
+expect ns-crowd "ns-mine.jar and third.jar both live in the namespace hronosin::legacy::client#old#fork-by_someone, each with its own legacy.LegacyClient. One of them needs a tag of its own"
+ns_toml ns-mine mine-bad.jar "Hronosin::legacy"
+run_with ns-bad "$NS/mine-bad.jar"
+expect_code ns-bad 1
+expect ns-bad "namespace = \"Hronosin::legacy\": 'Hronosin' must be a-z, 0-9 or '_', starting with a letter."
+ns_toml ns-mine mine-badtag.jar "hronosin#"
+run_with ns-badtag "$NS/mine-badtag.jar"
+expect ns-badtag "the tag '' must be a word"
 expect_not provides-self "in a circle"
 
 # --- entangles: soft dependencies -------------------------------------------------------------

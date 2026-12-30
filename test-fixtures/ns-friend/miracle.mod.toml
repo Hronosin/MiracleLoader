@@ -1,0 +1,3 @@
+id = "ns-friend"
+entrypoint = "test.nsfriend.Friend"
+depends = ["ns-mine"]

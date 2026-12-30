@@ -1,0 +1,3 @@
+id = "ns-mine"
+entrypoint = "test.nsmine.Mine"
+namespace = "hronosin::legacy::client#old#fork-by_someone"

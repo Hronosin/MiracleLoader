@@ -96,6 +96,7 @@ my-mod/
 | `communes_since` | string | no | since 1.6.0. The oldest version of this mod that may be on the other side of a connection with this one (9.14). Default: only its own version. A version newer than the mod's own is logged and ignored. |
 | `entangles` | string array | no | since 1.1.0. The same form as `depends`, but soft: a mod listed here may be missing. If it's there, in a version that's new enough, it loads first and the two are *entangled* (`Mods.entangled`, 8.5); see 8.2. For optional links to other mods (Event Horizon's `Wormhole`, 9.15). |
 | `provides` | string array | no | since 1.49.0. Other ids this mod answers to (one it had before it was renamed, one it stands in for): `depends`, `entangles`, `Mods.get`, `Mods.of` and `Mods.isLoaded` with one of them mean this mod, its version the mod's own. An id that is a real mod's stays that mod's; of two mods providing one id, the first by id has it (since 1.50.0 with a warning naming both). A mod depending on an id it provides itself depends on itself, and is refused so (since 1.50.0; before, "a circle: x -> x"). |
+| `namespace` | string | no | since 1.51.0. Where the mod's classes go when another mod has a class of the same full name (8.54): parts joined by `::`, each of a-z, 0-9 and `_` starting with a letter, then any tags, each `#` and a word (letters of any language, digits, `_`, `-`): `"hronosin::legacy::client#old#fork_by_someone"`. |
 
 A key and its other name (`description` and `gospel`, `contributors` and `apostles`, `links` and `relics`) are one key: giving both is refused, naming both. Every refusal names the jar and the key (`card.jar: miracle.mod.toml, color = "gold": ...`) and stops the game, as a broken `miracle.mod.toml` does (8.2); what is reported and dropped is a warning. Launchers don't read this file; 8.47 says what they get.
 
@@ -1415,6 +1416,23 @@ A release of fixes only. A bench mod called every public call of Event Horizon w
 - **Limits lifted**: `Ballistics.aim` looks up to 72,000 ticks (was 400). The rest stay, as caps of the game's or against runaway loops, and are listed in 9.15: Snowstorm 8,192 particles alive per emitter, events 8 deep, the game's 16,384 particles per layer, nebulae sent within 64 blocks, `somewhere` 64 tries, `inside` 4,096, `Curve.length` measured along 256 pieces, `/horizon dice` a million rolls, a list of blocks or points 2^31 − 1, (experimental) Quasar sent within 64 blocks, every 5 ticks, Dilation factors up to 8.
 
 **Checked** by the self-test (a new group of 30 checks, `edges`), `test.sh`, and the bench on real games: dedicated servers 26.4.1, 26.3 and 1.21.11 with every call above, then clients of the three versions: in a world, through the Nether and back, out to the title screen and into the world again.
+
+### 8.54 Namespaces: classes of the same name (since 1.51.0)
+
+All mods share one class loader, so of two mods with a class of the same full name (package and all) both got the first jar's, in silence, and one of them broke somewhere later. After the dependencies are settled (8.2) and before any class is loaded, the loader compares the mods' jars by their tables of contents (names, sizes, CRCs; no class is read):
+
+- The very same class in both is no clash. Classes under `META-INF/` and `io.github.hronosin.miracle.` aren't compared, nor are mods' classes with the game's.
+- **A mod with a `namespace`** (3.2) moves out of the way: each of its packages with a clashing class moves whole, `legacy.LegacyClient` of `hronosin::legacy#old` becoming `ns.hronosin.legacy.$old.legacy.LegacyClient`. One mod keeps the names: the first without a namespace, or the first. Said at the start as `Namespaces: <mod> and <mod> each have their own <class>. ...`. Where nothing clashes, nothing moves.
+- Renamed: the mod's classes (its variants for other versions of the game too), every mention of them in names, descriptors, signatures and annotations, strings that are exactly such a class's name (`Class.forName("legacy.LegacyClient")`), its entrypoint, its `META-INF/services`. Files beside its classes are there under the new place too, so `getResourceAsStream("note.txt")` finds them. The bytecode isn't touched.
+- Mods that depend on it or are entangled with it, directly or through others, are renamed to match, unless they bring the class themselves. One that depends on both mods gets the one who kept the name's, with a warning.
+- **Mods without a namespace** keep their names, and the clash is a warning naming both jars, the class, and the line that would settle it. Between two Fabric mods it's an info line, since Fabric does the same.
+- Two mods in the very same namespace, tags and all, that would both move a class to one name: the game doesn't start, and the message says to add a tag.
+- A tag's letters outside ASCII, and `-`, are written in the class's name as `$<hex>$`.
+- The jars made are kept in `.miracle/namespaces/`, by the hash of the jar and of what's renamed. `Mods.Mod.jar()` of such a mod is that jar.
+
+Not covered: a class name put together at run time, or read from a file other than `META-INF/services`; classes in no package (warned about only). A mod whose saved data names its classes would find other names there once it moves. Two mods of one id are still refused (8.2): a namespace is for code, an id for everything written in worlds and configs.
+
+Methods mods add to the game's classes couldn't clash before this either: a graft's carry the mod's id (8.12).
 
 ## 9. The library
 
