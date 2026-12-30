@@ -72,6 +72,10 @@ final class Dependencies {
             for (String other : m.provides()) {
                 if (byId.putIfAbsent(other, m) == null) {
                     also.put(other, m.id());
+                } else if (also.containsKey(other)) {
+                    // two stand-ins for one id (1.50: the second was dropped without a word)
+                    Log.warn(also.get(other) + " and " + m.id() + " both provide '" + other + "': " + also.get(other)
+                            + " answers to it (the first by id). If that's the wrong one, take the other out.");
                 }
             }
         }
@@ -99,6 +103,10 @@ final class Dependencies {
                 }
                 if (r.id().equals(m.id())) {
                     problems.add(m.id() + " depends on itself. Bold, but no.");
+                } else if (byId.get(r.id()) == m) {
+                    // 1.50: was "a circle: m -> m"
+                    problems.add(m.id() + " depends on " + r.id() + ", which it provides itself: it depends on itself."
+                            + " Bold, but no.");
                 }
             }
         }

@@ -94,7 +94,9 @@ class NebulaParticle extends SingleQuadParticle implements Snowstorm.Sink, Singl
         }
         double[] want = p.step;
         boolean[] stopped = new boolean[3];
-        if (p.collides) {
+        if (p.collides && NebulaAir.clear(level, getBoundingBox(), want[0], want[1], want[2])) {
+            setBoundingBox(getBoundingBox().move(want[0], want[1], want[2]));     // nothing there to hit
+        } else if (p.collides) {
             Vec3 got = Entity.collideBoundingBox((Entity) null, new Vec3(want[0], want[1], want[2]), getBoundingBox(), level, List.of());
             double[] moved = {got.x, got.y, got.z};
             for (int i = 0; i < 3; i++) {
@@ -206,12 +208,10 @@ class NebulaParticle extends SingleQuadParticle implements Snowstorm.Sink, Singl
         double px = Mth.lerp(partialTick, xo, x);
         double py = Mth.lerp(partialTick, yo, y);
         double pz = Mth.lerp(partialTick, zo, z);
-        double[] d = local ? host.turn(p.direction) : p.direction;
-        Vector3f dir = new Vector3f((float) d[0], (float) d[1], (float) d[2]);
-        if (dir.lengthSquared() < 1e-12f) {
-            dir.set(0, 1, 0);
-        }
-        dir.normalize();
+        Vector3f dir = switch (facing) {
+            case DIRECTION_X, DIRECTION_Y, DIRECTION_Z, LOOKAT_DIRECTION -> direction();
+            default -> null;                 // the others don't point anywhere: nothing to make, every frame
+        };
         switch (facing) {
             case Y -> FacingCameraMode.LOOKAT_Y.setRotation(q, camera, partialTick);
             case DIRECTION_X -> q.rotationTo(1, 0, 0, dir.x, dir.y, dir.z);
@@ -256,6 +256,16 @@ class NebulaParticle extends SingleQuadParticle implements Snowstorm.Sink, Singl
                 q.rotateY((float) p.tilt);
             }
         }
+    }
+
+    /** Where it points, length 1 (up, if it points nowhere). */
+    private Vector3f direction() {
+        double[] d = local ? host.turn(p.direction) : p.direction;
+        Vector3f dir = new Vector3f((float) d[0], (float) d[1], (float) d[2]);
+        if (dir.lengthSquared() < 1e-12f) {
+            dir.set(0, 1, 0);
+        }
+        return dir.normalize();
     }
 
     @Override

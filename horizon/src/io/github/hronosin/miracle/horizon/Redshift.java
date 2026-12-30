@@ -13,7 +13,10 @@ import java.util.function.DoubleConsumer;
  * Redshift (boring name: Scheduler): time, stretched to taste. Run something later, again and
  * again, or smoothly over a stretch of ticks; cooldowns per entity. Everything runs on the server
  * thread, between ticks, in the order it was due; {@link #client()} is the same on the client.
- * A task bound to an entity ends when the entity does. Everything scheduled ends with the world.
+ * A task bound to an entity ends when the entity does. Everything scheduled ends with the world:
+ * the server's when the server stops, the client's when the client leaves a world (since Event
+ * Horizon 1.2; before, the client's tasks carried on into the next one). A task that fails (throws,
+ * an {@code Error} of its own included) is cancelled and logged; the clock ticks on.
  *
  * <pre>{@code
  * Redshift.after(40, () -> boom(pos));                                  // in two seconds
@@ -110,9 +113,9 @@ public final class Redshift {
             }
             try {
                 t.fire();
-            } catch (RuntimeException e) {
+            } catch (Throwable e) {
                 t.cancelled = true;
-                EventHorizon.LOG.accept("a " + side + " task failed and was cancelled: " + e);
+                EventHorizon.LOG.accept("a " + side + " task failed and was cancelled: " + Faults.caught(e));
                 e.printStackTrace();
                 continue;
             }
@@ -165,9 +168,12 @@ public final class Redshift {
             return cancelled;
         }
 
-        /** A repeating task runs this many times, then stops. */
+        /** A repeating task runs this many times, then stops; 0 or less: not at all. */
         public Task times(int n) {
-            remaining = n;
+            remaining = Math.max(0, n);
+            if (n <= 0) {
+                cancelled = true;
+            }
             return this;
         }
 
@@ -215,6 +221,8 @@ public final class Redshift {
         private static final java.util.List<Cooldown> ALL = new java.util.concurrent.CopyOnWriteArrayList<>();
         private final int ticks;
         private final Map<UUID, Long> readyAt = new ConcurrentHashMap<>();
+        /** How many entries before the ones that are ready again are swept out. */
+        private volatile int nextPrune = 64;
 
         private Cooldown(int ticks) {
             this.ticks = ticks;
@@ -232,7 +240,13 @@ public final class Redshift {
         }
 
         public void start(Entity e) {
-            readyAt.put(e.getUUID(), now() + ticks);
+            long now = now();
+            if (readyAt.size() >= nextPrune) {
+                // those that are ready again are as good as never started: let them go, or the map only grows
+                readyAt.values().removeIf(at -> at <= now);
+                nextPrune = Math.max(64, readyAt.size() * 2);
+            }
+            readyAt.put(e.getUUID(), now + ticks);
         }
 
         /** Starts it and says true if it was ready; says false (and changes nothing) if not. */

@@ -14,9 +14,15 @@ public record Quat(double w, double x, double y, double z) {
 
     public static final Quat IDENTITY = new Quat(1, 0, 0, 0);
 
-    /** Turning by {@code degrees} about {@code axis} (right-handed; the axis needn't be length 1). */
+    /**
+     * Turning by {@code degrees} about {@code axis} (right-handed; the axis needn't be length 1). A
+     * zero axis turns nothing: {@link #IDENTITY}.
+     */
     public static Quat axisAngle(Vec axis, double degrees) {
         Vec a = axis.normalize();
+        if (a.equals(Vec.ZERO)) {
+            return IDENTITY;
+        }
         double half = Math.toRadians(degrees) / 2;
         double s = Math.sin(half);
         return new Quat(Math.cos(half), a.x() * s, a.y() * s, a.z() * s);

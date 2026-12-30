@@ -240,8 +240,8 @@ public final class Penrose {
             }
             try {
                 return when.test(ctx);
-            } catch (RuntimeException e) {
-                report(slot.id + ": a condition of " + mod + " threw " + e + "; that layer doesn't count.");
+            } catch (Throwable e) {
+                report(slot.id + ": a condition of " + mod + " threw " + Faults.caught(e) + "; that layer doesn't count.");
                 return false;
             }
         }
@@ -253,8 +253,8 @@ public final class Penrose {
             }
             try {
                 return formula.applyAsDouble(ctx);
-            } catch (RuntimeException e) {
-                report(slot.id + ": a formula of " + mod + " threw " + e + "; that layer doesn't count.");
+            } catch (Throwable e) {
+                report(slot.id + ": a formula of " + mod + " threw " + Faults.caught(e) + "; that layer doesn't count.");
                 return Double.NaN;
             }
         }
@@ -657,14 +657,19 @@ public final class Penrose {
             Layer set = winningSet(layers, ctx, o -> o instanceof java.lang.Number, conflicts, steps);
             if (set != null) {
                 v = ((java.lang.Number) set.value).doubleValue();
-                step(steps, "= " + num(v), set);
+                if (steps != null) {
+                    step(steps, "= " + num(v), set);
+                }
             }
+            double start = v;
             for (Layer l : layers) {
                 if (l.op == Op.ADD && l.applies(ctx)) {
                     double a = l.amount(ctx);
                     if (Double.isFinite(a)) {
                         v += a;
-                        step(steps, (a < 0 ? "- " + num(-a) : "+ " + num(a)), l);
+                        if (steps != null) {      // the words only for explain(): every read would pay for them
+                            step(steps, (a < 0 ? "- " + num(-a) : "+ " + num(a)), l);
+                        }
                     }
                 }
             }
@@ -673,9 +678,20 @@ public final class Penrose {
                     double f = l.amount(ctx);
                     if (Double.isFinite(f)) {
                         v *= f;
-                        step(steps, "× " + num(f), l);
+                        if (steps != null) {
+                            step(steps, "× " + num(f), l);
+                        }
                     }
                 }
+            }
+            if (Double.isNaN(v) && !Double.isNaN(start)) {
+                // finite layers, but together no number (an infinity times 0, or one less another): not the owner's range's fault
+                conflict(slot.id + ": its adds and factors together make no number (an infinity times 0, or one less another):"
+                        + " they're skipped, it stays " + num(start) + ".", conflicts);
+                if (steps != null) {
+                    steps.add("(not a number: back to " + num(start) + ")");
+                }
+                v = start;
             }
             double lo = Double.NEGATIVE_INFINITY;
             double hi = Double.POSITIVE_INFINITY;
@@ -786,7 +802,9 @@ public final class Penrose {
             if (set == null) {
                 return base;
             }
-            step(steps, "= " + show(set.value), set);
+            if (steps != null) {
+                step(steps, "= " + show(set.value), set);
+            }
             return set.value;
         }
 

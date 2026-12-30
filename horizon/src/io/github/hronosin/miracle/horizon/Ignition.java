@@ -21,7 +21,9 @@ final class Ignition {
             QuantumFoam.reset();
         });
         Omens.entityDied((entity, source) -> Accretion.forget(entity));
-        Omens.clientTick(() -> Redshift.client().tick());
+        Omens.serverStarted(server -> LensingGame.reset());
+        Omens.playerLeft(LensingGame::left);
+        Omens.clientTick(() -> IgnitionClient.tick());
         Telescope.install();
         NebulaWire.wire();
         Experiments.wire();

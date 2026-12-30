@@ -72,9 +72,12 @@ public final class Noise {
 
     /**
      * Fractal noise: {@code octaves} layers, each twice as fine and half as strong as the one
-     * before, scaled back to roughly -1..1.
+     * before, scaled back to roughly -1..1. No octaves at all: 0.
      */
     public double fbm(double x, double y, double z, int octaves) {
+        if (octaves < 1) {
+            return 0;
+        }
         double sum = 0;
         double amp = 1;
         double norm = 0;

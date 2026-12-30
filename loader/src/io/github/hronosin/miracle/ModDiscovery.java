@@ -63,13 +63,7 @@ final class ModDiscovery {
             return List.of();
         }
 
-        List<Path> jars;
-        try (Stream<Path> s = Files.list(modsDir)) {
-            jars = s.filter(p -> p.getFileName().toString().endsWith(".jar"))
-                    .filter(Files::isRegularFile)
-                    .sorted()
-                    .toList();
-        }
+        List<Path> jars = jarsIn(modsDir, true);
         if (!more.isEmpty()) {
             List<Path> all = new ArrayList<>(jars);
             all.addAll(more);
@@ -99,10 +93,58 @@ final class ModDiscovery {
         return mods;
     }
 
+    /**
+     * The jars of the mods folder, by name: {@code .jar} in any case ({@code Mod.JAR} from Windows too, since 1.50);
+     * not a hidden file (macOS leaves {@code ._mod.jar} beside each jar copied to a USB stick: no jar at all, which
+     * stopped the start), nor a link to nothing, each with a word when {@code say}.
+     */
+    static List<Path> jarsIn(Path modsDir, boolean say) throws IOException {
+        List<Path> jars = new ArrayList<>();
+        try (Stream<Path> s = Files.list(modsDir)) {
+            for (Path p : s.sorted().toList()) {
+                String name = p.getFileName().toString();
+                if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".jar")) {
+                    continue;
+                }
+                if (name.startsWith(".")) {
+                    if (say) {
+                        Log.info(name + " is a hidden file (macOS leaves ._ ones beside copied jars): skipping it.");
+                    }
+                } else if (Files.isRegularFile(p)) {
+                    jars.add(p);
+                } else if (say && Files.isSymbolicLink(p)) {
+                    Log.warn(name + " is a link to nothing (" + Files.readSymbolicLink(p) + "): skipping it.");
+                }
+            }
+        }
+        return jars;
+    }
+
     private static ModInfo read(Path jar) throws IOException, DiscoveryException {
+        try {
+            return readJar(jar);
+        } catch (java.nio.file.NoSuchFileException | java.nio.file.InvalidPathException e) {
+            // listed, yet not there by its name: bytes this system's encoding can't make a name of (an archive's
+            // cp1251 names on Linux), which Java can list but not open
+            throw new DiscoveryException("Can't open " + jar.getFileName() + ": its name doesn't fit this system's"
+                    + " character encoding (" + System.getProperty("sun.jnu.encoding") + "). Rename it with plain letters.");
+        } catch (java.util.zip.ZipException | java.io.EOFException e) {
+            throw new DiscoveryException(jar.getFileName() + " isn't a readable jar (" + e.getMessage() + "): a broken"
+                    + " or unfinished download? Download it again, or take it out of mods/.");
+        }
+    }
+
+    /** One opening of the jar for all of it (1.50: it was opened again for the card). */
+    private static ModInfo readJar(Path jar) throws IOException, DiscoveryException {
+        try (JarFile jf = new JarFile(jar.toFile())) {
+            return readJar(jar, jf);
+        }
+    }
+
+    private static ModInfo readJar(Path jar, JarFile jf) throws IOException, DiscoveryException {
         String text;
         String bakeText = null;
-        try (JarFile jf = new JarFile(jar.toFile())) {
+        {
             var entry = jf.getJarEntry(METADATA_FILE);
             if (entry == null) {
                 if (jf.getJarEntry(Foreign.FABRIC) == null) {      // a Fabric mod: Foreign has had its say
@@ -182,7 +224,7 @@ final class ModDiscovery {
             }
         }
         ModCard card;
-        try (JarFile jf = new JarFile(jar.toFile())) {
+        try {
             card = ModCard.read(toml, jar.getFileName().toString(), p -> jf.getJarEntry(p) != null, Log::warn);
         } catch (IllegalArgumentException e) {
             throw new DiscoveryException(e.getMessage());

@@ -19,6 +19,16 @@ final class ModToml {
     }
 
     static Map<String, Object> parse(String text) {
+        // the loader's own reader first (since 1.50): sections, dotted keys, multi-line strings, as the loader read it;
+        // bare words as text, as below
+        try {
+            Map<String, Object> whole = new LinkedHashMap<>();
+            io.github.hronosin.miracle.MiniToml.parse(text).forEach((k, v) ->
+                    whole.put(k, v instanceof String || v instanceof List || v instanceof Map ? v : String.valueOf(v)));
+            return whole;
+        } catch (io.github.hronosin.miracle.MiniToml.ParseException | LinkageError e) {
+            // what it refuses (or a loader without it): line by line, what can be read
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         String[] lines = text.split("\r?\n", -1);
         boolean inTable = false;

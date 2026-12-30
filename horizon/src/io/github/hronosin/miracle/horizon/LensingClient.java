@@ -83,6 +83,19 @@ final class LensingClient {
         });
     }
 
+    /** The client left the world: what was put on its screen there goes with it. */
+    static void left() {
+        boolean had;
+        synchronized (HERE) {
+            had = !HERE.isEmpty();
+            HERE.clear();
+        }
+        fromServer = List.of();
+        if (had && !stacked()) {
+            Slot.clear();
+        }
+    }
+
     static List<String> showing() {
         List<String> out = new ArrayList<>();
         if (stacked()) {

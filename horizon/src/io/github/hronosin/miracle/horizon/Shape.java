@@ -13,6 +13,10 @@ import java.util.List;
  * Shape breath = Shape.cone(eye, look, 30, 8);   // 30 degrees wide, 8 blocks long
  * for (int[] b : blast.blocks()) { ... }        // {x, y, z} of every block whose center is inside
  * }</pre>
+ *
+ * <p>A size that is negative or not a number (a radius, a height, a length, an angle) makes an
+ * empty shape: nothing is inside, and its bounds are the one point it was made at. So is
+ * {@code union()} of nothing, at the origin.
  */
 public interface Shape {
 
@@ -22,6 +26,9 @@ public interface Shape {
     Vec[] bounds();
 
     static Shape sphere(Vec center, double radius) {
+        if (!(radius >= 0)) {
+            return nothing(center);
+        }
         double r2 = radius * radius;
         return of(p -> p.sub(center).lengthSquared() <= r2,
                 center.sub(Vec.ONE.mul(radius)), center.add(Vec.ONE.mul(radius)));
@@ -36,6 +43,9 @@ public interface Shape {
 
     /** Upright: its base centered on {@code base}, {@code height} tall. */
     static Shape cylinder(Vec base, double radius, double height) {
+        if (!(radius >= 0) || !(height >= 0)) {
+            return nothing(base);
+        }
         double r2 = radius * radius;
         return of(p -> {
             double dx = p.x() - base.x();
@@ -46,11 +56,24 @@ public interface Shape {
 
     /**
      * From {@code apex} along {@code direction}, {@code angleDegrees} wide in total (its half on
-     * either side), {@code length} long: a breath, a flashlight, a shotgun.
+     * either side), {@code length} long: a breath, a flashlight, a shotgun. From 180 degrees on, a
+     * cone that wide would have no end, so {@code length} is how far from the apex it reaches, any
+     * way: 360 is a ball.
      */
     static Shape cone(Vec apex, Vec direction, double angleDegrees, double length) {
+        if (!(angleDegrees >= 0) || !(length >= 0)) {
+            return nothing(apex);
+        }
         Vec d = direction.normalize();
-        double cos = Math.cos(Math.toRadians(angleDegrees / 2));
+        double cos = Math.cos(Math.toRadians(Math.min(angleDegrees, 360) / 2));
+        if (angleDegrees >= 180) {
+            double l2 = length * length;
+            return of(p -> {
+                Vec v = p.sub(apex);
+                double l = v.length();
+                return l * l <= l2 && (l < 1e-9 || v.dot(d) / l >= cos);
+            }, apex.sub(Vec.ONE.mul(length)), apex.add(Vec.ONE.mul(length)));
+        }
         double reach = length / Math.max(cos, 1e-6);
         return of(p -> {
             Vec v = p.sub(apex);
@@ -65,6 +88,9 @@ public interface Shape {
 
     /** Everything within {@code radius} of the segment from {@code a} to {@code b}: a beam. */
     static Shape line(Vec a, Vec b, double radius) {
+        if (!(radius >= 0)) {
+            return nothing(a);
+        }
         Vec ab = b.sub(a);
         double l2 = Math.max(ab.lengthSquared(), 1e-12);
         double r2 = radius * radius;
@@ -76,8 +102,11 @@ public interface Shape {
         }, min, max);
     }
 
-    /** In any of them. */
+    /** In any of them; of none, an empty shape. */
     static Shape union(Shape... shapes) {
+        if (shapes.length == 0) {
+            return nothing(Vec.ZERO);
+        }
         Vec min = shapes[0].bounds()[0];
         Vec max = shapes[0].bounds()[1];
         for (Shape s : shapes) {
@@ -86,14 +115,41 @@ public interface Shape {
             max = new Vec(Math.max(max.x(), b[1].x()), Math.max(max.y(), b[1].y()), Math.max(max.z(), b[1].z()));
         }
         Shape[] all = shapes.clone();
-        return of(p -> {
-            for (Shape s : all) {
-                if (s.contains(p)) {
-                    return true;
+        Vec lo = min;
+        Vec hi = max;
+        return new Shape() {
+            @Override
+            public boolean contains(Vec p) {
+                for (Shape s : all) {
+                    if (s.contains(p)) {
+                        return true;
+                    }
                 }
+                return false;
             }
-            return false;
-        }, min, max);
+
+            @Override
+            public Vec[] bounds() {
+                return new Vec[] {lo, hi};
+            }
+
+            /** Part by part: shapes far apart don't make a box of everything between them to look through. */
+            @Override
+            public List<int[]> blocks() {
+                record Cell(int x, int y, int z) {
+                }
+                java.util.Set<Cell> seen = new java.util.HashSet<>();
+                List<int[]> out = new ArrayList<>();
+                for (Shape s : all) {
+                    for (int[] b : s.blocks()) {
+                        if (seen.add(new Cell(b[0], b[1], b[2]))) {
+                            out.add(b);
+                        }
+                    }
+                }
+                return out;
+            }
+        };
     }
 
     /** In this one but not in {@code hole}: a hollow sphere is {@code sphere(c, 5).minus(sphere(c, 4))}. */
@@ -103,20 +159,49 @@ public interface Shape {
         return of(p -> self.contains(p) && !hole.contains(p), b[0], b[1]);
     }
 
-    /** Every block whose center is inside, as {x, y, z}. */
+    /**
+     * Every block whose center is inside, as {x, y, z}, looked for in the box of {@link #bounds()}.
+     * A box with more blocks than a list can hold (2<sup>31</sup> - 1), or with no end, is
+     * refused ({@code IllegalArgumentException}): it would never finish.
+     */
     default List<int[]> blocks() {
         Vec[] b = bounds();
+        long x0 = cell(b[0].x());
+        long y0 = cell(b[0].y());
+        long z0 = cell(b[0].z());
+        long x1 = cell(b[1].x());
+        long y1 = cell(b[1].y());
+        long z1 = cell(b[1].z());
         List<int[]> out = new ArrayList<>();
-        for (int x = (int) Math.floor(b[0].x()); x <= (int) Math.floor(b[1].x()); x++) {
-            for (int y = (int) Math.floor(b[0].y()); y <= (int) Math.floor(b[1].y()); y++) {
-                for (int z = (int) Math.floor(b[0].z()); z <= (int) Math.floor(b[1].z()); z++) {
+        if (x1 < x0 || y1 < y0 || z1 < z0) {
+            return out;
+        }
+        double cells = (double) (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1);
+        if (cells > Integer.MAX_VALUE || x0 < Integer.MIN_VALUE || x1 > Integer.MAX_VALUE || y0 < Integer.MIN_VALUE
+                || y1 > Integer.MAX_VALUE || z0 < Integer.MIN_VALUE || z1 > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("A shape from " + b[0] + " to " + b[1] + " has too many blocks to list ("
+                    + (Double.isFinite(cells) ? String.format(java.util.Locale.ROOT, "%.3g", cells) : "no end") + ").");
+        }
+        for (long x = x0; x <= x1; x++) {
+            for (long y = y0; y <= y1; y++) {
+                for (long z = z0; z <= z1; z++) {
                     if (contains(new Vec(x + 0.5, y + 0.5, z + 0.5))) {
-                        out.add(new int[] {x, y, z});
+                        out.add(new int[] {(int) x, (int) y, (int) z});
                     }
                 }
             }
         }
         return out;
+    }
+
+    /** The block a coordinate is in, as a long (an infinite one is far beyond any int: refused above). */
+    private static long cell(double v) {
+        return Double.isNaN(v) ? 0 : v >= 0x1p62 ? Long.MAX_VALUE / 2 : v <= -0x1p62 ? Long.MIN_VALUE / 2 : (long) Math.floor(v);
+    }
+
+    /** Nothing at all, standing at a point. */
+    private static Shape nothing(Vec at) {
+        return of(p -> false, at, at);
     }
 
     /** A shape from a test and its bounds. */

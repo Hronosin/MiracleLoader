@@ -124,8 +124,8 @@ final class MiracleClassLoader extends URLClassLoader implements Host {
         }
 
         byte[] bytes;
-        try (InputStream in = url.openStream()) {
-            bytes = in.readAllBytes();
+        try {
+            bytes = read(url);
         } catch (IOException e) {
             throw new ClassNotFoundException(name, e);
         }
@@ -148,6 +148,54 @@ final class MiracleClassLoader extends URLClassLoader implements Host {
         definePackageFor(name);
         CodeSource source = new CodeSource(sourceOf(url, path), (CodeSigner[]) null);
         return defineClass(name, patched, 0, patched.length, source);
+    }
+
+    /**
+     * The jars classes are read from, opened without checking signatures (since 1.50). Minecraft's jars are
+     * signed, with a manifest of a digest per file (5 MB, the client's): through the URL, every class read was
+     * hashed against it, and the first read parsed all of it, about a second of a start for nothing, since the
+     * classes are defined with no signers (they're patched; no signature would hold) and Java checks none at
+     * definition. Opened as URLClassLoader opens them otherwise: multi-release, at this Java's version.
+     */
+    private final java.util.Map<String, java.util.Optional<java.util.jar.JarFile>> plain =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    @Override
+    public byte[] read(URL url) throws IOException {
+        String s = url.toString();
+        int bang = s.indexOf("!/");
+        if (s.startsWith("jar:file:") && bang > 0 && s.indexOf("!/", bang + 2) < 0 && s.indexOf('%', bang) < 0) {
+            java.util.jar.JarFile jar = plain.computeIfAbsent(s.substring(4, bang), MiracleClassLoader::openPlain).orElse(null);
+            java.util.jar.JarEntry entry = jar == null ? null : jar.getJarEntry(s.substring(bang + 2));
+            if (entry != null) {
+                try (InputStream in = jar.getInputStream(entry)) {
+                    return in.readAllBytes();
+                }
+            }
+        }
+        try (InputStream in = url.openStream()) {
+            return in.readAllBytes();
+        }
+    }
+
+    private static java.util.Optional<java.util.jar.JarFile> openPlain(String fileUrl) {
+        try {
+            return java.util.Optional.of(new java.util.jar.JarFile(Path.of(URI.create(fileUrl)).toFile(), false,
+                    java.util.zip.ZipFile.OPEN_READ, Runtime.version()));
+        } catch (IOException | RuntimeException e) {
+            return java.util.Optional.empty();       // the URL's own way, then
+        }
+    }
+
+    @Override
+    public void close() throws IOException {
+        for (var j : plain.values()) {
+            if (j.isPresent()) {
+                j.get().close();
+            }
+        }
+        plain.clear();
+        super.close();
     }
 
     // Child-first for resources too, so the game reads its own assets, not a stale copy.

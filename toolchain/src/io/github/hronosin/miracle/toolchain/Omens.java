@@ -226,38 +226,38 @@ public class Omens {
                 List<Consumer<MinecraftServer>> hs = Faithful.list(mod, omen);
                 rgct.target("net.minecraft.server.MinecraftServer")
                         .method("loadLevel", "()V")
-                        .atReturn(self -> hs.forEach(h -> h.accept((MinecraftServer) self)));
+                        .atReturn(self -> fire(mod, omen, hs, (MinecraftServer) self));
             }
             case SERVER_STOPPING -> {
                 List<Consumer<MinecraftServer>> hs = Faithful.list(mod, omen);
                 rgct.target("net.minecraft.server.MinecraftServer")
                         .method("stopServer", "()V")
-                        .atHead(self -> hs.forEach(h -> h.accept((MinecraftServer) self)));
+                        .atHead(self -> fire(mod, omen, hs, (MinecraftServer) self));
             }
             case SERVER_TICK -> {
                 List<Consumer<MinecraftServer>> hs = Faithful.list(mod, omen);
                 rgct.target("net.minecraft.server.MinecraftServer")
                         .method("tickServer", "(Ljava/util/function/BooleanSupplier;)V")
-                        .atReturn(self -> hs.forEach(h -> h.accept((MinecraftServer) self)));
+                        .atReturn(self -> fire(mod, omen, hs, (MinecraftServer) self));
             }
             case PLAYER_JOINED -> {
                 List<Consumer<ServerPlayer>> hs = Faithful.list(mod, omen);
                 rgct.target("net.minecraft.server.players.PlayerList")
                         .method("placeNewPlayer", "(Lnet/minecraft/network/Connection;Lnet/minecraft/server/level/ServerPlayer;"
                                 + "Lnet/minecraft/server/network/CommonListenerCookie;)V")
-                        .interceptReturn(ctx -> hs.forEach(h -> h.accept((ServerPlayer) ctx.arg(1))));
+                        .interceptReturn(ctx -> fire(mod, omen, hs, (ServerPlayer) ctx.arg(1)));
             }
             case PLAYER_LEFT -> {
                 List<Consumer<ServerPlayer>> hs = Faithful.list(mod, omen);
                 rgct.target("net.minecraft.server.players.PlayerList")
                         .method("remove", "(Lnet/minecraft/server/level/ServerPlayer;)V")
-                        .interceptHead(ctx -> hs.forEach(h -> h.accept((ServerPlayer) ctx.arg(0))));
+                        .interceptHead(ctx -> fire(mod, omen, hs, (ServerPlayer) ctx.arg(0)));
             }
             case PLAYER_JUMPED -> {
                 List<Consumer<ServerPlayer>> hs = Faithful.list(mod, omen);
                 rgct.target("net.minecraft.server.level.ServerPlayer")
                         .method("jumpFromGround", "()V")
-                        .atHead(self -> hs.forEach(h -> h.accept((ServerPlayer) self)));
+                        .atHead(self -> fire(mod, omen, hs, (ServerPlayer) self));
             }
             case CHAT -> {
                 List<ChatJudge> hs = Faithful.list(mod, omen);
@@ -267,7 +267,14 @@ public class Omens {
                             ServerPlayer player = ((ServerGamePacketListenerImpl) ctx.self()).player;
                             String message = ((PlayerChatMessage) ctx.arg(0)).signedContent();
                             for (ChatJudge h : hs) {
-                                if (h.judge(player, message) == Verdict.SMITE) {
+                                Verdict v;
+                                try {
+                                    v = h.judge(player, message);
+                                } catch (RuntimeException | LinkageError e) {
+                                    failed(mod, omen, h, e);
+                                    continue;
+                                }
+                                if (v == Verdict.SMITE) {
                                     ctx.cancel();
                                     return;
                                 }
@@ -285,7 +292,14 @@ public class Omens {
                             ServerPlayer player = GameModePlayer.of((ServerPlayerGameMode) ctx.self());
                             BlockPos pos = (BlockPos) ctx.arg(0);
                             for (BlockJudge h : hs) {
-                                if (h.judge(player, pos) == Verdict.SMITE) {
+                                Verdict v;
+                                try {
+                                    v = h.judge(player, pos);
+                                } catch (RuntimeException | LinkageError e) {
+                                    failed(mod, omen, h, e);
+                                    continue;
+                                }
+                                if (v == Verdict.SMITE) {
                                     ctx.cancel(false);
                                     return;
                                 }
@@ -302,7 +316,14 @@ public class Omens {
                             DamageSource source = (DamageSource) ctx.arg(1);
                             float amount = (Float) ctx.arg(2);
                             for (HurtJudge h : hs) {
-                                if (h.judge(victim, source, amount) == Verdict.SMITE) {
+                                Verdict v;
+                                try {
+                                    v = h.judge(victim, source, amount);
+                                } catch (RuntimeException | LinkageError e) {
+                                    failed(mod, omen, h, e);
+                                    continue;
+                                }
+                                if (v == Verdict.SMITE) {
                                     ctx.cancel(false);
                                     return;
                                 }
@@ -314,10 +335,10 @@ public class Omens {
                 List<BiConsumer<LivingEntity, DamageSource>> hs = Faithful.list(mod, omen);
                 rgct.target("net.minecraft.world.entity.LivingEntity")
                         .method("die", "(Lnet/minecraft/world/damagesource/DamageSource;)V")
-                        .interceptHead(ctx -> hs.forEach(h -> h.accept((LivingEntity) ctx.self(), (DamageSource) ctx.arg(0))));
+                        .interceptHead(ctx -> died(mod, omen, hs, (LivingEntity) ctx.self(), (DamageSource) ctx.arg(0)));
                 rgct.target("net.minecraft.server.level.ServerPlayer")
                         .method("die", "(Lnet/minecraft/world/damagesource/DamageSource;)V")
-                        .interceptHead(ctx -> hs.forEach(h -> h.accept((LivingEntity) ctx.self(), (DamageSource) ctx.arg(0))));
+                        .interceptHead(ctx -> died(mod, omen, hs, (LivingEntity) ctx.self(), (DamageSource) ctx.arg(0)));
             }
             case DAWN, NOON, DUSK, MIDNIGHT -> {
                 List<Consumer<ServerLevel>> hs = Faithful.list(mod, omen);
@@ -337,7 +358,7 @@ public class Omens {
                             last[0] = now;
                             if (Hours.passed(before, now, mark)) {
                                 ServerLevel overworld = server.overworld();
-                                hs.forEach(h -> h.accept(overworld));
+                                fire(mod, omen, hs, overworld);
                             }
                         });
                 rgct.target("net.minecraft.server.MinecraftServer")
@@ -349,9 +370,63 @@ public class Omens {
                     List<Runnable> hs = Faithful.list(mod, omen);
                     rgct.target("net.minecraft.client.Minecraft")
                             .method("tick", "()V")
-                            .atReturn(self -> hs.forEach(Runnable::run));
+                            .atReturn(self -> {
+                                for (Runnable h : hs) {
+                                    try {
+                                        h.run();
+                                    } catch (RuntimeException | LinkageError e) {
+                                        failed(mod, omen, h, e);
+                                    }
+                                }
+                            });
                 }
             }
+        }
+    }
+
+    /**
+     * Fires a mod's handlers. One that throws is logged, with the mod's name, and the others still
+     * run, and so does the game: a broken handler of one mod mustn't crash the server's tick, kick
+     * a joining player, or silence the next mod's handler of the same omen.
+     */
+    private static <T> void fire(String mod, Omen omen, List<Consumer<T>> hs, T what) {
+        for (Consumer<T> h : hs) {
+            try {
+                h.accept(what);
+            } catch (RuntimeException | LinkageError e) {
+                failed(mod, omen, h, e);
+            }
+        }
+    }
+
+    private static void died(String mod, Omen omen, List<BiConsumer<LivingEntity, DamageSource>> hs, LivingEntity who, DamageSource how) {
+        for (BiConsumer<LivingEntity, DamageSource> h : hs) {
+            try {
+                h.accept(who, how);
+            } catch (RuntimeException | LinkageError e) {
+                failed(mod, omen, h, e);
+            }
+        }
+    }
+
+    /** How often each handler failed: the first few are logged whole, the rest counted. */
+    private static final java.util.Map<Object, int[]> FAILURES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static void failed(String mod, Omen omen, Object handler, Throwable e) {
+        int n = ++FAILURES.computeIfAbsent(handler, h -> new int[1])[0];
+        if (n <= 3) {
+            StringBuilder b = new StringBuilder("MiracleToolChain: ").append(mod).append("'s ").append(omen.method)
+                    .append(" handler threw ").append(e);
+            StackTraceElement[] at = e.getStackTrace();
+            for (int i = 0; i < Math.min(8, at.length); i++) {
+                b.append("\n\tat ").append(at[i]);
+            }
+            if (n == 3) {
+                b.append("\n(its further failures are only counted)");
+            }
+            io.github.hronosin.miracle.Log.error(b.toString());
+        } else if (Integer.bitCount(n) == 1) {
+            io.github.hronosin.miracle.Log.error("MiracleToolChain: " + mod + "'s " + omen.method + " handler has failed " + n + " times");
         }
     }
 

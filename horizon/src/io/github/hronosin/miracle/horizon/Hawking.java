@@ -99,6 +99,7 @@ public final class Hawking {
     // --- the points themselves, for drawing or anything else ---------------------------------
 
     public static List<Vec> circle(Vec center, Vec normal, double radius, int count) {
+        count = Math.max(0, count);
         Vec n = normal.normalize();
         Vec u = (Math.abs(n.y()) < 0.99 ? n.cross(Vec.UP) : n.cross(Vec.EAST)).normalize();
         Vec v = n.cross(u);
@@ -112,6 +113,7 @@ public final class Hawking {
 
     /** A Fibonacci sphere: no poles, no clumps. */
     public static List<Vec> sphere(Vec center, double radius, int count) {
+        count = Math.max(0, count);
         List<Vec> out = new ArrayList<>(count);
         double golden = Math.PI * (3 - Math.sqrt(5));
         for (int i = 0; i < count; i++) {
@@ -124,6 +126,7 @@ public final class Hawking {
     }
 
     public static List<Vec> helix(Vec base, double radius, double height, double turns, int count) {
+        count = Math.max(0, count);
         List<Vec> out = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             double t = count == 1 ? 0 : (double) i / (count - 1);
@@ -133,14 +136,37 @@ public final class Hawking {
         return out;
     }
 
+    /**
+     * The points of {@link #outline(ServerLevel, ParticleOptions, Shape, double)}: a grid of
+     * {@code spacing} (at least 0.05; not a number: nothing) over the shape's bounds, kept where the
+     * inside meets the outside. Like {@link Shape#blocks()}, a grid with more points than a list
+     * can hold, or bounds with no end, is refused ({@code IllegalArgumentException}).
+     */
     public static List<Vec> outline(Shape shape, double spacing) {
         Vec[] b = shape.bounds();
         List<Vec> out = new ArrayList<>();
+        if (Double.isNaN(spacing)) {
+            return out;
+        }
         double s = Math.max(0.05, spacing);
-        for (double x = b[0].x(); x <= b[1].x(); x += s) {
-            for (double y = b[0].y(); y <= b[1].y(); y += s) {
-                for (double z = b[0].z(); z <= b[1].z(); z += s) {
-                    Vec p = new Vec(x, y, z);
+        // counted steps, not a sum: far from the origin, x + s can be x again, and an endless shape never ends
+        double nx = Math.floor((b[1].x() - b[0].x()) / s);
+        double ny = Math.floor((b[1].y() - b[0].y()) / s);
+        double nz = Math.floor((b[1].z() - b[0].z()) / s);
+        if (!(nx >= 0 && ny >= 0 && nz >= 0)) {
+            return out;                     // bounds that aren't numbers, or turned inside out: nothing
+        }
+        double points = (nx + 1) * (ny + 1) * (nz + 1);
+        if (!(points <= Integer.MAX_VALUE)) {
+            throw new IllegalArgumentException("An outline from " + b[0] + " to " + b[1] + " every " + s + " has too many points ("
+                    + (Double.isFinite(points) ? String.format(java.util.Locale.ROOT, "%.3g", points) : "no end") + ").");
+        }
+        for (long i = 0; i <= (long) nx; i++) {
+            double x = b[0].x() + i * s;
+            for (long j = 0; j <= (long) ny; j++) {
+                double y = b[0].y() + j * s;
+                for (long k = 0; k <= (long) nz; k++) {
+                    Vec p = new Vec(x, y, b[0].z() + k * s);
                     if (shape.contains(p) && (!shape.contains(p.add(s, 0, 0)) || !shape.contains(p.add(-s, 0, 0))
                             || !shape.contains(p.add(0, s, 0)) || !shape.contains(p.add(0, -s, 0))
                             || !shape.contains(p.add(0, 0, s)) || !shape.contains(p.add(0, 0, -s)))) {

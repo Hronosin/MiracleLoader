@@ -305,6 +305,11 @@ public final class QuantumFoam {
         /** A point inside a shape, every one as likely as any other; empty if the shape seems empty. */
         public Optional<Vec> inside(Shape shape) {
             Vec[] b = shape.bounds();
+            if (!(b[0].x() <= b[1].x() && b[0].y() <= b[1].y() && b[0].z() <= b[1].z())
+                    || !Double.isFinite(b[1].x() - b[0].x()) || !Double.isFinite(b[1].y() - b[0].y())
+                    || !Double.isFinite(b[1].z() - b[0].z())) {
+                return Optional.empty();   // bounds that aren't numbers, are turned inside out, or have no end
+            }
             for (int i = 0; i < 4096; i++) {
                 Vec p = new Vec(between(b[0].x(), b[1].x()), between(b[0].y(), b[1].y()), between(b[0].z(), b[1].z()));
                 if (shape.contains(p)) {
@@ -343,8 +348,8 @@ public final class QuantumFoam {
 
         /** Rolls inside {@code pool} as often as {@code weight} says. */
         public Pool<T> add(Pool<T> pool, double weight) {
-            if (pool == this) {
-                throw new IllegalArgumentException("A pool can't contain itself.");
+            if (pool == this || pool.reaches(this, new java.util.HashSet<>())) {
+                throw new IllegalArgumentException("A pool can't contain itself, not even through other pools: its rolls would never end.");
             }
             return put(new Entry<>(null, pool, weight));
         }
@@ -352,6 +357,22 @@ public final class QuantumFoam {
         /** Rolling nothing ({@code null}) as often as {@code weight} says. */
         public Pool<T> nothing(double weight) {
             return put(new Entry<>(null, null, weight));
+        }
+
+        /** Whether {@code other} is this pool or inside it, through its pools. */
+        private boolean reaches(Pool<?> other, java.util.Set<Pool<?>> seen) {
+            if (this == other) {
+                return true;
+            }
+            if (!seen.add(this)) {
+                return false;
+            }
+            for (Entry<T> e : entries) {
+                if (e.sub != null && e.sub.reaches(other, seen)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private Pool<T> put(Entry<T> e) {
@@ -571,11 +592,22 @@ public final class QuantumFoam {
 
         /** The long-run hit rate for a step: 1 / (expected tries until a hit). */
         static double rate(double step) {
+            if (step < 1e-5) {
+                // tiny steps (chances below about one in 250): the sum's own asymptotic form, to 1e-9;
+                // summed, it would take millions of terms for every step of the bisection
+                double root = Math.sqrt(Math.PI / (2 * step));
+                return 1 / (root - 1.0 / 3 + root * step / 12);
+            }
             double expected = 0;
             double stillMissing = 1;
             for (int n = 1; stillMissing > 0; n++) {
                 expected += stillMissing;
                 stillMissing *= 1 - Math.min(1, step * n);
+                if (stillMissing < 1e-18 * expected) {
+                    // what's left adds nothing a double can hold; once it's subnormal it may never reach 0 at all
+                    expected += stillMissing;
+                    break;
+                }
             }
             return 1 / expected;
         }

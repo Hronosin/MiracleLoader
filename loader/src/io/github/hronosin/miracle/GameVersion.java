@@ -1,7 +1,6 @@
 package io.github.hronosin.miracle;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
@@ -24,8 +23,8 @@ record GameVersion(String id, boolean obfuscated) {
         String id = System.getProperty("miracle.gameVersion");
         URL versionJson = game.findResource("version.json");
         if (id == null && versionJson != null) {
-            try (InputStream in = versionJson.openStream()) {
-                Matcher m = ID.matcher(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            try {
+                Matcher m = ID.matcher(new String(game.read(versionJson), StandardCharsets.UTF_8));
                 if (m.find()) {
                     id = m.group(1);
                 }

@@ -152,9 +152,10 @@ public final class Ergosphere {
                 if (!a.pulse()) {
                     AURAS.remove(a);
                 }
-            } catch (RuntimeException e) {
+            } catch (Throwable e) {
+                a.stopped = true;
                 AURAS.remove(a);
-                EventHorizon.LOG.accept("an aura failed and was stopped: " + e);
+                EventHorizon.LOG.accept("an aura failed and was stopped: " + Faults.caught(e));
                 e.printStackTrace();
             }
         }

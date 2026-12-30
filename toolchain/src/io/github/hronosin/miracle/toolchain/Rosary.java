@@ -519,7 +519,9 @@ public class Rosary {
          * the initial state (or where its {@link Keeper} says it was).
          */
         public Instance<T, S, E> of(T subject) {
-            Objects.requireNonNull(subject, name + ".of(null): a subject is something (an entity, an object of yours)");
+            if (subject == null) {
+                throw new NullPointerException(name + ".of(null): a subject is something (an entity, an object of yours)");
+            }
             seal();
             Instance<T, S, E> in;
             synchronized (this) {
@@ -631,14 +633,23 @@ public class Rosary {
 
         // --- the description, read (sealed: no more changes, so no locks) ---
 
+        /** The state and the states around it, outermost first. Read only once sealed: kept, one list per state. */
         List<S> path(S state) {
+            List<S> known = paths.get(state);
+            if (known != null) {
+                return known;
+            }
             List<S> p = new ArrayList<>();
             for (S s = state; s != null; s = parents.get(s)) {
                 p.add(s);
             }
             Collections.reverse(p); // outermost first
-            return p;
+            known = List.copyOf(p);
+            paths.putIfAbsent(state, known);
+            return known;
         }
+
+        private final Map<S, List<S>> paths = new java.util.concurrent.ConcurrentHashMap<>();
 
         List<Arc<T, S, E>> arcsFrom(S state) {
             return arcs.getOrDefault(state, List.of());
@@ -826,7 +837,9 @@ public class Rosary {
          * fired from this subject's own hook, and waits its turn).
          */
         public synchronized boolean fire(E event) {
-            Objects.requireNonNull(event, machine.name + ": fire(null)");
+            if (event == null) {
+                throw new NullPointerException(machine.name + ": fire(null)");
+            }
             start();
             if (busy) {
                 waiting.add(() -> handle(event));
@@ -977,7 +990,7 @@ public class Rosary {
             }
             if (arc.stays) {
                 for (Hook<T, S, E> h : arc.doings) {
-                    call(h, m, "doing of " + arc);
+                    call(h, m, "doing of", arc);
                 }
                 version++;
                 if (TRACE) {
@@ -1046,12 +1059,12 @@ public class Rosary {
             for (int level = path.size() - 1; level >= keep; level--) {
                 S leaving = path.get(level);
                 for (Hook<T, S, E> h : machine.exitsOf(leaving)) {
-                    call(h, m, "onExit(" + leaving + ")");
+                    call(h, m, "onExit", leaving);
                 }
             }
             if (arc != null) {
                 for (Hook<T, S, E> h : arc.doings) {
-                    call(h, m, "doing of " + arc);
+                    call(h, m, "doing of", arc);
                 }
             }
             long[] t = new long[target.size()];
@@ -1066,7 +1079,7 @@ public class Rosary {
             for (int level = keep; level < target.size(); level++) {
                 S entering = target.get(level);
                 for (Hook<T, S, E> h : machine.entersOf(entering)) {
-                    call(h, m, "onEnter(" + entering + ")");
+                    call(h, m, "onEnter", entering);
                 }
             }
             moved(m);
@@ -1083,7 +1096,7 @@ public class Rosary {
             }
             for (S entering : path) {
                 for (Hook<T, S, E> h : machine.entersOf(entering)) {
-                    call(h, m, "onEnter(" + entering + ")");
+                    call(h, m, "onEnter", entering);
                 }
             }
             moved(m);
@@ -1118,7 +1131,7 @@ public class Rosary {
             }
             for (S entering : path) {
                 for (Hook<T, S, E> h : machine.entersOf(entering)) {
-                    call(h, m, "onEnter(" + entering + ")");
+                    call(h, m, "onEnter", entering);
                 }
             }
             moved(m);
@@ -1126,17 +1139,19 @@ public class Rosary {
 
         private void moved(Move<S, E> m) {
             for (Hook<T, S, E> h : machine.moveHooks()) {
-                call(h, m, "onMove");
+                call(h, m, "onMove", null);
             }
             for (Hook<T, S, E> h : machine.watchers) {
-                call(h, m, "a binding");
+                call(h, m, "a binding", null);
             }
         }
 
-        private void call(Hook<T, S, E> h, Move<S, E> m, String what) {
+        /** Runs a hook; what it was ({@code kind}, of {@code of}) is only put into words if it throws. */
+        private void call(Hook<T, S, E> h, Move<S, E> m, String kind, Object of) {
             try {
                 h.run(subject, m);
             } catch (RuntimeException e) {
+                String what = of == null ? kind : kind.startsWith("on") ? kind + "(" + of + ")" : kind + " " + of;
                 throw fault(what + " on " + m, e);
             }
         }

@@ -51,9 +51,10 @@ final class Consecrate {
             throw new Miracle.Heresy("which instance? miracle consecrate \"Instance name\" (or --uninstall \"Instance name\")");
         }
         Path instance = findInstance(prism, String.join(" ", args));
-        if (prismRunning()) {
-            throw new Miracle.Heresy("Prism Launcher is running. Close it first: it rewrites mmc-pack.json on exit and would"
-                    + " undo this.");
+        List<String> running = prismRunning();
+        if (!running.isEmpty()) {
+            throw new Miracle.Heresy("Prism Launcher is running (" + String.join(", ", running) + "). Close it first:"
+                    + " it rewrites mmc-pack.json on exit and would undo this.");
         }
         return uninstall ? uninstall(instance) : install(instance, examples);
     }
@@ -290,13 +291,60 @@ final class Consecrate {
         return instance.getFileName().toString();
     }
 
-    /** Whether a Prism Launcher process is running, on any OS (Flatpak's included). */
-    static boolean prismRunning() {
+    /**
+     * The program names that mean Prism Launcher is up: its own binary, and {@code prismrun}, what the Flatpak
+     * runs inside its sandbox (the sandbox's {@code bwrap} is seen from outside, its argument names Prism).
+     * {@code MIRACLE_PRISM_PROCESSES} (comma-separated) replaces the list: tests give a name nothing has, so a
+     * Prism the user has open doesn't change their outcome.
+     */
+    static List<String> prismProcessNames() {
+        String env = System.getenv("MIRACLE_PRISM_PROCESSES");
+        List<String> out = new ArrayList<>();
+        for (String n : (env != null ? env : "prismlauncher,prismrun").split(",")) {
+            if (!n.isBlank()) {
+                out.add(n.strip().toLowerCase(Locale.ROOT));
+            }
+        }
+        return out;
+    }
+
+    /** Prism Launcher's processes, on any OS (Flatpak's included): "name pid" each, none when it's closed. */
+    static List<String> prismRunning() {
         long self = ProcessHandle.current().pid();
-        return ProcessHandle.allProcesses().anyMatch(p -> p.pid() != self && p.info().command()
-                .map(c -> c.substring(Math.max(c.lastIndexOf('/'), c.lastIndexOf('\\')) + 1).toLowerCase(Locale.ROOT)
-                        .startsWith("prismlauncher"))
-                .orElse(false));
+        List<String> names = prismProcessNames();
+        return ProcessHandle.allProcesses().filter(p -> p.pid() != self && isPrism(p.info(), names))
+                .map(p -> p.info().command().map(Consecrate::baseName).orElse("?") + " " + p.pid()).toList();
+    }
+
+    static boolean isPrism(ProcessHandle.Info info, List<String> names) {
+        String command = info.command().map(Consecrate::baseName).orElse("");
+        if (startsWithAny(command, names)) {
+            return true;
+        }
+        // Flatpak's bwrap: "bwrap --args 75 -- prismlauncher"
+        if (command.equals("bwrap") || command.equals("flatpak")) {
+            for (String a : info.arguments().orElse(new String[0])) {
+                if (startsWithAny(baseName(a), names)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean startsWithAny(String s, List<String> names) {
+        for (String n : names) {
+            if (!s.isEmpty() && s.startsWith(n)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The last part of a path, on any OS's separators, lower-cased, without Windows' .exe. */
+    static String baseName(String path) {
+        String b = path.substring(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1).toLowerCase(Locale.ROOT);
+        return b.endsWith(".exe") ? b.substring(0, b.length() - 4) : b;
     }
 
     private static Map<String, Object> map(Object... kv) {

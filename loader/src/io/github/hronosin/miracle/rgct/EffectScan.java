@@ -42,7 +42,6 @@ final class EffectScan {
     private static final String CTX = HookContext.class.getName().replace('.', '/');
     private static final String HERE = Here.class.getName().replace('.', '/');
     private static final String REDIRECT = Redirect.class.getName().replace('.', '/') + "$";
-    private static final int MAX_DEPTH = 4;
 
     private EffectScan() {
     }
@@ -117,7 +116,9 @@ final class EffectScan {
     /** Collects HookContext calls in one method, following calls into the same class. */
     private static boolean walk(ClassLoader loader, String owner, String name, String desc,
                                 Set<Kind> found, Set<String> visited, int depth) throws IOException {
-        if (depth > MAX_DEPTH || !visited.add(owner + "." + name + desc)) {
+        // as deep as the class's own calls go (1.50: four calls down, then "nothing there", so a hook reading
+        // locals five helpers in had none captured); each method once, so a circle ends
+        if (!visited.add(owner + "." + name + desc)) {
             return true;
         }
         byte[] bytes;

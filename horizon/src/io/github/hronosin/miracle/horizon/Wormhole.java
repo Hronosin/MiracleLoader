@@ -162,6 +162,8 @@ public final class Wormhole {
                     fail("it can't be made (" + e + "): a public constructor that takes nothing, please", e);
                 } catch (RuntimeException e) {
                     fail("it threw " + e, e);
+                } catch (Error e) {
+                    fail("it threw " + Faults.caught(e), e);   // an Error of its own (an assertion, a stack overflow) too
                 }
                 return false;
             }

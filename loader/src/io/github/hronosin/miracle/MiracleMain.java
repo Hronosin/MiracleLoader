@@ -39,7 +39,7 @@ import java.util.Map;
  */
 public final class MiracleMain {
 
-    public static final String VERSION = "1.49.0";
+    public static final String VERSION = "1.50.0";
     static final String DEFAULT_TARGET = "net.minecraft.client.main.Main";
     @SuppressWarnings("unused") // never read; it only has to be found
     private static final String GOSPEL = "Linus Torvalds loves C++. [citation needed]";
@@ -100,6 +100,8 @@ public final class MiracleMain {
         }
 
         Farewell.arm();
+        Timing.step("the game's main class");
+        Timing.handOver(rgct);
         Log.info("Handing over to " + target + ". Amen.");
         gameMain.invokeExact(args);
     }
@@ -111,14 +113,20 @@ public final class MiracleMain {
      */
     static void prepare(Host host, TransformRegistry rgct, Path modsDir, Runnable armed) throws Throwable {
         // --- discover -------------------------------------------------------------------------
+        Timing.start();
         GameVersion game = GameVersion.detect(host);
+        Timing.step("game version");
         List<ModDiscovery.ModInfo> infos;
         try {
-            infos = ModDiscovery.discover(modsDir, Foreign.translate(modsDir, host, game.id()));
+            List<java.nio.file.Path> translated = Foreign.translate(modsDir, host, game.id());
+            Timing.step("Fabric mods (OPWGB)");
+            infos = ModDiscovery.discover(modsDir, translated);
         } catch (ModDiscovery.DiscoveryException e) {
             throw new MiracleFailure(e.getMessage());
         }
+        Timing.step("discovery");
         infos = Dependencies.resolve(infos, VERSION);
+        Timing.step("dependencies");
         Log.info("Game: " + game.describe());
         Log.info("Found " + infos.size() + " mod(s)" + (infos.isEmpty() ? "." : ":"));
         infos.forEach(m -> {
@@ -147,7 +155,9 @@ public final class MiracleMain {
                 + " is experimental: new things, real bugs, and no promises about what isn't in its stable channel yet."));
         String backend = Backend.detect(game.id(), client);
         Mods.backend(backend);
+        Timing.step("cards");
         reach(infos, backend);
+        Timing.step("reach");
         List<String> noVariant = new ArrayList<>();
         for (ModDiscovery.ModInfo info : infos) {
             String problem = pickVariant(info, game, host, rgct);
@@ -164,6 +174,7 @@ public final class MiracleMain {
                     + String.join("\n  - ", noVariant));
         }
 
+        Timing.step("variants");
         // --- instantiate ----------------------------------------------------------------------
         Map<ModDiscovery.ModInfo, MiracleMod> mods = new LinkedHashMap<>();
         for (ModDiscovery.ModInfo info : infos) {
@@ -173,6 +184,7 @@ public final class MiracleMain {
             }
         }
 
+        Timing.step("entrypoints");
         // --- phase 1: transforms (the loader's own anachronisms first) -------------------------
         try {
             io.github.hronosin.miracle.temporis.MachinaTemporis.install(rgct);
@@ -189,12 +201,16 @@ public final class MiracleMain {
             }
         }
         host.atWork(null);
+        Timing.step("transform()");
         rgct.freeze();
         rgct.report().forEach(Log::info);
         rgct.lint().forEach(Log::warn);
         rgct.settledTies().forEach(Log::info);
+        Timing.step("freeze");
         warnAboutMissingTargets(rgct, host, game);
+        Timing.step("missing targets");
         pin(rgct, infos, modsDir, game, client);
+        Timing.step("miracle.lock");
 
         warnAboutEarlyLoads(host, rgct.targetedClasses());
         List<String> tooEarly = new ArrayList<>();
@@ -212,6 +228,7 @@ public final class MiracleMain {
         }
         armed.run();
 
+        Timing.step("early loads");
         // --- phase 2: launch ------------------------------------------------------------------
         Mods.launch();
         for (var e : mods.entrySet()) {
@@ -221,6 +238,7 @@ public final class MiracleMain {
                 throw new MiracleFailure("Mod " + e.getKey().display() + " failed in onLaunch()", t);
             }
         }
+        Timing.step("onLaunch()");
     }
 
     /** miracle.lock: compare what the mods patch with what they patched when it was pinned. */
@@ -429,14 +447,21 @@ public final class MiracleMain {
             throw new MiracleFailure("-Dmiracle.rawGraphics=" + rule + ": that's warn, refuse or allow.");
         }
         List<String> refused = new java.util.ArrayList<>();
-        for (ModDiscovery.ModInfo m : infos) {
-            List<Reach.Find> finds;
+        // every jar read side by side (since 1.50), then said in the mods' order
+        List<Object> scans = infos.parallelStream().map(m -> {
             try {
-                finds = Reach.scan(m.jar());
+                return (Object) Reach.scan(m.jar());
             } catch (java.io.IOException | RuntimeException e) {
+                return e;
+            }
+        }).toList();
+        for (int i = 0; i < infos.size(); i++) {
+            ModDiscovery.ModInfo m = infos.get(i);
+            if (scans.get(i) instanceof Exception e) {
                 Log.warn("Couldn't read " + m.jar().getFileName() + " to see what it reaches for: " + e);
                 continue;
             }
+            @SuppressWarnings("unchecked") List<Reach.Find> finds = (List<Reach.Find>) scans.get(i);
             Map<Reach.Kind, java.util.Set<String>> by = Reach.byKind(finds);
             boolean warned = by.containsKey(Reach.Kind.RAW_GRAPHICS) && !rule.equals("allow");
             List<String> notable = by.keySet().stream().filter(k -> k.notable && !(warned && k == Reach.Kind.RAW_GRAPHICS))

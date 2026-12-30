@@ -1095,6 +1095,31 @@ public final class TransformRegistry {
      * the input array unchanged when there was nothing to do.
      */
     public byte[] transform(String className, byte[] bytes, ClassLoader resolverLoader) {
+        long start = System.nanoTime();
+        byte[] out = null;
+        try {
+            out = transformClass(className, bytes, resolverLoader);
+            return out;
+        } finally {
+            timingNanos.add(System.nanoTime() - start);
+            timingClasses.increment();
+            if (out != null && out != bytes) {
+                timingPatched.increment();
+            }
+        }
+    }
+
+    private final java.util.concurrent.atomic.LongAdder timingNanos = new java.util.concurrent.atomic.LongAdder();
+    private final java.util.concurrent.atomic.LongAdder timingClasses = new java.util.concurrent.atomic.LongAdder();
+    private final java.util.concurrent.atomic.LongAdder timingPatched = new java.util.concurrent.atomic.LongAdder();
+
+    /** For -Dmiracle.timing (since 1.50): the classes seen, those patched, and the time all of it took. */
+    public String timing() {
+        return "RGCT saw " + timingClasses.sum() + " classes, patched " + timingPatched.sum() + ", in "
+                + timingNanos.sum() / 1_000_000 + " ms (all threads together)";
+    }
+
+    private byte[] transformClass(String className, byte[] bytes, ClassLoader resolverLoader) {
         bytes = Shapes.unlink(bytes, resolverLoader);
         ClassPatches patches = byClass.get(className);
         List<MacroPatch> covering = macrosCovering(className);

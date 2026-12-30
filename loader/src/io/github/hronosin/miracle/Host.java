@@ -17,6 +17,13 @@ interface Host {
     /** A resource of the game or a mod (version.json, a class file), or null. */
     URL findResource(String name);
 
+    /** A resource's bytes ({@link #findResource}'s URL), read as cheaply as the host can (since 1.50). */
+    default byte[] read(URL url) throws IOException {
+        try (java.io.InputStream in = url.openStream()) {
+            return in.readAllBytes();
+        }
+    }
+
     /** Puts a mod jar where its classes can be loaded. */
     void addMod(Path jar) throws IOException;
 

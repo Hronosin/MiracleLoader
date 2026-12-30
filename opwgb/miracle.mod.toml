@@ -1,6 +1,6 @@
 id = "opwgb"
 name = "OPWGB: Old Problems Will Go Back"
-version = "1.15.1"
+version = "1.16.0"
 authors = ["Hronosin"]
 icon = "icon.png"
 description = "Runs Fabric mods on MiracleLoader: translates each once (its mixins to RGCT patches) and stands in for Fabric Loader and Mixin."

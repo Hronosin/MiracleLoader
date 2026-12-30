@@ -59,13 +59,14 @@ final class Foreign {
         List<Path> foreign = new ArrayList<>();
         Path opwgb = null;
         Path embroidery = null;             // Fabric API's stand-ins: the translator sees what they bring
-        try (Stream<Path> s = Files.list(modsDir)) {
-            for (Path jar : s.filter(p -> p.getFileName().toString().endsWith(".jar")).sorted().toList()) {
-                if (isForeign(jar)) {
-                    foreign.add(jar);
-                } else if (opwgb == null && OPWGB.equals(idOf(jar))) {
+        for (Path jar : ModDiscovery.jarsIn(modsDir, false)) {
+            if (isForeign(jar)) {
+                foreign.add(jar);
+            } else {
+                String id = idOf(jar);
+                if (opwgb == null && OPWGB.equals(id)) {
                     opwgb = jar;
-                } else if (embroidery == null && EMBROIDERY.equals(idOf(jar))) {
+                } else if (embroidery == null && EMBROIDERY.equals(id)) {
                     embroidery = jar;
                 }
             }
@@ -83,8 +84,9 @@ final class Foreign {
 
         Path cache = modsDir.toAbsolutePath().normalize().resolveSibling(".miracle").resolve("translated");
         Files.createDirectories(cache);
-        String opwgbHash = hash(Files.readAllBytes(opwgb)).substring(0, 8)
-                + (embroidery == null ? "" : hash(Files.readAllBytes(embroidery)).substring(0, 4));
+        // the loader's own RGCT judges what translates (since 1.40), so a newer loader makes its refusals again (1.50)
+        String opwgbHash = hashOf(opwgb).substring(0, 8)
+                + (embroidery == null ? "" : hashOf(embroidery).substring(0, 4)) + loaderStamp();
         Function<String, byte[]> game = name -> bytes(host, name);
         List<Path> out = new ArrayList<>();
         List<String> refused = new ArrayList<>();
@@ -221,7 +223,7 @@ final class Foreign {
         /** The translated jar, or null when it can't be ({@link #why}). */
         Path run(ClassLoader isolated, Path jar, String seen) throws IOException {
             String base = jar.getFileName().toString().replaceFirst("\\.jar$", "");
-            String key = base + "-" + hash(Files.readAllBytes(jar)).substring(0, 12) + "-" + seen + "-" + gameId.replaceAll("[^A-Za-z0-9._-]", "_");
+            String key = base + "-" + hashOf(jar).substring(0, 12) + "-" + seen + "-" + gameId.replaceAll("[^A-Za-z0-9._-]", "_");
             Path done = cache.resolve(key + ".jar");
             Path why = cache.resolve(key + ".why.txt");
             Path sees = cache.resolve(key + ".sees.txt");
@@ -249,21 +251,28 @@ final class Foreign {
                 }
                 Log.info("OPWGB: translating " + jar.getFileName() + " (once; then it waits in " + cache + ")");
                 String problems;
+                // made under another name, and named the cache's only once what it saw is written too (1.50): a start
+                // stopped halfway leaves nothing that looks finished, and no translation without its .sees.txt
+                Path part = cache.resolve(key + ".part");
                 try {
-                    problems = (String) translate.invoke(null, jar, done, game);
+                    problems = (String) translate.invoke(null, jar, part, game);
                 } catch (ReflectiveOperationException e) {
                     Throwable cause = e.getCause() != null ? e.getCause() : e;
                     throw new MiracleFailure("OPWGB failed translating " + jar.getFileName(), cause);
-                }
-                if (problems != null) {
-                    Files.writeString(why, problems + "\n", StandardCharsets.UTF_8);
                 }
                 Files.deleteIfExists(sees);
                 if (!hits.isEmpty() || !misses.isEmpty()) {
                     List<String> lines = new ArrayList<>();
                     hits.forEach(h -> lines.add("hit " + h));
                     misses.forEach(m -> lines.add("miss " + m));
-                    Files.write(sees, lines, StandardCharsets.UTF_8);
+                    settle(sees, String.join("\n", lines) + "\n");
+                }
+                if (problems != null) {
+                    Files.deleteIfExists(part);
+                    settle(why, problems + "\n");
+                } else if (Files.isRegularFile(part)) {
+                    Files.move(part, done, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                            java.nio.file.StandardCopyOption.ATOMIC_MOVE);
                 }
             }
             if (Files.isRegularFile(done)) {
@@ -299,7 +308,7 @@ final class Foreign {
 
         Others(List<Path> jars) throws IOException {
             for (Path jar : jars) {
-                hashes.put(jar, hash(Files.readAllBytes(jar)).substring(0, 12));
+                hashes.put(jar, hashOf(jar).substring(0, 12));
                 try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(jar.toFile())) {
                     z.stream().map(java.util.zip.ZipEntry::getName)
                             .filter(n -> n.endsWith(".class") && !n.startsWith("META-INF/") && !n.endsWith("module-info.class"))
@@ -421,17 +430,60 @@ final class Foreign {
     /** A class's bytes, by internal name: the game's and its libraries', else the JDK's. */
     private static byte[] bytes(Host host, String name) {
         URL url = host.findResource(name + ".class");
+        boolean game = url != null;
         if (url == null) {
             url = ClassLoader.getSystemResource(name + ".class");
         }
         if (url == null) {
             return null;
         }
-        try (InputStream in = url.openStream()) {
-            return in.readAllBytes();
+        try {
+            if (game) {
+                return host.read(url);
+            }
+            try (InputStream in = url.openStream()) {
+                return in.readAllBytes();
+            }
         } catch (IOException e) {
             return null;
         }
+    }
+
+    /** Written beside, then moved in place: a reader sees the old file or the whole new one. */
+    private static void settle(Path file, String text) throws IOException {
+        Path tmp = file.resolveSibling(file.getFileName() + ".part");
+        Files.writeString(tmp, text, StandardCharsets.UTF_8);
+        Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    /** Each jar's SHA-256, read once a start (1.50: it was read twice, for the key and for what others see). */
+    private static final Map<String, String> HASHES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static String hashOf(Path jar) throws IOException {
+        Path p = jar.toAbsolutePath().normalize();
+        String key = p + "|" + Files.size(p) + "|" + Files.getLastModifiedTime(p).toMillis();
+        String h = HASHES.get(key);
+        if (h == null) {
+            h = hash(Files.readAllBytes(p));
+            HASHES.put(key, h);
+        }
+        return h;
+    }
+
+    /** Four hex digits of the loader's own jar (of its version, run from classes). */
+    static String loaderStamp() {
+        try {
+            java.security.CodeSource own = Foreign.class.getProtectionDomain().getCodeSource();
+            if (own != null) {
+                Path p = Path.of(own.getLocation().toURI());
+                if (Files.isRegularFile(p)) {
+                    return hashOf(p).substring(0, 4);
+                }
+            }
+        } catch (IOException | java.net.URISyntaxException | RuntimeException e) {
+            // fall back to the version
+        }
+        return hash(MiracleMain.VERSION.getBytes(StandardCharsets.UTF_8)).substring(0, 4);
     }
 
     private static String hash(byte[] bytes) {

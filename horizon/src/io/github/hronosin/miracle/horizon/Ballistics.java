@@ -82,36 +82,90 @@ public final class Ballistics {
     }
 
     /**
-     * A velocity of at most {@code speed} blocks per tick that lands on {@code to}, if it can reach
-     * within 400 ticks: the flat shot, or with {@code high} the lob. Empty if it's out of range.
+     * A velocity of at most {@code speed} blocks per tick that lands on {@code to}: the flat shot, or
+     * with {@code high} the lob. Empty if it's out of range. (Before Event Horizon 1.2, only flights
+     * of up to 400 ticks were looked at; now any flight is, up to an hour of them.)
      */
     public static Optional<Vec> aim(Vec from, Vec to, double speed, Body body, boolean high) {
+        if (!(speed >= 0)) {
+            return Optional.empty();
+        }
+        Vec d = to.sub(from);
+        Flight f = new Flight(body);
         Vec best = null;
-        for (int n = 1; n <= 400; n++) {
-            Vec v = inTicks(from, to, n, body);
-            if (v.length() <= speed) {
+        double last = Double.POSITIVE_INFINITY;
+        int rising = 0;
+        for (int n = 1; n <= LONGEST; n++) {
+            f.step();
+            Vec v = f.velocity(d);
+            double need = v.length();
+            if (need <= speed) {
                 best = v;
                 if (!high) {
                     return Optional.of(v);
                 }
             } else if (best != null) {
                 break;
+            } else if (need > last) {
+                // the speed it takes falls, then rises for good (gravity wins): past the lowest, out of range
+                if (++rising >= 32) {
+                    break;
+                }
+            } else {
+                rising = 0;
             }
+            last = need;
         }
         return Optional.ofNullable(best);
     }
 
     /** How high above its start something launched straight up at {@code vy} gets. */
     public static double apex(double vy, Body body) {
+        Flight f = new Flight(body);
         double best = 0;
-        for (int n = 1; n <= 400; n++) {
-            double[] up = body.up(n);
-            double y = vy * up[0] - up[1] * body.gravity();
-            if (y < best) {
+        for (int n = 1; n <= LONGEST; n++) {
+            f.step();
+            double y = vy * f.a - f.b * body.gravity();
+            if (!(y >= best)) {
                 break;
             }
             best = y;
         }
         return best;
+    }
+
+    /** The longest flight {@link #aim} and {@link #apex} look at: an hour of ticks. */
+    static final int LONGEST = 72_000;
+
+    /**
+     * {@link Body#side(int)} and {@link Body#up(int)}, one tick further each {@link #step()}: the
+     * same sums in the same order, so a flight of n ticks costs n steps, not n squared.
+     */
+    private static final class Flight {
+        private final Body body;
+        double side;
+        double a;
+        double b;
+        private double kSide = 1;
+        private double kUp = 1;
+        private double g;
+
+        Flight(Body body) {
+            this.body = body;
+        }
+
+        void step() {
+            side += kSide;
+            kSide *= body.dragSide;
+            a += kUp;
+            b += g;
+            kUp *= body.dragUp;
+            g = body.gravityFirst ? (g + 1) * body.dragUp : g * body.dragUp + 1;
+        }
+
+        /** {@link #inTicks} for the ticks stepped so far. */
+        Vec velocity(Vec d) {
+            return new Vec(d.x() / side, (d.y() + b * body.gravity()) / a, d.z() / side);
+        }
     }
 }

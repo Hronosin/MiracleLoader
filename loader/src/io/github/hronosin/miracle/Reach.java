@@ -66,8 +66,9 @@ public final class Reach {
 
     /** Everything a jar's classes reach for, each (kind, class, thing) once. */
     public static List<Find> scan(Path jar) throws IOException {
-        Set<Find> out = new LinkedHashSet<>();
-        try (JarFile jf = new JarFile(jar.toFile())) {
+        // read in order, parsed side by side (since 1.50: a start with Sodium and Iris spent half a second here)
+        List<byte[]> classes = new ArrayList<>();
+        try (JarFile jf = new JarFile(jar.toFile(), false)) {
             for (JarEntry e : Collections.list(jf.entries())) {
                 String n = e.getName();
                 if (!n.endsWith(".class") || n.endsWith("module-info.class")
@@ -75,12 +76,18 @@ public final class Reach {
                     continue;
                 }
                 try (InputStream in = jf.getInputStream(e)) {
-                    out.addAll(scanClass(in.readAllBytes()));
-                } catch (IllegalArgumentException broken) {
-                    // not a class file we can read; the loader will say so if it matters
+                    classes.add(in.readAllBytes());
                 }
             }
         }
+        Set<Find> out = new LinkedHashSet<>();
+        (classes.size() > 64 ? classes.parallelStream() : classes.stream()).map(b -> {
+            try {
+                return scanClass(b);
+            } catch (IllegalArgumentException broken) {
+                return List.<Find>of();     // not a class file we can read; the loader will say so if it matters
+            }
+        }).toList().forEach(out::addAll);
         return new ArrayList<>(out);
     }
 

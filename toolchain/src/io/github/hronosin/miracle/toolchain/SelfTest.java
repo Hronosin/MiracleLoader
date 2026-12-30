@@ -74,12 +74,110 @@ final class SelfTest {
         check("a replayed batch is heresy", inq.examine(3, 12, 4).getFirst().contains("where #4 was due"));
         check("a skipped number is heresy", inq.examine(9, 13, 4).getFirst().contains("batch #9 where #4 was due"));
         check("a forged number doesn't derail the honest count", inq.examine(4, 14, 4).isEmpty());
+        // 1.50: a client catching up after a hitch (ten ticks in a few milliseconds), or a network that
+        // held packets back, sends more than 4 in one tick and is honest; a sustained flood is not.
+        Inquisition hitch = new Inquisition();
+        boolean calm = true;
+        for (int i = 1; i <= 12; i++) {
+            calm &= hitch.examine(i, 7, 4).isEmpty();
+        }
+        check("a hitch's catch-up in one tick isn't heresy (1.50)", calm);
         Inquisition flood = new Inquisition();
         List<String> last = List.of();
-        for (int i = 1; i <= 5; i++) {
-            last = flood.examine(i, 7, 4);
+        int firstSin = 0;
+        for (int i = 1; i <= 200 && firstSin == 0; i++) {
+            last = flood.examine(i, 7 + i / 10, 4);   // ten a tick, for twenty ticks
+            firstSin = last.isEmpty() ? 0 : i;
         }
-        check("a flood in one tick is heresy", last.size() == 1 && last.getFirst().contains("5 batches in one tick"));
+        check("a flood is heresy, after a second's allowance", firstSin > 80 && firstSin < 160 && last.size() == 1
+                && last.getFirst().contains("more than 4 batches a tick for a second"));
+        Inquisition steady = new Inquisition();
+        boolean steadyCalm = true;
+        for (int i = 1; i <= 2000; i++) {
+            steadyCalm &= steady.examine(i, i / 4, 4).isEmpty();   // four a tick, for 500 ticks
+        }
+        check("four a tick for ever is honest", steadyCalm);
+
+        // The client's pace: two batches a tick by the clock, whatever its ticks do.
+        Litany.Pace pace = new Litany.Pace(2);
+        int burst = 0;
+        long t0 = 1_000_000_000L;
+        for (int i = 0; i < 10; i++) {           // ten ticks in a millisecond: a hitch's catch-up
+            int n = Math.min(pace.allowed(t0 + i * 100_000L), 1);
+            pace.spend(n);
+            burst += n;
+        }
+        int afterTick = pace.allowed(t0 + 50_000_000L + 1_000_000L);
+        check("a client's catch-up goes as two batches, not ten (1.50)", burst == 2 && afterTick == 2);
+
+        // Big messages: pieces, and a Mosaic that glues them, within its limit.
+        byte[] bigBody = new byte[100_000];
+        for (int i = 0; i < bigBody.length; i++) {
+            bigBody[i] = (byte) (i * 7 + (i >> 9));
+        }
+        byte[] bigFramed = Litany.frame(Telepathy.hash("test:big"), bigBody);
+        List<byte[]> pieces = Litany.pieces(bigFramed, 32_000);
+        boolean fit = pieces.stream().allMatch(p -> p.length <= 32_000 - 16);
+        List<byte[]> pieceBatches = Litany.batches(new ArrayList<>(pieces), new long[] {0}, 32_000);
+        Litany.Mosaic mosaic = new Litany.Mosaic(1 << 20);
+        byte[] glued = null;
+        int fed = 0;
+        for (byte[] pb : pieceBatches) {
+            for (Litany.Message m : Litany.parse(pb).messages()) {
+                fed++;
+                byte[] whole = m.hash() == Litany.PIECE ? mosaic.add(m.body()) : null;
+                glued = whole != null ? whole : glued;
+            }
+        }
+        Litany.Message whole = glued == null ? null : Litany.parseOne(glued);
+        check("a big message goes in pieces that each fit a packet, and comes back whole (1.50)", fit && pieces.size() == 4
+                && pieceBatches.size() == 4 && fed == 4 && whole != null && whole.hash() == Telepathy.hash("test:big")
+                && Arrays.equals(whole.body(), bigBody) && mosaic.holding() == 0);
+        check("a small message isn't cut", Litany.pieces(Litany.frame(1, new byte[10]), 32_000).size() == 1);
+        check("pieces claiming more than the limit are refused before anything is kept",
+                throwsWith(() -> new Litany.Mosaic(50_000).add(pieceBody(Litany.pieces(bigFramed, 32_000).getFirst())),
+                        "above the limit of 50000"));
+        Litany.Mosaic liar = new Litany.Mosaic(1 << 20);
+        liar.add(pieceBody(pieces.get(0)));
+        check("pieces of more than was claimed are refused", throwsWith(() -> {
+            liar.add(pieceBody(pieces.get(1)));
+            liar.add(pieceBody(pieces.get(2)));
+            liar.add(pieceBody(pieces.get(2)));   // one too many: past what was claimed
+            liar.add(pieceBody(pieces.get(3)));
+        }, "more than the") && liar.holding() == 0);
+        check("a piece out of nowhere is refused", throwsWith(() -> new Litany.Mosaic(1 << 20).add(pieceBody(pieces.get(2))),
+                "never began"));
+        Litany.Mosaic twice = new Litany.Mosaic(1 << 20);
+        twice.add(pieceBody(pieces.get(0)));
+        check("a second message mid-first is refused", throwsWith(() -> twice.add(pieceBody(pieces.get(0))), "before the last one ended"));
+        check("a piece's channel isn't a mod's", throwsWith(() -> Telepathy.channel("miracle:piece"), "the library's own"));
+
+        // The server's outboxes (1.50): nobody, players who left, a send that throws.
+        Postbox<String> box = new Postbox<>(32_000);
+        List<String> sentTo = new ArrayList<>();
+        List<String> failedFor = new ArrayList<>();
+        java.util.Set<String> there = new java.util.HashSet<>(List.of("ann", "bob", "cid"));
+        boolean nobody = !box.post(null, List.of(Litany.frame(1, new byte[3]))) && !box.post(null, Litany.frame(1, new byte[3]));
+        box.post("ann", List.of(Litany.frame(1, new byte[3])));
+        box.post("bob", List.of(Litany.frame(1, new byte[3])));
+        box.post("cid", List.of(Litany.frame(1, new byte[3])));
+        box.post("dan", List.of(Litany.frame(1, new byte[3])));   // left before the tick ended
+        int n = box.drain(there::contains, (p, bytes) -> {
+            if (p.equals("bob")) {
+                throw new IllegalStateException("bob's connection broke");
+            }
+            sentTo.add(p);
+        }, (p, ex) -> failedFor.add(p + ": " + ex.getMessage()));
+        check("nobody (null) gets nothing, and the caller knows (1.50)", nobody);
+        check("a player who left is skipped and forgotten, the rest get theirs (1.50)", n == 2
+                && new java.util.HashSet<>(sentTo).equals(java.util.Set.of("ann", "cid")));
+        check("one player's failed send is theirs alone, and reported (1.50)", failedFor.equals(List.of("bob: bob's connection broke")));
+        box.post("ann", List.of(Litany.frame(1, new byte[3])));
+        box.forget("ann");
+        int afterLeave = box.drain(p -> true, (p, bytes) -> sentTo.add("late " + p), (p, ex) -> { });
+        check("a player's outbox goes when they leave (1.50)", afterLeave == 0 && box.size() == 1);   // cid's, empty
+        box.clear();
+        check("the server's stop empties every outbox", box.size() == 0);
 
         check("key names", Gestures.keyName("g").equals("key.keyboard.g") && Gestures.keyName("F6").equals("key.keyboard.f6")
                 && Gestures.keyName("KP_5").equals("key.keyboard.keypad.5") && Gestures.keyName("left alt").equals("key.keyboard.left.alt")
@@ -575,6 +673,11 @@ final class SelfTest {
         } else {
             failed++;
         }
+    }
+
+    /** A framed piece's body: what the Mosaic takes. */
+    private static byte[] pieceBody(byte[] framedPiece) {
+        return Litany.parseOne(framedPiece).body();
     }
 
     static boolean throwsWith(Runnable r, String needle) {

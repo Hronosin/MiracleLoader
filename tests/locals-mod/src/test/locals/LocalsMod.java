@@ -11,6 +11,30 @@ import java.io.PrintStream;
 /** Locals: by name, by type and number, in scope or not, at calls and returns; and a hook RGCT can't see read them. */
 public final class LocalsMod implements MiracleMod {
 
+    private static void deep1(HookContext ctx) {
+        deep2(ctx);
+    }
+
+    private static void deep2(HookContext ctx) {
+        deep3(ctx);
+    }
+
+    private static void deep3(HookContext ctx) {
+        deep4(ctx);
+    }
+
+    private static void deep4(HookContext ctx) {
+        deep5(ctx);
+    }
+
+    private static void deep5(HookContext ctx) {
+        deep6(ctx);
+    }
+
+    private static void deep6(HookContext ctx) {
+        System.out.println("[locals] deep: before=" + ctx.local("before"));
+    }
+
     @Override
     public void transform(Rgct rgct) {
         Rgct.Call println = Rgct.call((Redirect.Do2<PrintStream, String>) PrintStream::println);
@@ -34,6 +58,7 @@ public final class LocalsMod implements MiracleMod {
                 .interceptCall(println, 1, ctx -> System.out.println("[locals] ratio=" + ctx.local(double.class)))
                 .interceptReturn(ctx -> System.out.println("[locals] at return: " + ctx.localNames()
                         + ", returns " + ctx.returnValue()))
+                .interceptCall(Rgct.call("java.lang.Math", "min", "(II)I"), ctx -> deep1(ctx))   // (1.50) six calls down, alone there
                 .and()
                 .method("move")
                 .interceptReturn(ctx -> Elsewhere.read(ctx));       // a lambda calling into another class: not followed

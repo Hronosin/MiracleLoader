@@ -195,6 +195,31 @@ run_with dupe "$M/hello-mod.jar" build/hello-copy.jar
 expect_code dupe 1
 expect dupe "Two mods claim the id 'hello-mod'"
 
+# --- what else lies in a mods folder (1.50) ---------------------------------------------------
+# a broken download: named, with what to do, not a bare ZipException; macOS's ._ twin: skipped; .JAR: a jar;
+# a link to nothing: said and skipped; a name the system's encoding can't open: named, with "rename it"
+printf 'not a zip at all' > build/broken-mod.jar
+run_with broken-jar "$M/hello-mod.jar" build/broken-mod.jar
+expect_code broken-jar 1
+expect broken-jar "broken-mod.jar isn't a readable jar ("
+expect broken-jar "Download it again, or take it out of mods/."
+expect_not broken-jar "at java.base"
+run_with odd-names "$M/hello-mod.jar"
+D="$ROOT/build/test-runs/odd-names/mods"
+printf 'AppleDouble' > "$D/._hello-mod.jar" && mv "$D/hello-mod.jar" "$D/Hello-Mod.JAR"
+ln -s "$D/gone.jar" "$D/dangling.jar"
+rerun odd-names
+expect_code odd-names 0
+expect odd-names "._hello-mod.jar is a hidden file (macOS leaves ._ ones beside copied jars): skipping it."
+expect odd-names "dangling.jar is a link to nothing ("
+expect odd-names "  - Hello Mod (hello-mod 0.1.0)"
+expect odd-names "[FakeMinecraft] starting"
+rm -f "$D/._hello-mod.jar" "$D/dangling.jar" && cp "$M/hello-mod.jar" "$D/$(printf 'caf\xe9-mod.jar')"   # Latin-1, not UTF-8
+rerun odd-names
+expect_code odd-names-encoding 1
+expect odd-names-encoding "its name doesn't fit this system's character encoding"
+expect odd-names-encoding "Rename it with plain letters."
+
 # --- vanilla values of the methods intercept-mod changes -------------------------------------
 run_with vanilla2
 expect vanilla2 "jumpPower=0.42"
@@ -1165,7 +1190,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.49.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.50.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1368,6 +1393,7 @@ expect locals "[locals] ratio=1.0"                                     # only in
 expect locals "[locals] at return: [amount: int, before: int, after: int, note: String], returns 20"
 expect locals "Player#move(JDZC)D: no locals here (asked for result). Either the method has no local variable table, or RGCT didn't see this hook read locals"
 expect locals "[FakeMinecraft] healed=20"
+expect locals "[locals] deep: before=15"                               # read six helper calls down (1.50)
 out="$(grep "\[locals\] amount=\|Steve heals 5:\|\[locals\] ratio\|full, ratio" <<< "$out" | tr '\n' '|')"
 expect locals-order "[locals] amount=5 before=15 after=20 note=Steve heals 5|[FakeMinecraft] Steve heals 5: 15 -> 20|[locals] ratio=1.0|[FakeMinecraft] full, ratio 1.0|"
 
@@ -1802,10 +1828,21 @@ expect opwgb-shelf "count(Ljava/lang/String;)Ljava/lang/String; wrapMethod      
 # static @Redirect then @ModifyReturnValue
 expect opwgb-shelf "[FakeMinecraft] shelf=apple#0@alex,cake#2@alex weight=600 label=shelf of [alex+alex] sound=squeak x102 biggest=30 shout=ALEX4!"
 expect_not opwgb-shelf "SPOILED"                                                                # left out by its plugin
+expect_not opwgb-shelf "is called through a method handle"                                         # each handler a class of its own (1.50)
 rerun opwgb-shelf
 expect_code opwgb-shelf-again 0
 expect_not opwgb-shelf-again "OPWGB: translating"                                               # translated once
 expect opwgb-shelf-again "sound=squeak x102 biggest=30 shout=ALEX4!"
+# (1.50) another loader, the same jars: the loader's RGCT judges what translates, so it's translated again
+cp "$ROOT/build/miracle-loader.jar" "$ROOT/build/loader-other.jar"
+(cd "$ROOT/build/test-runs/opwgb-shelf" && echo "another build" > other-build.txt && "$JARTOOL" uf "$ROOT/build/loader-other.jar" other-build.txt)
+out="$(cd "$ROOT/build/test-runs/opwgb-shelf" && "$JAVA" -cp "$ROOT/build/loader-other.jar:$ROOT/build/fake-minecraft.jar" \
+    io.github.hronosin.miracle.MiracleMain --username Steve 2>&1)"; code=$?
+expect_code opwgb-shelf-other-loader 0
+expect opwgb-shelf-other-loader "OPWGB: translating fabric-shelf"
+expect opwgb-shelf-other-loader "sound=squeak x102 biggest=30 shout=ALEX4!"
+out="$(ls "$ROOT/build/test-runs/opwgb-shelf/.miracle/translated")"
+expect_not opwgb-shelf-no-parts ".part"
 
 # What Iris and Sodium Extra ask of Mixin (1.43), each on the game's rack or jam: an enum mixin's constant (extend-enum),
 # a call and a method of ten values, the value returned with the method's argument, an injection at a super call, at a
@@ -2140,6 +2177,23 @@ expect provides "[old-friend] order: [z-new-name, dep-lib, a-old-friend]"
 expect provides "[old-friend] old-name is z-new-name, dep-lib is dep-lib, loaded true false, I need [z-new-name, dep-lib]"
 run_with provides-none "$T/old-friend.jar" "$T/dep-lib.jar"
 expect provides-none "a-old-friend needs old-name >= 1.5, which is not in the mods folder."
+# (1.50) two mods providing one id: said, the first answers; a mod needing what it provides itself: said so
+lib_jar() {   # lib_jar <id> <toml lines...>: a library jar with that miracle.mod.toml
+    local id="$1"; shift; rm -rf "build/libjar/$id" && mkdir -p "build/libjar/$id"
+    printf 'id = "%s"\nlibrary = true\n' "$id" > "build/libjar/$id/miracle.mod.toml"
+    printf '%s\n' "$@" >> "build/libjar/$id/miracle.mod.toml"
+    "$JARTOOL" cfM "build/libjar/$id.jar" -C "build/libjar/$id" .
+}
+lib_jar stand-a 'provides = ["shared-name"]'
+lib_jar stand-b 'provides = ["shared-name"]'
+run_with provides-twice build/libjar/stand-a.jar build/libjar/stand-b.jar
+expect_code provides-twice 0
+expect provides-twice "stand-a and stand-b both provide 'shared-name': stand-a answers to it (the first by id)."
+lib_jar self-stand 'provides = ["other-self"]' 'depends = ["other-self"]'
+run_with provides-self build/libjar/self-stand.jar
+expect_code provides-self 1
+expect provides-self "self-stand depends on other-self, which it provides itself: it depends on itself."
+expect_not provides-self "in a circle"
 
 # --- entangles: soft dependencies -------------------------------------------------------------
 run_with entangles "$T/entangler.jar" "$T/z-partner.jar" "$T/y-old.jar" "$T/w-needy.jar"
@@ -2240,6 +2294,12 @@ expect lock-strict "chaos-mod 0.1.0 (gone)"
 expect lock-strict "miracle.lock is strict (-Dmiracle.lock=strict), so nothing starts"
 out="$(cat "$LOCK_DIR/miracle.lock")"
 expect lock-strict-keeps "mod chaos-mod 0.1.0"
+# (1.50) a lock checked out with \r\n (git on Windows): still the same game, so strict still refuses
+sed -i 's/$/\r/' "$LOCK_DIR/miracle.lock"
+JAVA_OPTS=-Dmiracle.lock=strict run_in "$LOCK_DIR" "$M/hello-mod.jar"
+expect_code lock-crlf-strict 1
+expect lock-crlf-strict "chaos-mod 0.1.0 (gone)"
+expect_not lock-crlf-strict "Other game, other names"
 JAVA_OPTS=-Dmiracle.lock=off run_in "$LOCK_DIR" "$M/hello-mod.jar"
 expect_code lock-off 0
 expect_not lock-off "miracle.lock:"
@@ -2299,6 +2359,29 @@ if [ -f build/event-horizon.jar ]; then
     expect_code horizon-ray-null 0
     expect horizon-ray-null "CollisionContext.empty:()"
     expect horizon-ray-null "BlockPos.immutable:()"
+    # Event Horizon 1.2 (MiracleLoader 1.50.0): its edges, by the self-test's group 'edges'
+    out="$("$JAVA" -cp build/miracle-loader.jar:build/miracle-toolchain.jar:build/event-horizon.jar \
+        io.github.hronosin.miracle.horizon.SelfTest 2>&1)"; code=$?
+    expect horizon-edges "selftest:edges_power: a formula of event-horizon threw java.lang.StackOverflowError"
+    expect horizon-edges "selftest:edges_power: its adds and factors together make no number"
+    expect horizon-edges "a client task failed and was cancelled: java.lang.AssertionError"
+    # ... and where the game is: asking never loads chunks, wide shapes skip the sections, nebulae
+    # skip collisions in the air, a client leaving a world ends what was its, a boost failing at its
+    # start ends alone, a player's timed post effects go before the player is saved
+    out="$(cd "$ROOT/build" && rm -rf eh-check && unzip -o -q event-horizon.jar 'io/github/hronosin/miracle/horizon/*.class' -d eh-check \
+        && cd eh-check && for c in Singularity NebulaParticle IgnitionClient 'Accretion$Boost'; do
+            javap -c -p -cp . "io.github.hronosin.miracle.horizon.$c" || exit 1; done \
+        && javap -v -p -cp . io.github.hronosin.miracle.horizon.Ignition 2>&1)"; code=$?
+    expect_code horizon-game-edges 0
+    expect horizon-game-edges "net/minecraft/world/level/Level.hasChunk:(II)Z"
+    expect horizon-game-edges "net/minecraft/world/level/Level.isLoaded:(Lnet/minecraft/core/BlockPos;)Z"
+    expect horizon-game-edges "net/minecraft/server/level/ServerLevel.getAllEntities:()Ljava/lang/Iterable;"
+    expect horizon-game-edges "io/github/hronosin/miracle/horizon/NebulaAir.clear:"
+    expect horizon-game-edges "io/github/hronosin/miracle/horizon/LensingClient.left:()V"
+    expect horizon-game-edges "io/github/hronosin/miracle/horizon/NebulaClient.left:()V"
+    expect horizon-game-edges "io/github/hronosin/miracle/horizon/Redshift.reset:()V"
+    expect horizon-game-edges "Method dropped:(Ljava/lang/Throwable;)V"
+    expect horizon-game-edges "LensingGame.left:(Lnet/minecraft/server/level/ServerPlayer;)V"
     # Lensing against every vanilla shader, when a classic and a 26.3 client are in the real cache
     CORPUS="${MIRACLE_HOME:-$HOME/.cache/miracle}/minecraft/versions"
     if [ -f "$CORPUS/26.2/client.jar" ] && [ -f "$CORPUS/26.3/client.jar" ]; then
@@ -2641,6 +2724,17 @@ printf '{"components":[{"uid":"net.minecraft","version":"1.21.11"},{"uid":"net.f
     > "$PRISM/instances/fabric-one/mmc-pack.json"
 cli consecrate --prism "$PRISM" --list
 expect consecrate-list "Pure 26   (\"Pure Twenty-Six\")"
+# Prism must be closed. Flatpak's Prism runs as "prismrun" (1.50): a stand-in by that name, with the default
+# names, is refused; the runs after it name a program nothing has, so a Prism the user has open changes nothing.
+mkdir -p "$ROOT/build/test-prismrun" && cp "$(command -v sleep)" "$ROOT/build/test-prismrun/prismrun"
+"$ROOT/build/test-prismrun/prismrun" 30 & fake_prism=$!
+out="$(cd "$CLI_HOME" && env -u MIRACLE_PRISM_PROCESSES MIRACLE_HOME="$CLI_HOME/cache" "$JAVA" -jar "$ROOT/build/miracle.jar" \
+    consecrate --prism "$PRISM" "Pure 26" 2>&1)"; code=$?
+kill "$fake_prism" 2>/dev/null; wait "$fake_prism" 2>/dev/null
+expect_code consecrate-prismrun 1
+expect consecrate-prismrun "prismrun $fake_prism"           # this one by its pid: not the user's Prism, if one is open
+expect consecrate-prismrun "Close it first: it rewrites mmc-pack.json on exit"
+export MIRACLE_PRISM_PROCESSES=miracle-test-no-such-program
 cli consecrate --prism "$PRISM" "pure twenty-six" --examples
 expect_code consecrate 0
 expect consecrate "consecrated in \"Pure 26\" (Minecraft 26.3)"
@@ -2775,6 +2869,20 @@ expect cards-escape "      with Ann 🎨 (art, \"mostly\")"
 cli mod "$CARDS/escape-card.jar"
 expect hagiography-escape "  Links        odd key   https://example.org/ödd"
 expect hagiography-escape "  Icon         icon.png  (128x128)"
+
+# (1.50) the rest of TOML a mod's file is likely to use: arrays over lines, 'literal' and """multi-line""" strings,
+# \u escapes, [links] as a section or links.homepage as dotted keys, a byte order mark (Notepad's)
+out="$("$JAVA" -cp "$ROOT/build/miracle-loader.jar" test-fixtures/MiniTomlCheck.java 2>&1)"; code=$?
+expect_code minitoml 0
+expect minitoml "MiniToml: all fine"
+mkdir -p "$CARDS/wide-card" && printf '\xef\xbb\xbfid = "wide-card"\nlibrary = true\nauthors = [\n  "Ann",  # first\n  "Bo",\n]\ndescription = """\nTwo lines \\\n   in one."""\n[links]\nhomepage = '"'"'https://example.org/wide'"'"'\n' \
+    > "$CARDS/wide-card/miracle.mod.toml"
+"$JARTOOL" cfM "$CARDS/wide-card.jar" -C "$CARDS/wide-card" .
+run_with cards-wide "$CARDS/wide-card.jar"
+expect_code cards-wide 0
+expect cards-wide "  - wide-card (wide-card 0.0.0), a library, by Ann, Bo: Two lines in one."
+cli mod "$CARDS/wide-card.jar"
+expect hagiography-wide "https://example.org/wide"
 
 # --- the launchers' mirror: mcmod.info, as Prism Launcher reads it (test-fixtures/PrismModInfo.java) ------
 prism_info() { out="$("$JAVA" test-fixtures/PrismModInfo.java "$@" 2>&1)"; code=$?; }

@@ -56,11 +56,23 @@ public final class Singularity {
     /**
      * The first thing between {@code from} and {@code to}: a solid block (by its collision shape),
      * or an entity matching {@code entities} (null: blocks only), whichever comes first.
-     * {@code ignore} (may be null) is never hit, usually whoever is looking or shooting.
+     * {@code ignore} (may be null) is never hit, usually whoever is looking or shooting. Only loaded
+     * chunks are looked at, and none is loaded for it: the ray ends where the first chunk that isn't
+     * loaded begins (a miss, if nothing came before). A ray from or to a point that isn't finite
+     * hits nothing.
      */
     public static Hit ray(Level level, Vec from, Vec to, Entity ignore, Predicate<Entity> entities) {
+        if (!finite(from) || !finite(to)) {
+            return new Hit(to, null, null);
+        }
         Vec3 a = Geodesic.vec3(from);
         Vec3 b = Geodesic.vec3(to);
+        // the server would load (or make) every chunk the ray crosses, on its own thread: stop where they end
+        double loaded = loadedUntil(level, a, b);
+        if (loaded < 1) {
+            double back = 1e-6 / Math.max(a.distanceTo(b), 1e-6);
+            b = a.lerp(b, Math.max(0, loaded - back));
+        }
         // the game's CollisionContext.of(entity) refuses null: with no one to ignore, the empty context
         CollisionContext context = ignore == null ? CollisionContext.empty() : CollisionContext.of(ignore);
         BlockHitResult block = level.clip(new ClipContext(a, b, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, context));
@@ -80,6 +92,50 @@ public final class Singularity {
         return new Hit(Geodesic.vec(block.getLocation()), block.getBlockPos().immutable(), null);
     }
 
+    /**
+     * How far along from {@code a} to {@code b} (0 to 1) the chunks stay loaded: 1 if they all are.
+     * Column by column, as the segment crosses them seen from above.
+     */
+    static double loadedUntil(Level level, Vec3 a, Vec3 b) {
+        int cx = Math.floorDiv((int) Math.floor(a.x), 16);
+        int cz = Math.floorDiv((int) Math.floor(a.z), 16);
+        int ex = Math.floorDiv((int) Math.floor(b.x), 16);
+        int ez = Math.floorDiv((int) Math.floor(b.z), 16);
+        double dx = b.x - a.x;
+        double dz = b.z - a.z;
+        int stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0;
+        int stepZ = dz > 0 ? 1 : dz < 0 ? -1 : 0;
+        double nextX = stepX == 0 ? Double.POSITIVE_INFINITY : ((stepX > 0 ? cx + 1 : cx) * 16.0 - a.x) / dx;
+        double nextZ = stepZ == 0 ? Double.POSITIVE_INFINITY : ((stepZ > 0 ? cz + 1 : cz) * 16.0 - a.z) / dz;
+        double deltaX = stepX == 0 ? Double.POSITIVE_INFINITY : 16 / Math.abs(dx);
+        double deltaZ = stepZ == 0 ? Double.POSITIVE_INFINITY : 16 / Math.abs(dz);
+        double t = 0;
+        while (true) {
+            if (!level.hasChunk(cx, cz)) {
+                return t;
+            }
+            if ((cx == ex && cz == ez) || t >= 1) {
+                return 1;
+            }
+            if (nextX < nextZ) {
+                t = nextX;
+                cx += stepX;
+                nextX += deltaX;
+            } else {
+                t = nextZ;
+                cz += stepZ;
+                nextZ += deltaZ;
+            }
+            if (t > 1) {
+                return 1;
+            }
+        }
+    }
+
+    private static boolean finite(Vec v) {
+        return Double.isFinite(v.x()) && Double.isFinite(v.y()) && Double.isFinite(v.z());
+    }
+
     /** Whether nothing solid stands between two points. */
     public static boolean clear(Level level, Vec from, Vec to) {
         return ray(level, from, to, null, null).missed();
@@ -92,17 +148,48 @@ public final class Singularity {
 
     public static <T extends Entity> List<T> entities(Level level, Shape shape, Class<T> type, Predicate<? super T> filter) {
         Vec[] b = shape.bounds();
-        AABB box = new AABB(b[0].x(), b[0].y(), b[0].z(), b[1].x(), b[1].y(), b[1].z());
-        Vec center = b[0].lerp(b[1], 0.5);
         List<T> out = new ArrayList<>();
-        for (Entity e : level.getEntities((Entity) null, box, e -> type.isInstance(e) && e.isAlive())) {
-            T t = type.cast(e);
-            if (shape.contains(Geodesic.middle(e)) && filter.test(t)) {
-                out.add(t);
+        if (!(b[0].x() <= b[1].x() && b[0].y() <= b[1].y() && b[0].z() <= b[1].z())) {
+            return out;              // bounds that aren't numbers, or turned inside out: nothing is inside
+        }
+        Vec center = b[0].lerp(b[1], 0.5);
+        if (!finite(center)) {
+            center = Vec.ZERO;
+        }
+        Predicate<Entity> wanted = e -> type.isInstance(e) && e.isAlive();
+        Iterable<? extends Entity> near;
+        if (b[1].x() - b[0].x() > WIDEST || b[1].z() - b[0].z() > WIDEST) {
+            // the game looks through a box section column by section column: a wide one takes ages,
+            // and one wider than the world overflows its keys. Every entity there is, then.
+            near = everyone(level);
+        } else {
+            AABB box = new AABB(b[0].x(), b[0].y(), b[0].z(), b[1].x(), b[1].y(), b[1].z());
+            near = level.getEntities((Entity) null, box, wanted);
+        }
+        for (Entity e : near) {
+            if (wanted.test(e)) {
+                T t = type.cast(e);
+                if (shape.contains(Geodesic.middle(e)) && filter.test(t)) {
+                    out.add(t);
+                }
             }
         }
-        out.sort(Comparator.comparingDouble(e -> Geodesic.middle(e).distance(center)));
+        Vec c = center;
+        out.sort(Comparator.comparingDouble(e -> Geodesic.middle(e).distance(c)));
         return out;
+    }
+
+    /** Wider than this (blocks, east-west or north-south), {@link #entities} goes through every entity in the level. */
+    static final double WIDEST = 2048;
+
+    /** Every entity in a level: the server's, or (in a class of its own) the client's. */
+    private static Iterable<? extends Entity> everyone(Level level) {
+        if (level instanceof net.minecraft.server.level.ServerLevel server) {
+            List<Entity> all = new ArrayList<>();
+            server.getAllEntities().forEach(all::add);
+            return all;
+        }
+        return SingularityClient.everyone(level);
     }
 
     /** Every block position inside a shape (by its center). */
@@ -140,8 +227,11 @@ public final class Singularity {
         return Optional.empty();
     }
 
-    /** Whether a mob fits with its feet in this block. */
+    /** Whether a mob fits with its feet in this block; never in a chunk that isn't loaded (none is loaded to find out). */
     public static boolean standable(Level level, BlockPos feet) {
+        if (!level.isLoaded(feet)) {
+            return false;
+        }
         BlockPos below = feet.below();
         BlockPos head = feet.above();
         return level.getBlockState(below).isFaceSturdy(level, below, Direction.UP)

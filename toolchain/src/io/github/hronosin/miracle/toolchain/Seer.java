@@ -19,8 +19,8 @@ import java.lang.reflect.Constructor;
  */
 final class Seer {
 
-    /** The menu of the vision on screen now, for captions. */
-    private static volatile AbstractContainerMenu shown;
+    /** The menu of the vision on screen now, for captions. Weakly: the menu holds the player's inventory, and so the player and their level, after they've left. */
+    private static volatile java.lang.ref.WeakReference<AbstractContainerMenu> shown = new java.lang.ref.WeakReference<>(null);
     private static volatile Vision<?> shownVision;
 
     private Seer() {
@@ -41,7 +41,7 @@ final class Seer {
                 return;
             }
             player.containerMenu = menu;
-            shown = menu;
+            shown = new java.lang.ref.WeakReference<>(menu);
             shownVision = v;
             display(mc, screen);
         } catch (RuntimeException | LinkageError e) {
@@ -75,7 +75,7 @@ final class Seer {
 
     /** The vision whose menu this is, if it's the one on screen. */
     static Vision<?> visionOf(AbstractContainerMenu menu) {
-        return menu != null && menu == shown ? shownVision : null;
+        return menu != null && menu == shown.get() ? shownVision : null;
     }
 
     private static Screen screen(Vision<?> v, AbstractContainerMenu menu, Inventory inventory, Component title) {

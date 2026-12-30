@@ -96,6 +96,14 @@ final class NebulaClient {
         FOLLOWING.remove(em);
     }
 
+    /**
+     * The client left the world: the game drops its particles without ticking them, so the
+     * emitters that followed its entities never say they're done. Let them (and that world) go.
+     */
+    static void left() {
+        FOLLOWING.clear();
+    }
+
     /** From the server ({@link NebulaWire}): a nebula's id, an entity's, and whether to stop. */
     static void received(Scroll s) {
         String id = s.readString();

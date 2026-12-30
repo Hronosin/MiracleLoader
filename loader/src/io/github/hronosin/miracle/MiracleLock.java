@@ -148,7 +148,8 @@ final class MiracleLock {
         String current = null;
         String version = null;
         List<String> patches = null;
-        for (String raw : text.split("\n")) {
+        // \r\n too: git on Windows checks the lock out so (each line is stripped as well)
+        for (String raw : text.split("\r?\n")) {
             if (raw.isBlank() || raw.startsWith("#")) {
                 continue;
             }
@@ -183,7 +184,11 @@ final class MiracleLock {
             if (dir != null) {
                 Files.createDirectories(dir);
             }
-            Files.writeString(file, render(s), StandardCharsets.UTF_8);
+            // beside it, then moved in place (1.50): a start killed while writing leaves the old lock, not half of one
+            Path tmp = file.resolveSibling(file.getFileName() + ".part");
+            Files.writeString(tmp, render(s), StandardCharsets.UTF_8);
+            Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
             Log.warn("miracle.lock: couldn't write " + file + ": " + e.getMessage());
         }

@@ -152,7 +152,13 @@ public final class Accretion {
             if (old != null) {
                 old.detach();
             }
-            update();
+            try {
+                update();
+            } catch (Throwable t) {
+                // its first look at the formula fails as any later one would: this boost ends, the caller goes on
+                dropped(t);
+                mine.remove(id, this);
+            }
             return this;
         }
 
@@ -195,6 +201,27 @@ public final class Accretion {
             return true;
         }
 
+        /** {@link #update()}, but a formula or a condition that fails ends this boost alone (logged), not the server's tick. */
+        private boolean updateOrDrop() {
+            try {
+                return update();
+            } catch (Throwable t) {
+                dropped(t);
+                return false;
+            }
+        }
+
+        /** A formula or condition threw: logged, the modifier taken off. */
+        private void dropped(Throwable t) {
+            EventHorizon.LOG.accept("Accretion: the boost " + id + " failed and was stopped: " + Faults.caught(t));
+            t.printStackTrace();
+            try {
+                detach();
+            } catch (RuntimeException ignored) {
+                // it goes either way
+            }
+        }
+
         private void detach() {
             if (!Double.isNaN(applied)) {
                 AttributeInstance inst = entity.getAttribute(attribute);
@@ -209,7 +236,7 @@ public final class Accretion {
     /** Called by Event Horizon after every server tick. */
     static void tick() {
         for (var entry : BOOSTS.entrySet()) {
-            entry.getValue().values().removeIf(b -> !b.update());
+            entry.getValue().values().removeIf(b -> !b.updateOrDrop());
             if (entry.getValue().isEmpty()) {
                 BOOSTS.remove(entry.getKey(), entry.getValue());
             }
@@ -250,7 +277,11 @@ public final class Accretion {
             this.initial = initial;
         }
 
+        /** Its values stay within this ({@code min} no bigger than {@code max}, else {@code IllegalArgumentException}). */
         public Stat range(int min, int max) {
+            if (min > max) {
+                throw new IllegalArgumentException("range(" + min + ", " + max + "): min must not be bigger than max.");
+            }
             this.min = min;
             this.max = max;
             return this;

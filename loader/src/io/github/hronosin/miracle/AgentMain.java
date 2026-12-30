@@ -72,6 +72,7 @@ public final class AgentMain {
                 }
             });
             Farewell.arm();
+            Timing.handOver(rgct);
             Log.info("Handing over to the game's own main. Amen.");
         } catch (Throwable t) {
             MiracleMain.crash(t);

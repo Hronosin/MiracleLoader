@@ -47,6 +47,7 @@ final class SelfTest {
         pipelines();
         radiation();
         snowstorm();
+        edges();
         Experiments.selfTest(SelfTest::check);
         if (args.length == 2) {
             corpus(java.nio.file.Path.of(args[0]), java.nio.file.Path.of(args[1]));
@@ -54,6 +55,149 @@ final class SelfTest {
         System.out.println("event-horizon self-test: " + passed + " passed, " + failed + " failed");
         if (failed > 0) {
             throw new AssertionError(failed + " check(s) failed");   // exits with 1, no System.exit
+        }
+    }
+
+    /** Calls at the edges (1.2.0): nothing, negatives, not-a-number, no end; each fixed bug of 1.50's hunt. */
+    private static void edges() {
+        Vec c = new Vec(0.5, 64.5, 0.5);
+        Shape none = Shape.union();
+        check("edges: union() of nothing is empty, at the origin", !none.contains(Vec.ZERO) && none.blocks().isEmpty()
+                && none.bounds()[0].equals(Vec.ZERO) && none.bounds()[1].equals(Vec.ZERO));
+        Shape negative = Shape.sphere(c, -6);
+        check("edges: a sphere of -6 is empty, its bounds its center", !negative.contains(c) && negative.blocks().isEmpty()
+                && negative.bounds()[0].equals(c) && negative.bounds()[1].equals(c));
+        check("edges: a NaN radius, a negative height, a negative line radius: empty", !Shape.sphere(c, Double.NaN).contains(c)
+                && !Shape.cylinder(c, 1, -2).contains(c) && !Shape.line(c, c.add(3, 0, 0), -1).contains(c)
+                && !Shape.cone(c, Vec.UP, Double.NaN, 3).contains(c.add(0, 1, 0)));
+        long t0 = System.nanoTime();
+        boolean refused = false;
+        try {
+            Shape.sphere(c, 1e10).blocks();
+        } catch (IllegalArgumentException e) {
+            refused = e.getMessage().contains("too many blocks");
+        }
+        check("edges: blocks() of a sphere of 1e10 is refused at once, not counted forever", refused
+                && System.nanoTime() - t0 < 1_000_000_000L);
+        Shape wide = Shape.cone(c, Vec.UP, 180, 3);
+        check("edges: a cone 180 wide reaches its length any way it's open, no further", wide.contains(c.add(2.9, 0.01, 0))
+                && wide.contains(c.add(0, 2.9, 0)) && !wide.contains(c.add(3.1, 0.01, 0)) && !wide.contains(c.add(0, -0.5, 0))
+                && wide.bounds()[1].equals(c.add(3, 3, 3)));
+        check("edges: a cone 360 wide is a ball", Shape.cone(c, Vec.UP, 360, 3).blocks().size() == Shape.sphere(c, 3).blocks().size());
+        check("edges: a cone 179 wide still goes only its length along", !Shape.cone(c, Vec.UP, 179, 3).contains(c.add(0, 3.1, 0))
+                && Shape.cone(c, Vec.UP, 179, 3).contains(c.add(20, 0.2, 0)));
+        t0 = System.nanoTime();
+        List<int[]> far = Shape.union(Shape.sphere(c, 2), Shape.sphere(c.add(1e6, 0, 0), 2), Shape.sphere(c, 2)).blocks();
+        check("edges: a union's blocks part by part: far apart, at once, none twice", far.size() == 66
+                && System.nanoTime() - t0 < 1_000_000_000L);
+        check("edges: blocks() past the ints is refused, not wrapped", refusedBlocks(Shape.box(new Vec(2.147483e9, 0, 0), new Vec(2.147484e9, 0, 0))));
+        // Hawking's points
+        check("edges: a circle, a sphere, a helix of -1 points: none", Hawking.circle(c, Vec.UP, 2, -1).isEmpty()
+                && Hawking.sphere(c, 2, -1).isEmpty() && Hawking.helix(c, 1, 2, 3, -1).isEmpty());
+        t0 = System.nanoTime();
+        int wideOutline = Hawking.outline(wide, 0.5).size();
+        int farOutline = Hawking.outline(Shape.sphere(new Vec(1e17, 0, 0), 2), 0.5).size();
+        check("edges: outlines of a cone 180 wide and of a sphere at 1e17 end", wideOutline > 0 && farOutline >= 0
+                && System.nanoTime() - t0 < 2_000_000_000L);
+        check("edges: an outline every NaN blocks: nothing", Hawking.outline(Shape.sphere(c, 2), Double.NaN).isEmpty());
+        // curves, noise, rotations
+        Curve line = Curve.line(Vec.ZERO, Vec.ONE);
+        check("edges: sample(0) is the start; sample(-1) nothing", line.sample(0).equals(List.of(Vec.ZERO)) && line.sample(-1).isEmpty());
+        check("edges: evenly(1) is the start; evenly(0), evenly(-3) nothing", line.evenly(1).equals(List.of(Vec.ZERO))
+                && line.evenly(0).isEmpty() && line.evenly(-3).isEmpty());
+        check("edges: fbm of no octaves is 0", new Noise(1).fbm(0.3, 0.4, 0.5, 0) == 0);
+        check("edges: a turn about no axis is no turn", Quat.axisAngle(Vec.ZERO, 90).equals(Quat.IDENTITY));
+        // ballistics past 400 ticks
+        Vec from = Vec.ZERO;
+        Vec to = new Vec(4000, 0, 0);
+        java.util.Optional<Vec> shot = Ballistics.aim(from, to, 20, Ballistics.Body.VACUUM, true);
+        int landsAt = -1;
+        if (shot.isPresent()) {
+            for (int n = 1; n < 3000 && landsAt < 0; n++) {
+                landsAt = Ballistics.after(from, shot.get(), n, Ballistics.Body.VACUUM).near(to, 1e-6) ? n : -1;
+            }
+        }
+        check("edges: the lob 4000 blocks off at 20 a tick in a vacuum flies more than 400 ticks, and lands", shot.isPresent()
+                && shot.get().length() <= 20 + 1e-9 && landsAt > 440);
+        check("edges: aim still says no when it can't (2000 blocks at 3 a tick, in air or not)",
+                Ballistics.aim(from, new Vec(2000, 0, 0), 3, Ballistics.Body.LIVING, false).isEmpty()
+                && Ballistics.aim(from, new Vec(2000, 0, 0), 3, Ballistics.Body.VACUUM, false).isEmpty() && Ballistics.aim(from, to, Double.NaN,
+                        Ballistics.Body.VACUUM, false).isEmpty());
+        double y = 0;
+        double vy = 100;
+        double top = 0;
+        for (int n = 0; n < 5000; n++) {             // a mob's way: gravity first, then the move
+            y += vy;
+            vy = (vy - 0.08) * 1;
+            top = Math.max(top, y);
+        }
+        check("edges: apex at 100 a tick in a vacuum: the true top, past 400 ticks", near(Ballistics.apex(100, Ballistics.Body.VACUUM), top));
+        // the scheduler: an Error of a task's own, times(0)
+        Redshift clock = Redshift.client();
+        StringBuilder log = new StringBuilder();
+        clock.in(1, () -> {
+            throw new AssertionError("a task's own");
+        });
+        clock.in(1, () -> log.append("after"));
+        Redshift.Task never = clock.repeat(1, () -> log.append("x")).times(0);
+        boolean ticked = true;
+        try {
+            for (int i = 0; i < 4; i++) {
+                clock.tick();
+            }
+        } catch (Throwable t) {
+            ticked = false;
+        }
+        check("edges: a task's own Error cancels it, the clock ticks on", ticked && log.toString().equals("after"));
+        check("edges: times(0) runs not at all", never.cancelled() && !log.toString().contains("x"));
+        clock.reset();
+        // randomness
+        boolean ring = false;
+        QuantumFoam.Pool<String> pa = QuantumFoam.pool();
+        QuantumFoam.Pool<String> pb = QuantumFoam.pool();
+        pa.add(pb, 1);
+        try {
+            pb.add(pa, 1);
+        } catch (IllegalArgumentException e) {
+            ring = true;
+        }
+        check("edges: pools in a ring are refused, not rolled forever", ring);
+        t0 = System.nanoTime();
+        QuantumFoam.Pity rare = QuantumFoam.pity(1e-6);
+        QuantumFoam.Pity rarer = QuantumFoam.pity(1e-4);
+        check("edges: pity(1e-6) and pity(1e-4) are worked out at once, and right", System.nanoTime() - t0 < 500_000_000L
+                && Math.abs(QuantumFoam.Pity.rate(QuantumFoam.Pity.stepFor(1e-6)) / 1e-6 - 1) < 1e-6
+                && Math.abs(QuantumFoam.Pity.rate(QuantumFoam.Pity.stepFor(1e-4)) / 1e-4 - 1) < 1e-6
+                && rare.longest() > rarer.longest());
+        check("edges: inside an empty union, a sphere of -2, an endless cone: empty", QuantumFoam.seeded(1).inside(Shape.union()).isEmpty()
+                && QuantumFoam.seeded(1).inside(Shape.sphere(c, -2)).isEmpty()
+                && QuantumFoam.seeded(1).inside(Shape.box(new Vec(Double.NEGATIVE_INFINITY, 0, 0), Vec.ONE)).isEmpty());
+        // values
+        Penrose.Number power = Penrose.number("selftest:edges_power", 5).range(0, 100);
+        Penrose.Layer bad = Penrose.touch("selftest:edges_power").add(ctx -> {
+            throw new StackOverflowError("a formula's own");
+        });
+        check("edges: a formula's own Error: that layer doesn't count", power.get("someone") == 5.0);
+        bad.remove();
+        Penrose.Layer m1 = Penrose.touch("selftest:edges_power").add(Double.MAX_VALUE);
+        Penrose.Layer m2 = Penrose.touch("selftest:edges_power").add(Double.MAX_VALUE);
+        Penrose.Layer zero = Penrose.touch("selftest:edges_power").multiply(0);
+        check("edges: adds that overflow, times 0: no number, so the base, inside the owner's range", power.getAsDouble() == 5.0
+                && power.explain(null).contains("not a number: back to 5.0"));
+        m1.remove();
+        m2.remove();
+        zero.remove();
+        check("edges: Faults: an assertion, a stack overflow are the mod's; out of memory isn't",
+                Faults.contained(new AssertionError()) && Faults.contained(new StackOverflowError())
+                        && Faults.contained(new IllegalStateException()) && !Faults.contained(new OutOfMemoryError()));
+    }
+
+    private static boolean refusedBlocks(Shape s) {
+        try {
+            s.blocks();
+            return false;
+        } catch (IllegalArgumentException e) {
+            return true;
         }
     }
 

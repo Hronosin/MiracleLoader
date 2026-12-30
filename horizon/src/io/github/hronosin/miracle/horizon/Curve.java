@@ -66,8 +66,14 @@ public interface Curve {
         };
     }
 
-    /** {@code n} + 1 points at even steps of {@code t} (not of distance: see {@link #evenly}). */
+    /**
+     * {@code n} + 1 points at even steps of {@code t} (not of distance: see {@link #evenly}); for 0,
+     * the start alone; for less, none.
+     */
     default List<Vec> sample(int n) {
+        if (n <= 0) {
+            return n == 0 ? new ArrayList<>(List.of(at(0))) : new ArrayList<>();
+        }
         List<Vec> out = new ArrayList<>(n + 1);
         for (int i = 0; i <= n; i++) {
             out.add(at((double) i / n));
@@ -87,9 +93,15 @@ public interface Curve {
         return sum;
     }
 
-    /** {@code n} points (two or more) equally far apart along the curve, first and last included. */
+    /**
+     * {@code n} points (two or more) equally far apart along the curve, first and last included;
+     * for 1, the start alone; for less, none.
+     */
     default List<Vec> evenly(int n) {
-        int fine = Math.max(256, n * 8);
+        if (n <= 1) {
+            return n == 1 ? new ArrayList<>(List.of(at(0))) : new ArrayList<>();
+        }
+        int fine = (int) Math.min(Math.max(256L, n * 8L), Integer.MAX_VALUE - 8);
         double[] acc = new double[fine + 1];
         Vec[] pts = new Vec[fine + 1];
         pts[0] = at(0);

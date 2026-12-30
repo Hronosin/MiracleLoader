@@ -507,7 +507,8 @@ public class Beads {
         /** Each synced subject's place to the players near it who haven't heard it yet. */
         @SuppressWarnings({"unchecked", "rawtypes"})
         private static void tell(MinecraftServer server) {
-            Map<Rosary.Instance<?, ?, ?>, Map<ServerPlayer, Long>> next = new HashMap<>();
+            Map<Rosary.Instance<?, ?, ?>, Map<ServerPlayer, Long>> next = new HashMap<>(Math.max(16, TOLD.size() * 2));
+            Telepathy.Channel channel = channel();
             int view = Math.max(2, server.getPlayerList().getViewDistance()) * 16;
             for (Rosary.Machine m : SYNCED) {
                 for (Rosary.Instance in : (List<Rosary.Instance>) m.instances()) {
@@ -517,7 +518,8 @@ public class Beads {
                     double y;
                     double z;
                     double range;
-                    Scroll head = new Scroll().writeString(m.name());
+                    boolean isEntity;
+                    long id;
                     if (s instanceof Entity e) {
                         if (e.isRemoved()) {
                             retire(m, gone -> gone == s);
@@ -528,7 +530,8 @@ public class Beads {
                         y = e.getY();
                         z = e.getZ();
                         range = Math.max(1, e.getType().clientTrackingRange()) * 16.0;
-                        head.writeBoolean(true).writeLong(e.getId());
+                        isEntity = true;
+                        id = e.getId();
                     } else if (s instanceof BlockEntity be) {
                         if (be.isRemoved()) {
                             retire(m, gone -> gone == s);
@@ -543,7 +546,8 @@ public class Beads {
                         y = p.getY() + 0.5;
                         z = p.getZ() + 0.5;
                         range = view;
-                        head.writeBoolean(false).writeLong(p.asLong());
+                        isEntity = false;
+                        id = p.asLong();
                     } else {
                         continue;
                     }
@@ -551,8 +555,9 @@ public class Beads {
                         continue;
                     }
                     long version = in.version();
+                    // Allocates only for subjects with someone near, and messages only for news.
                     Map<ServerPlayer, Long> before = TOLD.getOrDefault(in, Map.of());
-                    Map<ServerPlayer, Long> now = new HashMap<>();
+                    Map<ServerPlayer, Long> now = null;
                     Scroll message = null;
                     for (ServerPlayer p : sl.players()) {
                         if (p.distanceToSqr(x, y, z) > range * range) {
@@ -561,13 +566,22 @@ public class Beads {
                         Long told = before.get(p);
                         if (told == null || told != version) {
                             if (message == null) {
-                                message = head.writeString(in.memory().toString());
+                                message = new Scroll().writeString(m.name()).writeBoolean(isEntity).writeLong(id)
+                                        .writeString(in.memory().toString());
                             }
-                            channel().toPlayer(p, message);
+                            channel.toPlayer(p, message);
                         }
-                        now.put(p, version);
+                        if (now == null) {
+                            // the one player near already knows: last tick's map says it all again
+                            now = before.size() == 1 && told != null && told == version ? before : new HashMap<>(4);
+                        } else if (now == before) {
+                            now = new HashMap<>(before);
+                        }
+                        if (now != before) {
+                            now.put(p, version);
+                        }
                     }
-                    if (!now.isEmpty()) {
+                    if (now != null) {
                         next.put(in, now);
                     }
                 }
@@ -769,19 +783,30 @@ public class Beads {
         private record Seen(Rosary.Memory memory, long at) {
         }
 
-        private static volatile Level current;
+        /** The level what's seen belongs to; weakly: a world left for the title screen mustn't stay in memory for it. */
+        private static volatile java.lang.ref.WeakReference<Level> current = new java.lang.ref.WeakReference<>(null);
         private static final Map<String, Map<Long, Seen>> ENTITIES = new ConcurrentHashMap<>();
         private static final Map<String, Map<Long, Seen>> BLOCKS = new ConcurrentHashMap<>();
+        /** Game time of the last look for subjects gone from the level. */
+        private static long swept;
+        private static final int SWEEP = 600;
 
         private Eyes() {
         }
 
         private static Level level() {
             Level now = net.minecraft.client.Minecraft.getInstance().level;
-            if (now != current) {
+            if (now != current.get()) {
                 ENTITIES.clear();
                 BLOCKS.clear();
-                current = now;
+                current = new java.lang.ref.WeakReference<>(now);
+                swept = now == null ? 0 : now.getGameTime();
+            } else if (now != null && now.getGameTime() - swept > SWEEP) {
+                // Entities come and go (each a new number) and block entities are broken: what was
+                // seen of the ones no longer here goes, or a long session's maps only ever grow.
+                swept = now.getGameTime();
+                ENTITIES.values().forEach(m -> m.keySet().removeIf(id -> now.getEntity((int) (long) id) == null));
+                BLOCKS.values().forEach(m -> m.keySet().removeIf(pos -> now.getBlockEntity(BlockPos.of(pos)) == null));
             }
             return now;
         }
