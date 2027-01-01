@@ -7,14 +7,15 @@ import net.minecraft.world.item.CreativeModeTab;
 import java.util.List;
 
 /**
- * Miracle Embroidery's stand-in for Fabric API's: the creative inventory's tabs, on every such
- * screen. One page: Embroidery doesn't deal the tabs out into pages, all of them are on screen.
+ * Miracle Embroidery's stand-in for Fabric API's: the creative inventory's tabs and their pages,
+ * on every such screen. The game's tabs are on page 0, the mods' ten a page after it; search,
+ * inventory, hotbar and the operator tab are on every page.
  */
 public interface FabricCreativeModeInventoryScreen {
 
-    /** Turns to a page; false when it's not there, or there already. */
+    /** Turns to a page; false when it has no tabs, or is on screen already. */
     default boolean switchToPage(int page) {
-        return false;
+        return Racks.switchToPage((CreativeModeInventoryScreen) this, page);
     }
 
     default boolean switchToNextPage() {
@@ -26,31 +27,33 @@ public interface FabricCreativeModeInventoryScreen {
     }
 
     default int getCurrentPage() {
-        return 0;
+        return Racks.currentPage();
     }
 
     default int getPageCount() {
-        return 1;
+        return Racks.pageCount();
     }
 
     /** The tabs shown on a page, row by row, those aligned to the right last. */
     default List<CreativeModeTab> getTabsOnPage(int page) {
-        return page == 0 ? Racks.tabs() : List.of();
+        return Racks.tabs(page);
     }
 
+    /** A tab's page (the page on screen for the tabs on every page). */
     default int getPage(CreativeModeTab creativeModeTab) {
-        return 0;
+        return Racks.page(creativeModeTab);
     }
 
+    /** Whether there are more tabs than the game's own. */
     default boolean hasAdditionalPages() {
-        return false;
+        return Racks.hasAdditionalPages();
     }
 
     default CreativeModeTab getSelectedTab() {
         return Racks.selected();
     }
 
-    /** Opens a tab; false when it's the one open. */
+    /** Opens a tab, turning to its page; false when it's the one open. */
     default boolean setSelectedTab(CreativeModeTab creativeModeTab) {
         return Racks.select((CreativeModeInventoryScreen) this, creativeModeTab);
     }

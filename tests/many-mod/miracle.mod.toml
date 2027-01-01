@@ -1,0 +1,2 @@
+id = "many-mod"
+entrypoint = "test.many.ManyMod"

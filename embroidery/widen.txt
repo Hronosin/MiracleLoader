@@ -4,3 +4,10 @@
 method net/minecraft/client/resources/model/geometry/QuadCollection <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
 field net/minecraft/client/renderer/block/ModelBlockRenderer tintSources Ljava/util/List;
 field net/minecraft/client/renderer/block/ModelBlockRenderer computedTintValues Lit/unimi/dsi/fastutil/ints/IntList;
+field net/minecraft/client/renderer/extract/LevelExtractor level Lnet/minecraft/client/multiplayer/ClientLevel;
+field net/minecraft/client/renderer/extract/LevelExtractor levelRenderState Lnet/minecraft/client/renderer/state/level/LevelRenderState;
+field net/minecraft/client/model/geom/ModelLayers ALL_MODELS Ljava/util/Set;
+method net/minecraft/client/renderer/entity/LivingEntityRenderer addLayer (Lnet/minecraft/client/renderer/entity/layers/RenderLayer;)Z
+method net/minecraft/world/inventory/MenuType <init> (Lnet/minecraft/world/inventory/MenuType$MenuSupplier;Lnet/minecraft/world/flag/FeatureFlagSet;)V
+class net/minecraft/world/item/CreativeModeTab$Output
+class net/minecraft/world/item/CreativeModeTab$TabVisibility

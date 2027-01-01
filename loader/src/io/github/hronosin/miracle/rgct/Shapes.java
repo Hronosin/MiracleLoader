@@ -44,6 +44,18 @@ public final class Shapes {
                     ConstantDescs.CD_String, ConstantDescs.CD_MethodType,
                     ConstantDescs.CD_int, ConstantDescs.CD_String, ConstantDescs.CD_String, ConstantDescs.CD_String));
 
+    /**
+     * The shapes a {@link Named} can stand in for (the descriptors of {@link NamedCall}'s and
+     * {@link NamedDo}'s interfaces). A lambda of any other Redirect shape ({@code WrapCallMany},
+     * {@code WrapDoMany}: an array of values, no fixed arity) is left as the compiler linked it,
+     * since a Named can't be cast to it. Before 1.55 every {@code Redirect$} shape was relinked, and
+     * a {@code WrapDoMany} lambda failed at its first use with a ClassCastException.
+     */
+    private static final java.util.Set<String> RELINKABLE = java.util.stream.Stream.of(NamedCall.class, NamedDo.class)
+            .flatMap(c -> Arrays.stream(c.getInterfaces()))
+            .map(c -> "L" + c.getName().replace('.', '/') + ";")
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
     private Shapes() {
     }
 
@@ -81,7 +93,7 @@ public final class Shapes {
         }
         String made = indy.typeSymbol().returnType().descriptorString();
         List<ConstantDesc> args = indy.bootstrapArgs();
-        return made.startsWith("L" + SHAPE) && args.size() >= 3 && args.get(1) instanceof DirectMethodHandleDesc;
+        return RELINKABLE.contains(made) && args.size() >= 3 && args.get(1) instanceof DirectMethodHandleDesc;
     }
 
     private static boolean mentionsShapes(byte[] bytes) {

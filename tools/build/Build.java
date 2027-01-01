@@ -448,6 +448,11 @@ public final class Build {
             }
             String[] f = line.trim().split(" ");
             byClass.computeIfAbsent(f[1], k -> new ArrayList<>()).add(f);
+            if (f[0].equals("class") && f[1].contains("$")) {
+                // a nested class: javac reads its access from the InnerClasses of its outer class too
+                String outer = f[1].substring(0, f[1].lastIndexOf('$'));
+                byClass.computeIfAbsent(outer, k -> new ArrayList<>()).add(new String[] {"inner", f[1]});
+            }
         }
         try (ZipFile zip = new ZipFile(gameJar.toFile())) {
             for (Map.Entry<String, List<String[]>> e : byClass.entrySet()) {
@@ -482,6 +487,19 @@ public final class Build {
                         });
                     } else if (el instanceof java.lang.classfile.AccessFlags af && wants.stream().anyMatch(w -> w[0].equals("class"))) {
                         b.withFlags(open(af.flagsMask()));
+                    } else if (el instanceof java.lang.classfile.attribute.InnerClassesAttribute ic) {
+                        // the nested classes opened, as their outer class and they themselves list them
+                        java.util.Set<String> inner = new java.util.HashSet<>();
+                        for (String[] w : byClass.values().stream().flatMap(List::stream).toList()) {
+                            if (w[0].equals("class") || w[0].equals("inner")) {
+                                inner.add(w[1]);
+                            }
+                        }
+                        b.with(java.lang.classfile.attribute.InnerClassesAttribute.of(ic.classes().stream()
+                                .map(c -> !inner.contains(c.innerClass().asInternalName()) ? c
+                                        : java.lang.classfile.attribute.InnerClassInfo.of(c.innerClass(), c.outerClass(), c.innerName(),
+                                                open(c.flagsMask()) & ~java.lang.reflect.Modifier.FINAL | (c.flagsMask() & java.lang.reflect.Modifier.FINAL)))
+                                .toList()));
                     } else {
                         b.with(el);
                     }

@@ -120,6 +120,7 @@ final class Stitches {
         permissions(rgct, p, client, done);
         attachments(rgct, p, client, done);
         conditions(rgct, done);
+        Gussets.install(rgct, p, client, done);
         if (p.names("resource/v1/ResourceLoader")) {
             if (client) {
                 rgct.target("net.minecraft.server.packs.resources.ReloadableResourceManager")
@@ -1068,7 +1069,7 @@ final class Stitches {
     private static void networking(Rgct rgct, Pattern p, boolean client, List<String> done) {
         boolean payloads = p.names("networking/v1/PayloadTypeRegistry") || p.names("networking/v1/ServerPlayNetworking")
                 || p.names("client/networking/v1/ClientPlayNetworking") || p.impl("networking/PayloadTypeRegistryImpl")
-                || recipeSync(p);
+                || recipeSync(p) || Gussets.payloads(p);
         boolean serverJoin = payloads || p.names("networking/v1/ServerPlayConnectionEvents", "JOIN")
                 || p.names("networking/v1/ServerPlayConnectionEvents", "INIT");
         boolean clientJoin = payloads || p.names("client/networking/v1/ClientPlayConnectionEvents", "JOIN")
@@ -1695,6 +1696,216 @@ final class Stitches {
                             (Redirect.ModifyHere<List<?>>) (list, here) -> Pip.extend(list, here));
             done.add("picture-in-picture renderers");
         }
+        linings(rgct, p, done);
+        levelRendering(rgct, p, done);
+    }
+
+    /**
+     * Fabric API's model layers, living entities' render layers and tooltip components
+     * (client/rendering/v1), each where Fabric's mixin is: {@code LayerDefinitions.createRoots}
+     * right before it builds its map, the entity renderers as they're put in theirs (and the two
+     * players' as they're made), {@code ClientTooltipComponent.create}'s head.
+     */
+    private static void linings(Rgct rgct, Pattern p, List<String> done) {
+        String v1 = "client/rendering/v1/";
+        if (p.names(v1 + "ModelLayerRegistry")) {
+            rgct.target("net.minecraft.client.model.geom.LayerDefinitions").method("createRoots", "()Ljava/util/Map;")
+                    .wrap(Rgct.call("com.google.common.collect.ImmutableMap$Builder", "build", "()Lcom/google/common/collect/ImmutableMap;"),
+                            (Object builder, Redirect.Call1<Object, Object> original) -> {
+                                Linings.roots(builder);
+                                return original.call(builder);
+                            });
+            // the game's list of model layers, which a registered one joins (widen.txt), as Fabric's accessor reaches it
+            rgct.target("net.minecraft.client.model.geom.ModelLayers").sesame(Rgct.Sesame.ACCESSIBLE, "ALL_MODELS");
+            done.add("model layers");
+        }
+        if (p.names(v1 + "LivingEntityRenderLayerRegistrationCallback")) {
+            String builder = "com.google.common.collect.ImmutableMap$Builder";
+            rgct.target("net.minecraft.client.renderer.entity.EntityRenderers").method(entityRenderersPut(), entityRenderersPutShape())
+                    .wrap(Rgct.call(builder, "put", "(Ljava/lang/Object;Ljava/lang/Object;)L" + builder.replace('.', '/') + ";"),
+                            (Object b, Object type, Object renderer, Redirect.Call3<Object, Object, Object, Object> original) -> {
+                                Linings.rendered(type, renderer, original.here().local("context"));
+                                return original.call(b, type, renderer);
+                            })
+                    .and()
+                    .method("createAvatarRenderers", "(Lnet/minecraft/client/renderer/entity/EntityRendererProvider$Context;)Ljava/util/Map;")
+                    .wrap(Rgct.construct("net.minecraft.client.renderer.entity.player.AvatarRenderer",
+                                    "(Lnet/minecraft/client/renderer/entity/EntityRendererProvider$Context;Z)V"),
+                            (Object context, Object slim, Redirect.Call2<Object, Object, Object> original) -> {
+                                Object renderer = original.call(context, slim);
+                                Linings.rendered(net.minecraft.world.entity.EntityTypes.PLAYER, renderer, context);
+                                return renderer;
+                            });
+            // what the registration helper calls (widen.txt), as Fabric's invoker does
+            rgct.target("net.minecraft.client.renderer.entity.LivingEntityRenderer").sesame(Rgct.Sesame.ACCESSIBLE, "addLayer",
+                    "(Lnet/minecraft/client/renderer/entity/layers/RenderLayer;)Z");
+            done.add("render layers");
+        }
+        if (p.names(v1 + "ClientTooltipComponentCallback")) {
+            rgct.target("net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent")
+                    .method("create", "(Lnet/minecraft/world/inventory/tooltip/TooltipComponent;)"
+                            + "Lnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipComponent;")
+                    .interceptHead(ctx -> {
+                        Object mine = Linings.tooltip(ctx.arg(0));
+                        if (mine != null) {
+                            ctx.cancel(mine);
+                        }
+                    });
+            done.add("tooltip components");
+        }
+    }
+
+    /** Where the entity renderers are put in their map: 26.3 in a lambda of {@code createEntityRenderers}, 26.4 in it (a fallback). */
+    static String entityRenderersPut() {
+        return "lambda$createEntityRenderers$0";
+    }
+
+    static String entityRenderersPutShape() {
+        return "(Lcom/google/common/collect/ImmutableMap$Builder;Lnet/minecraft/client/renderer/entity/EntityRendererProvider$Context;"
+                + "Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/client/renderer/entity/EntityRendererProvider;)V";
+    }
+
+    private static final String LR = "net.minecraft.client.renderer.LevelRenderer";
+    private static final String FRAME = "net.minecraft.client.renderer.feature.FeatureRenderDispatcher$PreparedFrame";
+    private static final String PASS = "com.mojang.renderpearl.api.commands.RenderPass";
+
+    /** Whether a mod names Fabric API's level extraction events (their own class, or their names in LevelRenderEvents). */
+    static boolean levelExtraction(Pattern p) {
+        String events = "client/rendering/v1/level/LevelRenderEvents";
+        return p.names("client/rendering/v1/level/LevelExtractionEvents")
+                || p.names(events, "AFTER_BLOCK_OUTLINE_EXTRACTION") || p.names(events, "END_EXTRACTION");
+    }
+
+    /** Whether a mod names one of Fabric API's level rendering events (LevelRenderEvents' own). */
+    static boolean levelRender(Pattern p) {
+        for (String e : List.of("BEFORE_BLOCK_OUTLINE", "BEFORE_GIZMOS", "COLLECT_SUBMITS", "BEFORE_RENDER_PASS", "START_MAIN",
+                "AFTER_OPAQUE_TERRAIN", "AFTER_SOLID_FEATURES", "AFTER_TRANSLUCENT_FEATURES", "BEFORE_TRANSLUCENT_TERRAIN",
+                "AFTER_TRANSLUCENT_TERRAIN", "END_MAIN", "AFTER_RENDER_PASS")) {
+            if (p.names("client/rendering/v1/level/LevelRenderEvents", e)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Fabric API's level events (client/rendering/v1/level), each where Fabric's LevelExtractorMixin
+     * and LevelRendererMixin have it. The extraction's at {@code LevelExtractor.extract} (its head
+     * prepares what they're told, its return ends it) and {@code extractBlockOutline}'s return. The
+     * drawing's: the features submitted ({@code submitFeatures}: its head prepares the frame, its
+     * pose stack is kept, the block outline asked before it's submitted, then the gizmos, and at its
+     * return the mods' submits collected), the sections prepared, then the main pass (made, opaque
+     * terrain, solid features, translucent features and terrain, its close), and with improved
+     * transparency each stage's translucent terrain and features. The game's shapes differ between
+     * 26.3 and 26.4: each place named by a method here, 26.4's by a fallback.
+     */
+    static void levelRendering(Rgct rgct, Pattern p, List<String> done) {
+        if (levelExtraction(p)) {
+            String extractor = "net.minecraft.client.renderer.extract.LevelExtractor";
+            rgct.target(extractor).method("extract", "(Lnet/minecraft/client/DeltaTracker;Lnet/minecraft/client/Camera;F)V")
+                    .interceptHead(ctx -> Tapestry.extracting(ctx.self(), ctx.arg(0)))
+                    .interceptReturn(ctx -> Tapestry.extracted())
+                    .and()
+                    .method("extractBlockOutline", "(Lnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/state/level/LevelRenderState;)V")
+                    .interceptReturn(ctx -> Tapestry.outlineExtracted());
+            // what the extraction's context reads of the extractor (widen.txt), as Fabric's mixin shadows it
+            rgct.target(extractor).sesame(Rgct.Sesame.ACCESSIBLE, "level").sesame(Rgct.Sesame.ACCESSIBLE, "levelRenderState");
+            done.add("level extraction");
+        }
+        if (!levelRender(p)) {
+            return;
+        }
+        String state = "Lnet/minecraft/client/renderer/state/level/LevelRenderState;";
+        String collector = "Lnet/minecraft/client/renderer/SubmitNodeCollector;";
+        rgct.target(LR).method("submitFeatures", "(" + state + collector + "Z)V")
+                .interceptHead(ctx -> Tapestry.prepare(ctx.self(), ctx.arg(0), ctx.arg(1)))
+                .modifyResult(Rgct.construct("com.mojang.blaze3d.vertex.PoseStack", "()V"), (Redirect.Modify<Object>) ps -> Tapestry.poseStack(ps))
+                .interceptCall(Rgct.call(LR, "finalizeGizmoCollection", "()V"), ctx -> Tapestry.gizmos())
+                .interceptReturn(ctx -> Tapestry.collected())
+                .and()
+                .method("submitBlockOutline", "(Lcom/mojang/blaze3d/vertex/PoseStack;" + collector + state + ")V")
+                .interceptCall(Rgct.harvest("net.minecraft.client.renderer.state.level.CameraRenderState", "pos", "Lnet/minecraft/world/phys/Vec3;"),
+                        ctx -> {
+                            if (!Tapestry.outline()) {
+                                ctx.cancel();
+                            }
+                        })
+                .and()
+                .method("frameHasAlwaysOnTopGizmos", "()Z")
+                .interceptReturn(ctx -> ctx.setReturnValue(Tapestry.alwaysOnTop((Boolean) ctx.returnValue())))
+                .and()
+                .method("prepareChunkRenders", "(Lorg/joml/Matrix4fc;Z)Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;")
+                .interceptReturn(ctx -> Tapestry.sections(ctx.returnValue()))
+                .and()
+                .method("prepareChunkRendersIndirect", "(Lorg/joml/Matrix4fc;Z)Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;")
+                .interceptReturn(ctx -> Tapestry.sections(ctx.returnValue()))
+                .and()
+                .method("lambda$addMainPass$0", mainPass())
+                .interceptCall(Rgct.call("com.mojang.renderpearl.api.commands.CommandEncoder", "createRenderPass", createRenderPass()),
+                        ctx -> Tapestry.beforePass())
+                .wrapVoid(Rgct.call(PASS, "close", "()V").encore(0), (Object pass, Redirect.Do1<Object> original) ->
+                        Tapestry.endMain(() -> original.call(pass)))
+                .and()
+                .method("executeSolid", executeShape())
+                .wrapManyVoid(Rgct.call("net.minecraft.client.renderer.chunk.ChunkSectionsToRender", "renderGroup", renderGroup()),
+                        new Tapestry.Terrain(Tapestry.Terrain.OPAQUE, 2, -1))
+                .interceptAfterCall(Rgct.call(FRAME, "executeSolid", "(L" + PASS.replace('.', '/') + ";)V"), ctx -> Tapestry.solidFeatures())
+                .and()
+                .method("executeClassicTransparency", executeShape())
+                .interceptAfterCall(Rgct.call(FRAME, "executeTranslucent", "(L" + PASS.replace('.', '/') + ";)V"),
+                        ctx -> Tapestry.translucentFeatures())
+                .wrapManyVoid(Rgct.call("net.minecraft.client.renderer.chunk.ChunkSectionsToRender", "renderGroup", renderGroup()),
+                        new Tapestry.Terrain(Tapestry.Terrain.TRANSLUCENT, -1, -1))
+                .and()
+                .method("executeOit", executeOit())
+                .wrapVoid(Rgct.call(FRAME, "executeOit", "(Lnet/minecraft/client/renderer/oit/OitStage;L" + PASS.replace('.', '/') + ";)V"),
+                        (Object frame, Object stage, Object pass, Redirect.Do3<Object, Object, Object> original) ->
+                                Tapestry.stageFeatures(stage, pass, () -> original.call(frame, stage, pass)));
+        oitTerrain(rgct);
+        done.add("level rendering");
+    }
+
+    /** The main pass's lambda in {@code addMainPass} (26.4's takes its arguments in another order: a fallback). */
+    static String mainPass() {
+        return "(Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;ZLnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;"
+                + "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;ZZ)V";
+    }
+
+    /** {@code CommandEncoder.createRenderPass} as the main pass makes it (26.4's with a layout: a fallback). */
+    static String createRenderPass() {
+        return "(Ljava/util/function/Supplier;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Ljava/util/Optional;"
+                + "Lcom/mojang/renderpearl/api/textures/GpuTextureView;Ljava/util/OptionalDouble;)Lcom/mojang/renderpearl/api/commands/RenderPass;";
+    }
+
+    /** {@code executeSolid} and {@code executeClassicTransparency} (26.4's with the fog's textures: a fallback). */
+    static String executeShape() {
+        return "(Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;"
+                + "Lcom/mojang/renderpearl/api/commands/RenderPass;)V";
+    }
+
+    /** {@code ChunkSectionsToRender.renderGroup}: the object, the group, then the pass (so in 26.4's too). */
+    static String renderGroup() {
+        return "(Lnet/minecraft/client/renderer/chunk/ChunkSectionLayerGroup;Lcom/mojang/renderpearl/api/commands/RenderPass;"
+                + "Lcom/mojang/renderpearl/api/textures/GpuSampler;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Z)V";
+    }
+
+    /** {@code LevelRenderer.executeOit}. */
+    static String executeOit() {
+        return "(Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;)V";
+    }
+
+    /**
+     * With improved transparency, each stage's translucent terrain. 26.3 draws it with
+     * {@code ChunkSectionsToRender.renderOit}, whose passes are its own (none is told: the
+     * context's pass is null); 26.4 in the stage's pass, with {@code renderLayers} (a fallback).
+     */
+    static void oitTerrain(Rgct rgct) {
+        rgct.target(LR).method("executeOit", executeOit())
+                .wrapManyVoid(Rgct.call("net.minecraft.client.renderer.chunk.ChunkSectionsToRender", "renderOit",
+                                "(Lcom/mojang/renderpearl/api/textures/GpuSampler;Lnet/minecraft/client/renderer/oit/OitStage;"
+                                        + "Lnet/minecraft/client/renderer/oit/OitRenderPassProvider$Parameters;"
+                                        + "Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lcom/mojang/renderpearl/api/textures/GpuTextureView;)V"),
+                        new Tapestry.Terrain(Tapestry.Terrain.STAGE, -1, 2));
     }
 
     /**

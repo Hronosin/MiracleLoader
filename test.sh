@@ -1245,7 +1245,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.54.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.55.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1316,6 +1316,16 @@ expect callsite "intercept@AFTER_CALL java.io.PrintStream.println(Ljava/lang/Str
 out="$(grep "between print and println\|\[FakeMinecraft\] score=42\|before nobody's score\|nobody score=0" <<< "$out" | tr '\n' '|')"
 expect callsite-order "[callsite] between print and println, cancel=false|[FakeMinecraft] score=42|[callsite] before nobody's score, self=null|[FakeMinecraft] nobody score=0|"
 
+# wraps of any number of values written as lambdas (1.55: the loader left them relinked as the fixed
+# shapes' and the first use failed with a ClassCastException)
+run_with many "$T/many-mod.jar"
+expect_code many 0
+expect many "[many] damage wrapped: 3 values, 10.0 from zombie"
+expect many "[many] move wrapped: [2, 0.5, false, x]"
+expect many "[FakeMinecraft] Steve takes 3.0 damage from zombie"          # the wrapper changed a value and called on
+expect many "[FakeMinecraft] moved=5.0"                                   # and doubled what the call returned
+expect_not many "ClassCastException"
+expect_not many "NO MIRACLE"
 JAVA_OPTS="-Dcallsite.cancel=true" run_with callsite-cancel "$T/callsite-mod.jar"
 expect_code callsite-cancel 0
 expect callsite-cancel "[callsite] between print and println, cancel=true"
@@ -2552,9 +2562,9 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    Event and EventFactory: nothing more, nothing less (42 members)"
     expect embroidery-selftest "ok    interaction events: nothing more, nothing less (58 members)"
     # every stand-in against Fabric API's jar (test-fixtures/fabric-api-members.txt), and how much of each module is here
-    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1's reference read: 27 modules, 575 classes, 2718 members"
-    expect embroidery-selftest "ok    every public class of ours under net/fabricmc/fabric/api/ is Fabric API's (393 classes, 2 classes or members known otherwise)"
-    expect embroidery-selftest "ok    every public or protected member of theirs is Fabric API's own, signature and all (2234 members)"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1's reference read: 29 modules, 587 classes, 2748 members"
+    expect embroidery-selftest "ok    every public class of ours under net/fabricmc/fabric/api/ is Fabric API's (433 classes, 2 classes or members known otherwise)"
+    expect embroidery-selftest "ok    every public or protected member of theirs is Fabric API's own, signature and all (2332 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-api-base: 69 of 82 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-api-lookup-api-v1: whole (50 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-block-api-v1: 6 of 33 members"
@@ -2569,7 +2579,7 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-message-api-v1: whole (63 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-model-loading-api-v1: 48 of 104 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-networking-api-v1: 129 of 210 members"
-    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-creative-tab-api-v1: 10 of 44 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-creative-tab-api-v1: whole (44 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-tag-api-v1: 4 of 5 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-key-mapping-api-v1: 13 of 13 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-resource-conditions-api-v1: 38 of 38 members"
@@ -2582,7 +2592,7 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-data-attachment-api-v1: whole (35 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-renderer-api-v1: 241 of 252 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-recipe-api-v1: 15 of 35 members"
-    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-rendering-v1: 39 of 189 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-rendering-v1: 90 of 189 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-rendering-fluids-v1: whole (9 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-resource-loader-v1: 36 of 49 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-screen-api-v1: whole (63 members)"
@@ -2746,7 +2756,7 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    packet context: a value set is there, null removes it, orElse and orElseThrow as Fabric's"
     expect embroidery-selftest "ok    packet context: in scope while running with it, hidden without, none outside"
     expect embroidery-selftest "ok    packet context: a packet coded on a connection's pipeline has the connection's context in scope"
-    expect embroidery-selftest "ok    the modules Embroidery says are whole (fabric-api-lookup-api-v1, fabric-convention-tags-v2, fabric-data-attachment-api-v1, fabric-events-interaction-v0, fabric-item-api-v1, fabric-lifecycle-events-v1, fabric-message-api-v1, fabric-permission-api-v1, fabric-rendering-fluids-v1, fabric-screen-api-v1, fabric-transfer-api-v1) are those checked whole"
+    expect embroidery-selftest "ok    the modules Embroidery says are whole (fabric-api-lookup-api-v1, fabric-convention-tags-v2, fabric-creative-tab-api-v1, fabric-data-attachment-api-v1, fabric-events-interaction-v0, fabric-item-api-v1, fabric-lifecycle-events-v1, fabric-menu-api-v1, fabric-message-api-v1, fabric-permission-api-v1, fabric-rendering-fluids-v1, fabric-screen-api-v1, fabric-transfer-api-v1) are those checked whole"
     expect embroidery-selftest "ok    ADD_SUPPRESSED: an answer that decides early still throws what was kept, the rest not asked"
     expect embroidery-selftest "ok    CHAIN: each listener given what the one before returned, in the parameter of the return type; the value itself if nobody listens"
     expect embroidery-selftest "ok    exceptions: SUPPRESS skips the listener, SUPPRESS_AND_LOG too, ADD_SUPPRESSED throws the first when all are done with the rest added, PROPAGATE at once, and an Error always goes on"
@@ -2821,7 +2831,122 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest-26.4.1 "ok    Minecraft 26.4.1, a recipe book screen: after the foreground again, after the book (Fabric's AbstractRecipeBookScreenMixin)"
     expect embroidery-selftest-26.4.1 "ok    Fabric API 0.170.0+26.4.1, fabric-screen-api-v1: whole (63 members)"
 fi
+# --- Embroidery: client/rendering/v1 for Architectury (group A) ---
+# The level's extraction and render events, model layers, living entities' render layers and
+# tooltip components: Fabric API's shapes, what they do, and where the hooks land in the game's
+# code as baked for 26.3 and for 26.4.1 (whose LevelRenderer and EntityRenderers differ).
+for v in 26.3 26.4.1; do
+    if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/$v/client.jar" ]; then
+        mccp="$("${MIRACLE[@]}" classpath $v 2>/dev/null | tail -1)"
+        out="$("$JAVA" -cp "build/miracle-loader.jar:build/miracle-toolchain.jar:build/opwgb.jar:build/miracle-embroidery.jar:$mccp" io.github.hronosin.miracle.embroidery.SelfTest 2>&1)"
+        code=$?
+        t=embroidery-rendering-$v
+        expect_code $t 0
+        expect $t " 0 failed"
+        expect $t "ok    level events, model and render layers, tooltip components: nothing more, nothing less (51 members)"
+        expect $t "ok    LevelRenderEvents' extraction events are LevelExtractionEvents' own (one event each)"
+        expect $t "ok    a frame without improved transparency: each event in Fabric's order, the pass told from the main pass's start: [outline true, gizmos, collect posed, before pass sections, start main pass=main, opaque terrain pass=main, solid features pass=main, translucent features pass=main, before translucent terrain pass=main, after translucent terrain pass=main, end main pass=main, after pass pass=main]"
+        expect $t "ok    the game's own drawing runs between the events around it, once each"
+        expect $t "ok    improved transparency: each stage's terrain and features told with the stage and its own pass (none where the game has none to tell)"
+        expect $t "ok    the block outline: one listener saying no and it isn't drawn; every listener still asked (Fabric's ALL_TRUE): [outline true, says no, asked after]"
+        expect $t "ok    the next frame forgets the last one's pose stack, sections, pass and stage"
+        expect $t "ok    the extraction's end: its context holds the level's render state: [end true]"
+        expect $t "ok    a tooltip component: the first listener answering non-null draws it, the rest not asked (Fabric's FIRST_NON_NULL)"
+        expect $t "ok    a layer registered twice is refused (Fabric's message)"
+        expect $t "ok    the game's layer definitions get each registered one, made then, and each armor piece's"
+        expect $t "ok    a living entity's renderer made: told with its type; a layer registered is added to it"
+        expect $t "ok    a null layer is refused (Fabric's message)"
+        expect $t "ok    Minecraft $v, a mod naming them all: [model layers, render layers, tooltip components, level extraction, level rendering]"
+        expect $t "ok    Minecraft $v, the extraction: prepared first thing in LevelExtractor.extract, ended at its return (Fabric's END_EXTRACTION): [HOOK, LevelExtractor.allChanged, HOOK]"
+        expect $t "ok    Minecraft $v, the block outline extracted: at each of extractBlockOutline's returns, nothing else (Fabric's AFTER_BLOCK_OUTLINE_EXTRACTION): [HOOK, BlockHitResult.getType, HOOK, HOOK]"
+        expect $t "ok    Minecraft $v, submitFeatures: the frame prepared at its head, its pose stack kept as it's made, the gizmos after the block outline, the submits collected at its return (Fabric's BEFORE_GIZMOS, COLLECT_SUBMITS): [HOOK, WRAPPED, LevelRenderer.submitEntities, LevelRenderer.submitBlockOutline, HOOK, LevelRenderer.finalizeGizmoCollection, LevelRenderer.checkPoseStack, HOOK]"
+        expect $t "ok    Minecraft $v, the block outline asked before it's submitted, once there is one (Fabric's BEFORE_BLOCK_OUTLINE): [HOOK, BlockOutlineRenderState.pos]"
+        expect $t "ok    Minecraft $v, whether the frame has always-on-top gizmos: the mods' too, at its return"
+        expect $t "ok    Minecraft $v, the sections to draw kept as either way of preparing them returns them"
+        expect $t "ok    Minecraft $v, the main pass: before it's made, and its close wrapped after the classic transparency, before improved transparency's own passes (Fabric's BEFORE_RENDER_PASS, END_MAIN, AFTER_RENDER_PASS): [HOOK, LevelRenderer.executeSolid, LevelRenderer.executeClassicTransparency, WRAPPED, LevelRenderer.executeOit]"
+        expect $t "ok    Minecraft $v, executeSolid: the opaque terrain's drawing wrapped, the solid features followed (Fabric's START_MAIN, AFTER_OPAQUE_TERRAIN, AFTER_SOLID_FEATURES): [WRAPPED, FeatureRenderDispatcher\$PreparedFrame.executeSolid, HOOK]"
+        expect $t "ok    Minecraft $v, executeClassicTransparency: the translucent features followed, the translucent terrain's drawing wrapped (Fabric's AFTER_TRANSLUCENT_FEATURES, BEFORE and AFTER_TRANSLUCENT_TERRAIN): [FeatureRenderDispatcher\$PreparedFrame.executeTranslucent, HOOK, WRAPPED, FeatureRenderDispatcher\$PreparedFrame.executeTranslucentAfterTerrain]"
+        expect $t "ok    Minecraft $v, the game's layer definitions: their map's build wrapped, the mods' put in first (Fabric's LayerDefinitionsMixin)"
+        expect $t "ok    Minecraft $v, a tooltip component: asked first thing in ClientTooltipComponent.create (Fabric's ClientTooltipComponentMixin): [HOOK, BundleTooltip.contents]"
+        if [ "$v" = 26.3 ]; then
+            expect $t "ok    Minecraft 26.3, executeOit: each stage's translucent terrain wrapped, then its features (renderOit): [WRAPPED, OitRenderPassProvider.createRenderPass, WRAPPED]"
+            expect $t "ok    Minecraft 26.3, each entity renderer as it's put in the map (its lambda), and the two players' as they're made (Fabric's EntityRenderersMixin): [EntityRendererProvider.create, WRAPPED]"
+        else
+            expect $t "ok    Minecraft 26.4.1, executeOit: each stage's translucent terrain wrapped, then its features (renderLayers, in the stage's pass): [ChunkSectionLayerGroup.layers, WRAPPED, WRAPPED]"
+            expect $t "ok    Minecraft 26.4.1, each entity renderer as it's put in the map (createEntityRenderers), and the two players' as they're made (Fabric's EntityRenderersMixin): [EntityRendererProvider.create, WRAPPED]"
+        fi
+    fi
+done
 
+# --- Embroidery: creativetab, particle, menu for Architectury (group B) ---
+# Fabric API's creative tabs (the tabs' contents changed by listeners, the mods' tabs placed on pages), menus opened
+# with data (Fabric's open-screen payload) and particle providers (with sprites), as Architectury uses them: the
+# self-test of them on 26.3 and on 26.4.1, and lacuna finding none of the three missing in a mod that calls each.
+if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/26.3/client.jar" ]; then
+    for gv in 26.3 26.4.1; do
+        [ -f "$REAL_CACHE/minecraft/versions/$gv/client.jar" ] || continue
+        mccp="$("${MIRACLE[@]}" classpath "$gv" 2>/dev/null | tail -1)"
+        out="$("$JAVA" -cp "build/miracle-loader.jar:build/miracle-toolchain.jar:build/opwgb.jar:build/miracle-embroidery.jar:$mccp" io.github.hronosin.miracle.embroidery.SelfTest 2>&1)"
+        code=$?
+        expect_code "gussets-selftest-$gv" 0
+        expect "gussets-selftest-$gv" " 0 failed"
+        expect "gussets-selftest-$gv" "ok    creative tabs: Fabric's builder refuses a tab with no title, as Fabric's"
+        expect "gussets-selftest-$gv" "ok    creative tabs: a tab of Fabric's builder has no place until the pages give it one"
+        expect "gussets-selftest-$gv" "ok    creative tabs: stacks go in after, before, or last when what they follow isn't there; a tab's own only in it"
+        expect "gussets-selftest-$gv" "ok    creative tabs: a stack of two is refused, as Fabric's"
+        expect "gussets-selftest-$gv" "ok    creative tabs: one event a tab, the same each time asked"
+        expect "gussets-selftest-$gv" "ok    menus: an extended provider is found as itself or in a game's simple provider made of it, a plain one not"
+        expect "gussets-selftest-$gv" "ok    menus: opening closes the screen before unless the provider says not to (it closes by default)"
+        expect "gussets-selftest-$gv" "ok    menus: the open-screen payload is Fabric's bytes: id, the number as a byte, the title, the data"
+        expect "gussets-selftest-$gv" "ok    menus: a payload for a menu nobody registered reads with no data (the client says so, as Fabric's)"
+        expect "gussets-selftest-$gv" "ok    particles: a null type is refused"
+        expect "gussets-selftest-$gv" "ok    Fabric API 0.170.0+26.4.1, fabric-creative-tab-api-v1: whole (44 members)"
+        expect "gussets-selftest-$gv" "ok    Fabric API 0.170.0+26.4.1, fabric-menu-api-v1: whole (7 members)"
+        expect "gussets-selftest-$gv" "ok    Fabric API 0.170.0+26.4.1, fabric-particles-v1: 6 of 23 members"
+    done
+    # a mod calling all three, compiled against Embroidery as a mod is against Fabric API: lacuna has nothing of them missing
+    GB="$ROOT/build/gussets-lacuna"
+    rm -rf "$GB" && mkdir -p "$GB/src/com/example/gussets" "$GB/classes"
+    cat > "$GB/src/com/example/gussets/Uses.java" <<'JAVA'
+package com.example.gussets;
+
+import net.fabricmc.fabric.api.client.particle.v1.FabricSpriteSet;
+import net.fabricmc.fabric.api.client.particle.v1.ParticleProviderRegistry;
+import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
+import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
+import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
+import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
+import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+public class Uses {
+    static Object all(SimpleParticleType type, ExtendedMenuProvider<String> provider, FabricSpriteSet sprites) {
+        CreativeModeTab tab = FabricCreativeModeTab.builder().title(Component.literal("t")).build();
+        CreativeModeTabEvents.MODIFY_OUTPUT_ALL.register((t, out) -> out.insertAfter(new ItemStack(Items.STONE), new ItemStack(Items.DIRT)));
+        CreativeModeTabEvents.modifyOutputEvent(null).register(out -> out.getEnabledFeatures());
+        ParticleProviderRegistry.getInstance().register(type, set -> (o, level, x, y, z, dx, dy, dz, random) -> null);
+        sprites.getSprites();
+        sprites.getAtlas();
+        provider.getScreenOpeningData(null);
+        return new ExtendedMenuType<>((id, inventory, data) -> null, ByteBufCodecs.STRING_UTF8).getStreamCodec() == null ? tab : provider;
+    }
+}
+JAVA
+    echo '{"schemaVersion": 1, "id": "gussets-uses", "version": "1.0.0", "depends": {"fabric-api": "*"}}' > "$GB/classes/fabric.mod.json"
+    mccp="$("${MIRACLE[@]}" classpath 26.3 2>/dev/null | tail -1)"
+    "$JAVAC_BIN" -nowarn -d "$GB/classes" -cp "build/miracle-embroidery.jar:$mccp" "$GB/src/com/example/gussets/Uses.java" > /dev/null 2>&1
+    "$JARTOOL" cfM "$GB/gussets-uses.jar" -C "$GB/classes" .
+    gap lacuna --detail "$GB/gussets-uses.jar"
+    expect_code gussets-lacuna 0
+    expect gussets-lacuna "1 mod(s): Miracle Embroidery has all of Fabric API they use"
+    expect_not gussets-lacuna "creativetab/v1"
+    expect_not gussets-lacuna "client/particle/v1"
+    expect_not gussets-lacuna "menu/v1"
+fi
 # --- consecrate: installing into a (fake) Prism Launcher ------------------------------------
 PRISM="$ROOT/build/test-prism"
 rm -rf "$PRISM" && mkdir -p "$PRISM/instances/Pure 26/minecraft" "$PRISM/instances/fabric-one"

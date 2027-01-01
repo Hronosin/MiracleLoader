@@ -1541,6 +1541,18 @@ net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$StartLevelTick class
 net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$StartLevelTick onStartTick(Lnet/minecraft/server/level/ServerLevel;)V
 net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$StartTick class
 net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$StartTick onStartTick(Lnet/minecraft/server/MinecraftServer;)V
+== fabric-menu-api-v1 2.0.50+d014d2f6ed (Fabric API 0.170.0+26.4.1)
+net/fabricmc/fabric/api/menu/v1/ExtendedMenuProvider class
+net/fabricmc/fabric/api/menu/v1/ExtendedMenuProvider getScreenOpeningData(Lnet/minecraft/server/level/ServerPlayer;)Ljava/lang/Object;
+net/fabricmc/fabric/api/menu/v1/ExtendedMenuType <init>(Lnet/fabricmc/fabric/api/menu/v1/ExtendedMenuType$ExtendedFactory;Lnet/minecraft/network/codec/StreamCodec;)V
+net/fabricmc/fabric/api/menu/v1/ExtendedMenuType class
+net/fabricmc/fabric/api/menu/v1/ExtendedMenuType create(ILnet/minecraft/world/entity/player/Inventory;)Lnet/minecraft/world/inventory/AbstractContainerMenu;
+net/fabricmc/fabric/api/menu/v1/ExtendedMenuType create(ILnet/minecraft/world/entity/player/Inventory;Ljava/lang/Object;)Lnet/minecraft/world/inventory/AbstractContainerMenu;
+net/fabricmc/fabric/api/menu/v1/ExtendedMenuType getStreamCodec()Lnet/minecraft/network/codec/StreamCodec;
+net/fabricmc/fabric/api/menu/v1/ExtendedMenuType$ExtendedFactory class
+net/fabricmc/fabric/api/menu/v1/ExtendedMenuType$ExtendedFactory create(ILnet/minecraft/world/entity/player/Inventory;Ljava/lang/Object;)Lnet/minecraft/world/inventory/AbstractContainerMenu;
+net/fabricmc/fabric/api/menu/v1/FabricMenuProvider class
+net/fabricmc/fabric/api/menu/v1/FabricMenuProvider shouldCloseCurrentScreen()Z
 == fabric-message-api-v1 7.1.5+d014d2f6ed (Fabric API 0.170.0+26.4.1)
 net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents class
 net/fabricmc/fabric/api/client/message/v1/ClientReceiveMessageEvents static field ALLOW_CHAT Lnet/fabricmc/fabric/api/event/Event;
@@ -2058,6 +2070,38 @@ net/fabricmc/fabric/api/networking/v1/context/PacketContext$Key class
 net/fabricmc/fabric/api/networking/v1/context/PacketContext$ReadKey class
 net/fabricmc/fabric/api/networking/v1/context/PacketContextProvider class
 net/fabricmc/fabric/api/networking/v1/context/PacketContextProvider getPacketContext()Lnet/fabricmc/fabric/api/networking/v1/context/PacketContext;
+== fabric-particles-v1 5.0.43+d014d2f6ed (Fabric API 0.170.0+26.4.1)
+net/fabricmc/fabric/api/client/particle/v1/FabricSpriteSet class
+net/fabricmc/fabric/api/client/particle/v1/FabricSpriteSet getAtlas()Lnet/minecraft/client/renderer/texture/TextureAtlas;
+net/fabricmc/fabric/api/client/particle/v1/FabricSpriteSet getSprites()Ljava/util/List;
+net/fabricmc/fabric/api/client/particle/v1/ParticleGroupRegistry class
+net/fabricmc/fabric/api/client/particle/v1/ParticleGroupRegistry static getId(Lnet/minecraft/client/particle/ParticleRenderType;)Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/client/particle/v1/ParticleGroupRegistry static getParticleRenderType(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/client/particle/ParticleRenderType;
+net/fabricmc/fabric/api/client/particle/v1/ParticleGroupRegistry static register(Lnet/minecraft/client/particle/ParticleRenderType;Ljava/util/function/Function;)V
+net/fabricmc/fabric/api/client/particle/v1/ParticleGroupRegistry static registerOrdering(Lnet/minecraft/client/particle/ParticleRenderType;Lnet/minecraft/client/particle/ParticleRenderType;)V
+net/fabricmc/fabric/api/client/particle/v1/ParticleGroupRegistry static registerOrdering(Lnet/minecraft/client/particle/ParticleRenderType;Lnet/minecraft/resources/Identifier;)V
+net/fabricmc/fabric/api/client/particle/v1/ParticleGroupRegistry static registerOrdering(Lnet/minecraft/resources/Identifier;Lnet/minecraft/client/particle/ParticleRenderType;)V
+net/fabricmc/fabric/api/client/particle/v1/ParticleGroupRegistry static registerOrdering(Lnet/minecraft/resources/Identifier;Lnet/minecraft/resources/Identifier;)V
+net/fabricmc/fabric/api/client/particle/v1/ParticleProviderRegistry class
+net/fabricmc/fabric/api/client/particle/v1/ParticleProviderRegistry register(Lnet/minecraft/core/particles/ParticleType;Lnet/fabricmc/fabric/api/client/particle/v1/ParticleProviderRegistry$PendingParticleProvider;)V
+net/fabricmc/fabric/api/client/particle/v1/ParticleProviderRegistry register(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/client/particle/ParticleProvider;)V
+net/fabricmc/fabric/api/client/particle/v1/ParticleProviderRegistry static getInstance()Lnet/fabricmc/fabric/api/client/particle/v1/ParticleProviderRegistry;
+net/fabricmc/fabric/api/client/particle/v1/ParticleProviderRegistry$PendingParticleProvider class
+net/fabricmc/fabric/api/client/particle/v1/ParticleProviderRegistry$PendingParticleProvider create(Lnet/fabricmc/fabric/api/client/particle/v1/FabricSpriteSet;)Lnet/minecraft/client/particle/ParticleProvider;
+net/fabricmc/fabric/api/client/particle/v1/ParticleRenderEvents class
+net/fabricmc/fabric/api/client/particle/v1/ParticleRenderEvents static field ALLOW_TERRAIN_PARTICLE_TINT Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/client/particle/v1/ParticleRenderEvents$AllowTerrainParticleTint allowTerrainParticleTint(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/client/multiplayer/ClientLevel;Lnet/minecraft/core/BlockPos;)Z
+net/fabricmc/fabric/api/client/particle/v1/ParticleRenderEvents$AllowTerrainParticleTint class
+net/fabricmc/fabric/api/particle/v1/FabricBlockParticleOption class
+net/fabricmc/fabric/api/particle/v1/FabricBlockParticleOption getBlockPos()Lnet/minecraft/core/BlockPos;
+net/fabricmc/fabric/api/particle/v1/FabricBlockParticleOption static create(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/particles/BlockParticleOption;
+net/fabricmc/fabric/api/particle/v1/FabricParticleTypes class
+net/fabricmc/fabric/api/particle/v1/FabricParticleTypes static complex(Lcom/mojang/serialization/MapCodec;Lnet/minecraft/network/codec/StreamCodec;)Lnet/minecraft/core/particles/ParticleType;
+net/fabricmc/fabric/api/particle/v1/FabricParticleTypes static complex(Ljava/util/function/Function;Ljava/util/function/Function;)Lnet/minecraft/core/particles/ParticleType;
+net/fabricmc/fabric/api/particle/v1/FabricParticleTypes static complex(ZLcom/mojang/serialization/MapCodec;Lnet/minecraft/network/codec/StreamCodec;)Lnet/minecraft/core/particles/ParticleType;
+net/fabricmc/fabric/api/particle/v1/FabricParticleTypes static complex(ZLjava/util/function/Function;Ljava/util/function/Function;)Lnet/minecraft/core/particles/ParticleType;
+net/fabricmc/fabric/api/particle/v1/FabricParticleTypes static simple()Lnet/minecraft/core/particles/SimpleParticleType;
+net/fabricmc/fabric/api/particle/v1/FabricParticleTypes static simple(Z)Lnet/minecraft/core/particles/SimpleParticleType;
 == fabric-permission-api-v1 2.0.7+d014d2f6ed (Fabric API 0.170.0+26.4.1)
 net/fabricmc/fabric/api/permission/v1/MutablePermissionContext class
 net/fabricmc/fabric/api/permission/v1/MutablePermissionContext set(Lnet/fabricmc/fabric/api/permission/v1/PermissionContext$Key;Ljava/lang/Object;)Lnet/fabricmc/fabric/api/permission/v1/MutablePermissionContext;

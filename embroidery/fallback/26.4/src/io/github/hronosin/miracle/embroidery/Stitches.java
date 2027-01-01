@@ -177,4 +177,59 @@ final class Stitches {
                     }
                 });
     }
+
+    /** 26.4 puts the entity renderers in their map inside {@code createEntityRenderers} itself, no lambda. */
+    static String entityRenderersPut() {
+        return "createEntityRenderers";
+    }
+
+    static String entityRenderersPutShape() {
+        return "(Lnet/minecraft/client/renderer/entity/EntityRendererProvider$Context;)Ljava/util/Map;";
+    }
+
+    /** 26.4's main pass lambda: the prepared frame second. */
+    static String mainPass() {
+        return "(Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;"
+                + "ZLnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;ZZ)V";
+    }
+
+    /** 26.4's passes have a layout. */
+    static String createRenderPass() {
+        return "(Ljava/util/function/Supplier;Lcom/mojang/renderpearl/api/pipeline/RenderPassLayout;Lcom/mojang/renderpearl/api/textures/GpuTextureView;"
+                + "Ljava/util/Optional;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Ljava/util/OptionalDouble;)"
+                + "Lcom/mojang/renderpearl/api/commands/RenderPass;";
+    }
+
+    /** 26.4's executeSolid and executeClassicTransparency: the fog's textures, and a flag. */
+    static String executeShape() {
+        return "(Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender$ImprovedFogTextures;"
+                + "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;Lcom/mojang/renderpearl/api/commands/RenderPass;Z)V";
+    }
+
+    /** 26.4's renderGroup: the fog's textures and two flags after; the pass still third of the values. */
+    static String renderGroup() {
+        return "(Lnet/minecraft/client/renderer/chunk/ChunkSectionLayerGroup;Lcom/mojang/renderpearl/api/commands/RenderPass;"
+                + "Lcom/mojang/renderpearl/api/textures/GpuSampler;Lcom/mojang/renderpearl/api/textures/GpuTextureView;"
+                + "Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender$ImprovedFogTextures;ZZ)V";
+    }
+
+    static String executeOit() {
+        return "(Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;Z)V";
+    }
+
+    /**
+     * 26.4 draws each stage's translucent terrain in the stage's own pass, with renderLayers
+     * (Fabric's wrapRenderOitTranslucentTerrain): the object, the layers, the sampler, the pass
+     * (values[3]) ... the stage (values[8]).
+     */
+    static void oitTerrain(Rgct rgct) {
+        rgct.target("net.minecraft.client.renderer.LevelRenderer").method("executeOit", executeOit())
+                .wrapManyVoid(Rgct.call("net.minecraft.client.renderer.chunk.ChunkSectionsToRender", "renderLayers",
+                                "([Lnet/minecraft/client/renderer/chunk/ChunkSectionLayer;Lcom/mojang/renderpearl/api/textures/GpuSampler;"
+                                        + "Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/textures/GpuTextureView;"
+                                        + "Lcom/mojang/renderpearl/api/textures/GpuTextureView;"
+                                        + "Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender$ImprovedFogTextures;Z"
+                                        + "Lnet/minecraft/client/renderer/oit/OitStage;Z)V"),
+                        new Tapestry.Terrain(Tapestry.Terrain.STAGE, 3, 8));
+    }
 }

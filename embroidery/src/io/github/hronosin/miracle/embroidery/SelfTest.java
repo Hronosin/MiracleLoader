@@ -265,6 +265,8 @@ final class SelfTest {
         items();
         tags();
         packetContexts();
+        // the level's render events, model and render layers, tooltip components (client/rendering/v1, for Architectury)
+        SelfTestTapestry.run(SelfTest::check);
         // permissions and data attachments (fabric-permission-api-v1, fabric-data-attachment-api-v1), as baked for this game
         try {
             String baked = "META-INF/miracle/baked/" + gameVersion() + "/";
@@ -277,6 +279,7 @@ final class SelfTest {
         } catch (ReflectiveOperationException e) {
             check("permissions and attachments: tested (" + (e.getCause() == null ? e : e.getCause()) + ")", false);
         }
+        SelfTestGussets.run(SelfTest::check);
         wholeModules();
         fabricApi();
         witness();
@@ -1034,7 +1037,7 @@ final class SelfTest {
     }
 
     /** The game's version, as its jar says. */
-    private static String gameVersion() throws IOException {
+    static String gameVersion() throws IOException {
         try (InputStream in = net.minecraft.client.gui.screens.Screen.class.getClassLoader().getResourceAsStream("version.json")) {
             String json = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             var m = java.util.regex.Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\"").matcher(json);
@@ -1046,7 +1049,7 @@ final class SelfTest {
     }
 
     /** Embroidery's classes as baked for one game, first; the rest (and what isn't baked) from the parent. */
-    private static final class Baked extends ClassLoader {
+    static final class Baked extends ClassLoader {
         private final String prefix;
 
         Baked(ClassLoader parent, String prefix) {
@@ -1080,7 +1083,7 @@ final class SelfTest {
     }
 
     /** An object of a class, its constructor never run: its fields are nulls and zeros. */
-    private static Object made(Class<?> type) {
+    static Object made(Class<?> type) {
         try {
             java.lang.reflect.Field f = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
             f.setAccessible(true);
@@ -1092,12 +1095,12 @@ final class SelfTest {
     }
 
     /** Whether {@code then} comes right after {@code first} in a method's calls. */
-    private static boolean follows(List<String> calls, String first, String then) {
+    static boolean follows(List<String> calls, String first, String then) {
         int i = calls.indexOf(first);
         return i >= 0 && i + 1 < calls.size() && calls.get(i + 1).equals(then);
     }
 
-    private static byte[] gameBytes(ClassLoader game, String internal) throws IOException {
+    static byte[] gameBytes(ClassLoader game, String internal) throws IOException {
         try (InputStream in = game.getResourceAsStream(internal + ".class")) {
             if (in == null) {
                 throw new IOException("the game has no " + internal);
@@ -1110,7 +1113,7 @@ final class SelfTest {
      * The calls a method makes, the game's own as "Owner.name(desc)" (net.minecraft's only), RGCT's
      * hooks as "HOOK" and a call RGCT wraps as "WRAPPED". The first method so named.
      */
-    private static List<String> calls(byte[] bytes, String method) {
+    static List<String> calls(byte[] bytes, String method) {
         ClassModel cm = ClassFile.of().parse(bytes);
         List<String> out = new ArrayList<>();
         String dispatch = "io/github/hronosin/miracle/rgct/HookDispatch";
@@ -1622,7 +1625,7 @@ final class SelfTest {
     }
 
     /** Our public members of {@code list}'s classes against it: none invented, none missing, {@code n} in all. */
-    private static void conformance(String what, String list, int n) throws IOException {
+    static void conformance(String what, String list, int n) throws IOException {
         java.util.Set<String> fabric = new java.util.HashSet<>(list.strip().lines().map(String::strip).toList());
         java.util.Set<String> classes = new java.util.TreeSet<>();
         fabric.forEach(m -> classes.add(m.substring(0, m.indexOf(' '))));
@@ -2106,7 +2109,7 @@ final class SelfTest {
     private static final Set<String> WHOLE = Set.of("fabric-lifecycle-events-v1", "fabric-events-interaction-v0",
             "fabric-api-lookup-api-v1", "fabric-transfer-api-v1", "fabric-message-api-v1",
             "fabric-rendering-fluids-v1", "fabric-item-api-v1", "fabric-convention-tags-v2", "fabric-screen-api-v1",
-            "fabric-permission-api-v1", "fabric-data-attachment-api-v1");
+            "fabric-permission-api-v1", "fabric-data-attachment-api-v1", "fabric-creative-tab-api-v1", "fabric-menu-api-v1");
 
     /** Public classes, or members, of ours under Fabric's api packages that Fabric API doesn't have, and why. */
     private static final Map<String, String> NOT_FABRICS = Map.of(
@@ -3535,7 +3538,7 @@ final class SelfTest {
                 listed.equals(WHOLE));
     }
 
-    private static boolean throwsWith(Runnable r, String part) {
+    static boolean throwsWith(Runnable r, String part) {
         try {
             r.run();
             return false;
