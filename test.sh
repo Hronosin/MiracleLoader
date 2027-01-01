@@ -614,6 +614,17 @@ expect oshi "motd=HI"                                               # layers run
 run_with oshi2 "$T/oshi-mod.jar"
 expect oshi2 "motd=old school"                                      # ...which rewrote the vanilla constant
 
+# --- no game: an empty jar where the game should be (TLauncher did that with 1.52.0's) ---------
+if [ -z "${AGENT:-}" ]; then
+    : > "$ROOT/build/empty-game.jar"
+    GAME_JAR="$ROOT/build/empty-game.jar" run_with no-game "$T/variant-mod.jar"
+    expect_code no-game 1
+    expect no-game "Game main class net.minecraft.client.main.Main not found. Is the game jar on the class path?"
+    expect_not no-game "Found 1 mod(s)"                                 # nothing prepared...
+    [ ! -e "$ROOT/build/test-runs/no-game/miracle.lock" ] && pass=$((pass + 1)) \
+        || { fail=$((fail + 1)); echo "FAIL [no-game]: miracle.lock pinned for no game"; }   # ...and nothing pinned
+fi
+
 # --- OSHI: baked variants picked by game version ---------------------------------------------
 run_with variant-none "$T/variant-mod.jar"
 expect_code variant-none 0
@@ -1200,7 +1211,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.52.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.52.1 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1

@@ -178,6 +178,7 @@ Rules:
 | `MIRACLE_MULTIMC_PROCESSES` | env | the installer | since 1.52.0: the same for MultiMC (default `multimc`); the installer reads `MIRACLE_PRISM_PROCESSES` too (8.56) |
 | `MIRACLE_JAVA_SEARCH=launcher` | env | the installer | since 1.52.0: look for a Java 25 only in the launcher's own `java/` folder, not the machine's (8.56) |
 | `MIRACLE_LANG=ru\|en` | env | the installer | since 1.52.0: its language, instead of the system's (8.56) |
+| `MIRACLE_COMMIT` | env | building (`cargo`, `build.sh`) | since 1.52.1: the commit the native binaries say they were built from (else `git rev-parse HEAD`, `+dirty` with changes): the installer's `--about` and window, both exes' properties on Windows (8.56) |
 
 Toolchain properties (`-D...`) go to the JVM running `miracle.jar`; through the `miracle` wrapper, pass them in `JDK_JAVA_OPTIONS`, or use the environment variables.
 | `JAVA_HOME` | env | the wrappers (`miracle`, `build.sh`, and their `.cmd` twins) | which Java runs the toolchain; `pray` starts the game with the same Java |
@@ -645,7 +646,7 @@ Available from phase 2 on.
 
 ### 8.7 `miracle.lock`
 
-After the freeze the loader writes down what every mod patches, one line per patch, and keeps it in `miracle.lock` next to the mods folder (`-Dmiracle.lockFile` elsewhere):
+After the freeze the loader writes down what every mod patches, one line per patch, and keeps it in `miracle.lock` next to the mods folder (`-Dmiracle.lockFile` elsewhere). With no game main class on the class path the loader stops before any of it (since 1.52.1: it used to prepare the mods and pin them for an `unknown` game first):
 
 ```
 game 26.3 server
@@ -1472,7 +1473,7 @@ A folder is a Prism/MultiMC data folder when it has `instances/` (MultiMC when i
 
 **The official Minecraft Launcher**, as Fabric's installer uses it, and seen by launchers that read `.minecraft/versions` (TLauncher and the like):
 
-- `versions/miracleloader-<loader>-<minecraft>/miracleloader-<loader>-<minecraft>.json`: `inheritsFrom` the vanilla version, `mainClass` `Resurrection`, `arguments` with empty `game` and `jvm`, one library `io.github.hronosin:miracle-loader:<loader>` with `downloads.artifact` (`path`, `sha1`, `size`, an empty `url`: the launcher checks its file and never downloads it), and for a version whose own Java is older than 25 (1.21.11) `javaVersion` `{"component": "java-runtime-epsilon", "majorVersion": 25}`, the launcher's Java 25 (26.x's runtime, which every 26.x version asks for); an empty jar beside it, as Fabric's installer leaves.
+- `versions/miracleloader-<loader>-<minecraft>/miracleloader-<loader>-<minecraft>.json`: `inheritsFrom` the vanilla version, `mainClass` `Resurrection`, `arguments` with empty `game` and `jvm`, one library `io.github.hronosin:miracle-loader:<loader>` with `downloads.artifact` (`path`, `sha1`, `size`, an empty `url`: the launcher checks its file and never downloads it), and for a version whose own Java is older than 25 (1.21.11) `javaVersion` `{"component": "java-runtime-epsilon", "majorVersion": 25}`, the launcher's Java 25 (26.x's runtime, which every 26.x version asks for). No jar beside it (since 1.52.1): the launcher downloads the game's jar there from the `downloads` it inherits. 1.52.0 left an empty one, as Fabric's installer does, which the official launcher replaces (its sha1 is wrong) but TLauncher started the game with, finding no game; an empty one found there is removed, a real one kept.
 - The loader at `libraries/io/github/hronosin/miracle-loader/<loader>/miracle-loader-<loader>.jar`.
 - A profile `miracleloader-<minecraft>` in `launcher_profiles.json` (made when missing): `name` `MiracleLoader <minecraft>`, `type` `custom`, the loader's icon, `lastVersionId`, and its own `gameDir`, `.minecraft/miracleloader/<minecraft>`, so its mods don't mix with another loader's. The libraries go into that folder's `mods/`.
 - Re-installing replaces the version; an older loader's version for the same Minecraft is removed, and a loader jar no version uses any more.
@@ -1500,10 +1501,12 @@ miracle-installer --install --launcher official --version V [--dir D] ...
 miracle-installer --uninstall --launcher K (--instance "X" | --version V) [--dir D] [--yes]
 ```
 
-`--instance` names an instance by folder or shown name, as `consecrate`; when none has the name and `--version` is given, it's created. `--launcher` defaults to `prism`, `--version` of the official launcher to the newest supported. Without `--yes` it asks `[y/N]` first. Exit codes: 0 done, 1 refused or failed (the message says why), 2 bad arguments, 3 not confirmed. On Windows it writes to the console it was started from; `cmd` doesn't wait for a GUI program, so `start /wait miracle-installer.exe --list`.
+`--instance` names an instance by folder or shown name, as `consecrate`; when none has the name and `--version` is given, it's created. `--launcher` defaults to `prism`, `--version` of the official launcher to the newest supported. Without `--yes` it asks `[y/N]` first. Exit codes: 0 done, 1 refused or failed (the message says why), 2 bad arguments, 3 not confirmed. On Windows it writes where it was told (`> file`, a pipe), else to the console it was started from (since 1.52.1 in `cmd` too; `cmd` doesn't wait for a GUI program, so its prompt may come first). `--about` (since 1.52.1) prints its version, the commit it was built from and its own SHA-256, read from its file; the window shows the SHA-256 and the commit at its bottom, to compare with the release page's. On Windows the exe's properties (Details) name the version and the commit, as `miracle.exe`'s do.
 
 Not covered: CurseForge and the Modrinth App; ATLauncher, GDLauncher and the like; servers. A launcher that rewrites `launcher_profiles.json` while open may drop the profile: reopen the launcher after installing.
 
+
+**Releases** (since 1.52.1) are built by GitHub Actions from the tagged commit (`.github/workflows/release.yml`: `./build.sh`, then `tools/release/pack.sh`), each file with a build provenance attestation (`gh attestation verify FILE -R Hronosin/MiracleLoader`), listed with its SHA-256 in `SHA256SUMS` and in the notes; the workflow makes a draft, published once read over. `MIRACLE_COMMIT` names the commit a build says it came from (else `git rev-parse HEAD`, `+dirty` with changes).
 ## 9. The library
 
 ### 9.1 What it is

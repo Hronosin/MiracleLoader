@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.52.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.52.1, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -38,7 +38,18 @@ miracle-installer --install --launcher official --version 26.4.1 --fabric
 miracle-installer --uninstall --launcher prism --instance "My Instance"
 ```
 
-(`--java auto|leave|PATH`, `--no-toolchain`, `--horizon`, `--dir` for a portable launcher or another `.minecraft`, `--help` for the rest. On Windows, from `cmd`: `start /wait miracle-installer.exe --list`.) The whole contract is in [the specification, 8.56](docs/SPEC.md#856-the-installer-since-1520). It's built with `cargo build --release -p miracle-installer` in `rust/` after `./build.sh`, and for Windows with `--target x86_64-pc-windows-gnu` (MinGW's linker).
+(`--java auto|leave|PATH`, `--no-toolchain`, `--horizon`, `--dir` for a portable launcher or another `.minecraft`, `--help` for the rest. `--about` for its version, commit and SHA-256.) The whole contract is in [the specification, 8.56](docs/SPEC.md#856-the-installer-since-1520). It's built with `cargo build --release -p miracle-installer` in `rust/` after `./build.sh`, and for Windows with `--target x86_64-pc-windows-gnu` (MinGW's linker).
+
+### Checking what you downloaded, or building it yourself
+
+Release files are built by GitHub Actions from the tagged commit ([the workflow](.github/workflows/release.yml)), not on someone's machine, and the release page lists each file's SHA-256. To check:
+
+- **In the installer:** the bottom of its window shows its own SHA-256 (and `miracle-installer --about` prints it, with the commit). It should be the one on the release page.
+- **Any file:** `sha256sum -c SHA256SUMS` next to the downloads (Windows: `Get-FileHash miracle-installer-*.exe` in PowerShell, or `certutil -hashfile FILE SHA256`).
+- **Where it was built:** `gh attestation verify FILE -R Hronosin/MiracleLoader` shows GitHub's build provenance: this repository, this workflow, this commit.
+- **Which code:** on Windows, the exe's Properties → Details name the commit (also in `--about`).
+
+Or build it all from source: a JDK 25 and [Rust](https://rustup.rs) (for Windows binaries from Linux, the `x86_64-pc-windows-gnu` target and MinGW), then `./build.sh` (Windows: `build.cmd`). The installer is then in `build/installer/<target>/`, the native `miracle` in `build/miracle-cli/<target>/`; `tools/release/pack.sh` makes the same set of files a release has. Builds aren't byte-for-byte reproducible yet (compilers and paths differ between machines), so your own build's SHA-256 won't match the release's; the attestation is what ties a release file to this source.
 
 ## Quick start: making a mod
 
@@ -1526,6 +1537,7 @@ Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md]
 - [x] 1.50: fixes, speed and limits: Telepathy survives players who leave and carries messages in pieces (1 MiB up, 64 MiB down), a throwing event handler is logged instead of crashing; Event Horizon 1.2 holds on bad inputs, doesn't load chunks for rays, and its world state ends with the world; the loader starts faster (game jars read past their signatures, OPWGB handlers through generated classes), says what's wrong in a mods folder, and reads more of TOML
 - [x] 1.51: namespaces: `namespace = "author::mod#tags"`, so two mods with a class of the same name both work, and a clash is said at the start
 - [x] 1.52: the `miracle` tool is a native program (Rust) that fetches its own Java 25, and `miracle-installer` puts MiracleLoader into Prism, MultiMC or the official launcher from a window, Java included
+- [x] 1.52.1: the installer works with TLauncher; releases are built by GitHub Actions, attested, with their SHA-256 listed and shown by the installer itself
 - [x] 1.32: tags in the Sacraments (`Sacraments.fuel("#minecraft:wool", 77)`): a word on a tag is a word on what the data puts in it, `/reload` included, on 26.x and 1.21.11; Embroidery 0.7 with Fabric's `TagKey` forms
 - [x] 1.31: Miracle Embroidery 0.6: Fabric API's content registries on `Sacraments`, every word signed with its mod's id (MiracleToolChain's `Vicar`); a mod's later word on a thing counts whichever name it used; OPWGB names a missing method's parameters
 - [x] 1.30: MiracleToolChain's `Sacraments` (`Uses`): fuel, compost, fire, and tools on blocks (strip, till, flatten, wax), the same calls before 26.3's item components and block transformers and after. And a security pass over everything that comes from outside: a nested Fabric jar could write outside the cache by its id, a native library's entry by an absolute name; a client could fill the server's memory with mod lists or queue megabyte batches, and write into its log; a server's pack could crash clients with nesting or freeze them with particles; publishing tokens followed redirects. All fixed, with tests. [Why there's still no security manager](#security-or-there-is-no-security-manager)

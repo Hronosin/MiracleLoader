@@ -14,7 +14,7 @@ pub const MAIN_CLASS: &str = crate::mmc::MAIN_CLASS;
 pub const PREFIX: &str = "miracleloader-";
 const ICON: &[u8] = include_bytes!("../../../docs/icon.png");
 
-/// `miracleloader-1.52.0-26.4.1`, as Fabric names its `fabric-loader-0.16.0-1.21`.
+/// `miracleloader-1.52.1-26.4.1`, as Fabric names its `fabric-loader-0.16.0-1.21`.
 pub fn version_id(loader: &str, minecraft: &str) -> String {
     format!("{PREFIX}{loader}-{minecraft}")
 }
@@ -104,7 +104,8 @@ pub fn install(
     let loader = &payload.version;
     let id = version_id(loader, minecraft);
 
-    let lib = mc_dir.join("libraries").join(library_path(loader));
+    // by components, so the path printed on Windows has one kind of slash
+    let lib = library_path(loader).split('/').fold(mc_dir.join("libraries"), |p, c| p.join(c));
     events(Event::Step(msg!("s.loader", lib.display())));
     fs::write(&lib, &payload.loader)?;
 
@@ -117,8 +118,14 @@ pub fn install(
     events(Event::Step(msg!("s.version", id)));
     let dir = mc_dir.join("versions").join(&id);
     fs::write(&dir.join(format!("{id}.json")), json::write(&version_json(payload, minecraft, time)))?;
-    // An empty jar, as Fabric's installer leaves: some launchers look for one next to the JSON.
-    fs::write(&dir.join(format!("{id}.jar")), [])?;
+    // No jar next to the JSON: the launcher downloads the game's jar there from the downloads it
+    // inherits. Fabric's installer leaves an empty one, which the official launcher replaces
+    // (its sha1 is wrong) but TLauncher starts the game with, and finds no game in it. One left by
+    // 1.52.0 goes.
+    let jar = dir.join(format!("{id}.jar"));
+    if jar.is_file() && std::fs::metadata(&jar).map(|m| m.len() == 0).unwrap_or(false) {
+        std::fs::remove_file(&jar).map_err(|e| Error::io(&jar, e))?;
+    }
     remove_unused_libraries(mc_dir)?;
 
     let name = profile_name(minecraft);

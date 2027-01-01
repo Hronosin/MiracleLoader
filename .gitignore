@@ -17,3 +17,7 @@ out/
 
 # Rust (the miracle tool): cargo builds here; build.sh copies the binaries into build/miracle-cli/
 /rust/target/
+
+# Release packing (tools/release/pack.sh)
+/dist/
+/hashes-*.md

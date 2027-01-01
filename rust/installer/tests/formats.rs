@@ -234,6 +234,21 @@ fn old_versions_get_no_libraries() {
 const TIME: &str = "2027-01-01T12:00:00.000Z";
 
 #[test]
+fn official_empty_jar_of_1_52_0_goes() {
+    let mc = tmp("official-old-jar");
+    let id = "miracleloader-9.9.9-26.4.1";
+    let dir = mc.join("versions").join(id);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{id}.jar")), b"").unwrap();
+    official::install(&mc, "26.4.1", &fake_payload(), Extras::default(), TIME, &mut quiet()).unwrap();
+    assert!(!dir.join(format!("{id}.jar")).exists());
+    // a real game jar the launcher put there stays
+    std::fs::write(dir.join(format!("{id}.jar")), b"PK game").unwrap();
+    official::install(&mc, "26.4.1", &fake_payload(), Extras::default(), TIME, &mut quiet()).unwrap();
+    assert_eq!(std::fs::read(dir.join(format!("{id}.jar"))).unwrap(), b"PK game");
+}
+
+#[test]
 fn official_files() {
     let mc = tmp("official");
     std::fs::write(
@@ -246,7 +261,8 @@ fn official_files() {
     assert_eq!(name, "MiracleLoader 26.4.1");
     let id = "miracleloader-9.9.9-26.4.1";
     golden("official/version-26.4.1.json", &read(&mc.join("versions").join(id).join(format!("{id}.json"))));
-    assert_eq!(std::fs::metadata(mc.join("versions").join(id).join(format!("{id}.jar"))).unwrap().len(), 0);
+    // no jar next to the JSON: TLauncher would start the game with an empty one (1.52.1)
+    assert!(!mc.join("versions").join(id).join(format!("{id}.jar")).exists());
     assert_eq!(
         std::fs::read(mc.join("libraries/io/github/hronosin/miracle-loader/9.9.9/miracle-loader-9.9.9.jar")).unwrap(),
         b"LOADER"

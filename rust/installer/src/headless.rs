@@ -41,6 +41,7 @@ fn parse(args: Vec<String>) -> std::result::Result<Args, String> {
             "--uninstall" | "-u" => a.mode = Some("uninstall"),
             "--list" | "-l" => a.mode = Some("list"),
             "--help" | "-h" | "/?" => a.mode = Some("help"),
+            "--about" => a.mode = Some("about"),
             "--launcher" => {
                 let v = value(&mut it)?;
                 a.launcher = Some(Kind::from_key(&v).ok_or(format!("--launcher {v}: prism, multimc or official"))?);
@@ -83,6 +84,10 @@ pub fn run(raw: Vec<String>) -> i32 {
             list(&a, lang);
             0
         }
+        Some("about") => {
+            println!("{}", about(lang));
+            0
+        }
         Some(mode) => match act(&a, mode, lang) {
             Ok(code) => code,
             Err(e) => {
@@ -93,10 +98,33 @@ pub fn run(raw: Vec<String>) -> i32 {
     }
 }
 
+/// Where this program came from, to check it against the release page.
+fn about(lang: Lang) -> String {
+    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
+    let hash = payload::own_sha256().unwrap_or("?");
+    let page = format!("https://github.com/Hronosin/MiracleLoader/releases/tag/v{}", payload::VERSION);
+    if lang == Lang::Ru {
+        format!(
+            "Установщик MiracleLoader {v}\nкоммит  {c}\nSHA-256 {hash}\n        ({exe})\n\
+             Сверьте SHA-256 с указанным на странице релиза: {page}",
+            v = payload::VERSION,
+            c = payload::COMMIT
+        )
+    } else {
+        format!(
+            "MiracleLoader installer {v}\ncommit  {c}\nSHA-256 {hash}\n        ({exe})\n\
+             Compare the SHA-256 with the one on the release page: {page}",
+            v = payload::VERSION,
+            c = payload::COMMIT
+        )
+    }
+}
+
 fn usage(lang: Lang) -> String {
     let v = payload::VERSION;
     let body = if lang == Lang::Ru {
         "Без аргументов открывается окно установщика.\n\n\
+         miracle-installer --about\n    версия, коммит и SHA-256 этой программы, чтобы сверить со страницей релиза\n\
          miracle-installer --list\n    лаунчеры, их сборки и где уже стоит MiracleLoader\n\
          miracle-installer --install --launcher prism|multimc --instance \"Имя\" [--version 26.4.1]\n    \
          в сборку; если такой нет и указана --version, она создаётся\n\
@@ -113,6 +141,7 @@ fn usage(lang: Lang) -> String {
          В Windows из cmd: start /wait miracle-installer.exe --list"
     } else {
         "With no arguments, the installer's window opens.\n\n\
+         miracle-installer --about\n    this program's version, commit and SHA-256, to compare with the release page\n\
          miracle-installer --list\n    the launchers, their instances, and where MiracleLoader already is\n\
          miracle-installer --install --launcher prism|multimc --instance \"Name\" [--version 26.4.1]\n    \
          into an instance; if there's none by that name and --version is given, it's created\n\

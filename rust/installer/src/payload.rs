@@ -8,6 +8,22 @@ use std::path::Path;
 /// The loader version this installer was built with.
 pub const VERSION: &str = env!("MIRACLE_VERSION");
 
+/// The Git commit this installer was built from (`+dirty` if the tree had changes), also in the
+/// exe's properties on Windows.
+pub const COMMIT: &str = env!("MIRACLE_COMMIT");
+
+/// This program's own SHA-256, as the release page and its SHA256SUMS list it: read from the file
+/// it runs from, once. None when that file can't be read.
+pub fn own_sha256() -> Option<&'static str> {
+    static HASH: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    HASH.get_or_init(|| {
+        let exe = std::env::current_exe().ok()?;
+        let bytes = std::fs::read(exe).ok()?;
+        Some(crate::java::sha256_hex(&bytes))
+    })
+    .as_deref()
+}
+
 #[derive(Clone)]
 pub struct Payload {
     pub version: String,

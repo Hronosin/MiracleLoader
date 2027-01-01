@@ -39,7 +39,7 @@ import java.util.Map;
  */
 public final class MiracleMain {
 
-    public static final String VERSION = "1.52.0";
+    public static final String VERSION = "1.52.1";
     static final String DEFAULT_TARGET = "net.minecraft.client.main.Main";
     @SuppressWarnings("unused") // never read; it only has to be found
     private static final String GOSPEL = "Linus Torvalds loves C++. [citation needed]";
@@ -87,6 +87,12 @@ public final class MiracleMain {
         MiracleClassLoader loader = new MiracleClassLoader(
                 gameClasspath(), MiracleMain.class.getClassLoader(), rgct, dumpDir);
         Thread.currentThread().setContextClassLoader(loader);
+        // The game first: with no game on the class path (a launcher that gave an empty jar for it),
+        // nothing is prepared, and miracle.lock isn't pinned for an "unknown" game
+        if (loader.getResource(target.replace('.', '/') + ".class") == null) {
+            throw new MiracleFailure("Game main class " + target + " not found. Is the game jar on the class path? "
+                    + "(set -Dmiracle.target for servers or other games)", new ClassNotFoundException(target));
+        }
         prepare(loader, rgct, modsDir, () -> { });
 
         MethodHandle gameMain;

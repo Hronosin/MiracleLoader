@@ -462,7 +462,7 @@ impl App {
             ui.add_space(4.0);
             egui::ScrollArea::vertical()
                 .auto_shrink([false, true])
-                .max_height(ui.available_height() - if self.log.is_empty() && self.progress.is_none() { 70.0 } else { 190.0 })
+                .max_height(ui.available_height() - if self.log.is_empty() && self.progress.is_none() { 92.0 } else { 212.0 })
                 .show(ui, |ui| {
                     ui.add_enabled_ui(!self.busy(), |ui| {
                         self.launcher_section(ui);
@@ -475,6 +475,7 @@ impl App {
             ui.separator();
             self.actions(ui);
             self.log_view(ui);
+            self.footer(ui);
         });
         if self.busy() {
             root.ctx().request_repaint_after(Duration::from_millis(100));
@@ -504,6 +505,24 @@ impl App {
             })
             .weak(),
         );
+    }
+
+    /// This program's SHA-256, to compare with the release page's (selectable, to copy).
+    fn footer(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(4.0);
+        let hash = payload::own_sha256().unwrap_or("?");
+        let short = &payload::COMMIT[..payload::COMMIT.len().min(12)];
+        let label = if self.lang == Lang::Ru { "SHA-256 этой программы" } else { "This program's SHA-256" };
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(format!("{label}:")).small().weak());
+            ui.add(egui::Label::new(RichText::new(hash).small().monospace().weak()).selectable(true));
+        });
+        let note = if self.lang == Lang::Ru {
+            format!("Сверьте с указанным на странице релиза v{} · коммит {short}", payload::VERSION)
+        } else {
+            format!("Compare it with the one on the v{} release page · commit {short}", payload::VERSION)
+        };
+        ui.label(RichText::new(note).small().weak());
     }
 
     fn section(ui: &mut egui::Ui, title: String, body: impl FnOnce(&mut egui::Ui)) {

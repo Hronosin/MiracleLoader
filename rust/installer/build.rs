@@ -5,6 +5,8 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
+include!("../buildinfo.rs");
+
 const JARS: &[(&str, &str)] = &[
     ("LOADER", "miracle-loader.jar"),
     ("TOOLCHAIN", "miracle-toolchain.jar"),
@@ -30,6 +32,8 @@ fn main() {
         })
         .unwrap_or_else(|| env::var("CARGO_PKG_VERSION").unwrap());
     println!("cargo:rustc-env=MIRACLE_VERSION={version}");
+    let commit = commit();
+    println!("cargo:rustc-env=MIRACLE_COMMIT={commit}");
 
     let mut code = String::new();
     if env::var_os("CARGO_FEATURE_EMBED").is_some() {
@@ -49,6 +53,17 @@ fn main() {
         println!("cargo:rerun-if-changed=assets/installer.rc");
         println!("cargo:rerun-if-changed=assets/installer.manifest");
         println!("cargo:rerun-if-changed=assets/miracle.ico");
-        embed_resource::compile("assets/installer.rc", embed_resource::NONE).manifest_required().unwrap();
+        // the icon and the manifest, and the version with the commit in the file's properties
+        let abs = |f: &str| manifest.join("assets").join(f).display().to_string().replace('\\', "/");
+        let rc = version_rc(
+            &version,
+            &commit,
+            "MiracleLoader installer",
+            "miracle-installer.exe",
+            &format!("#define RT_MANIFEST 24\n1 ICON \"{}\"\n1 RT_MANIFEST \"{}\"\n", abs("miracle.ico"), abs("installer.manifest")),
+        );
+        let rc_file = out.join("installer.rc");
+        fs::write(&rc_file, rc).unwrap();
+        embed_resource::compile(&rc_file, embed_resource::NONE).manifest_required().unwrap();
     }
 }

@@ -1,0 +1,72 @@
+# Release assets built by GitHub from the tagged commit, not on anyone's machine: every file gets a
+# build provenance attestation (check one with: gh attestation verify FILE -R Hronosin/MiracleLoader)
+# and its SHA-256 in SHA256SUMS and in the release notes. The release is made as a draft; a person
+# reads it over and publishes it.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "the tag to build (it must exist)"
+        required: true
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - name: MinGW, for the Windows binaries
+        run: sudo apt-get update -q && sudo apt-get install -y -q gcc-mingw-w64-x86-64 zip
+
+      - name: Build (Java, then the native miracle and the installer)
+        run: |
+          export MIRACLE_COMMIT="$(git rev-parse HEAD)"
+          ./build.sh
+
+      - name: Pack
+        run: tools/release/pack.sh dist
+
+      - name: Attest where every file came from
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "dist/*"
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          v="${TAG#v}"
+          {
+            echo "_Draft: notes to be written._"
+            echo
+            echo "### SHA-256"
+            echo "Built by GitHub Actions from \`$(git rev-parse HEAD)\` ([run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})). The installer shows its own SHA-256 at the bottom of its window and with \`--about\`; \`sha256sum -c SHA256SUMS\` checks them all; \`gh attestation verify FILE -R ${{ github.repository }}\` shows the file was built here."
+            echo
+            cat "hashes-$v.md"
+          } > notes.md
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --draft --verify-tag --title "MiracleLoader $v" --notes-file notes.md
+          fi
