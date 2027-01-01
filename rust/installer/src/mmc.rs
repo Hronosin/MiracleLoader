@@ -289,7 +289,7 @@ pub fn prism_fetches_java(root: &Path, instance: &Path) -> bool {
 }
 
 /// Settings the launcher keeps about the Java it last checked: stale once the path changes.
-const JAVA_PROBE_KEYS: &[&str] = &["JavaSignature", "JavaVersion", "JavaArchitecture", "JavaRealArchitecture", "JavaVendor"];
+pub const JAVA_PROBE_KEYS: &[&str] = &["JavaSignature", "JavaVersion", "JavaArchitecture", "JavaRealArchitecture", "JavaVendor"];
 
 /// Points the instance at this Java (the program to run), remembering what it was.
 pub fn set_java_path(instance: &Path, kind: Kind, binary: &str) -> Result<()> {

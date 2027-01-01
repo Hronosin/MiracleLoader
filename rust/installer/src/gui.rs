@@ -218,6 +218,8 @@ struct App {
     progress: Option<(u64, u64)>,
     log: Vec<Line>,
     bad_folder: Option<Msg>,
+    /// What keeps the selected instance (from another machine) from starting here.
+    problems: Vec<repair::Problem>,
 }
 
 impl App {
@@ -243,6 +245,7 @@ impl App {
             progress: None,
             log: Vec::new(),
             bad_folder: None,
+            problems: Vec::new(),
         };
         app.select_launcher(0);
         app
@@ -287,6 +290,14 @@ impl App {
         }
         self.checked_running = None;
         self.update_java();
+        self.update_problems();
+    }
+
+    fn update_problems(&mut self) {
+        self.problems = match (self.current(), self.instance.and_then(|i| self.instances.get(i))) {
+            (Some(l), Some(i)) if l.kind.is_mmc() => repair::check(l, &i.dir),
+            _ => Vec::new(),
+        };
     }
 
     fn selected_minecraft(&self) -> String {
@@ -361,16 +372,14 @@ impl App {
         }
     }
 
-    fn start(&mut self, uninstalling: bool) {
-        let (Some(l), Some(target)) = (self.current().cloned(), self.target()) else { return };
+    /// Runs the work on its own thread, its events into the log.
+    fn job(&mut self, work: impl FnOnce(&mut dyn FnMut(Event)) -> Result<Msg> + Send + 'static) {
         let (tx, rx) = mpsc::channel();
         let ctx = self.ctx.clone();
-        let extras = self.extras;
         self.log.clear();
         self.progress = None;
         self.job = Some(rx);
         std::thread::spawn(move || {
-            let payload = Payload::embedded();
             let wake = || {
                 if let Some(c) = &ctx {
                     c.request_repaint();
@@ -380,8 +389,44 @@ impl App {
                 let _ = tx.send(Report::Event(e));
                 wake();
             };
-            let result = if uninstalling {
-                uninstall(&l, &target, &payload, &mut events).map(|(o, had)| {
+            let result = work(&mut events);
+            let _ = tx.send(Report::Finished(result));
+            wake();
+        });
+    }
+
+    fn repair(&mut self) {
+        let (Some(l), Some(i)) = (self.current().cloned(), self.instance.and_then(|i| self.instances.get(i)).cloned()) else {
+            return;
+        };
+        let problems = self.problems.clone();
+        self.job(move |events| repair::fix(&l, &i.dir, &problems, events).map(|_| msg!("r.done", i.name)));
+    }
+
+    fn share(&mut self) {
+        let (Some(l), Some(i)) = (self.current().cloned(), self.instance.and_then(|i| self.instances.get(i)).cloned()) else {
+            return;
+        };
+        let Some(out) = rfd::FileDialog::new()
+            .set_title(self.t("share.title"))
+            .set_file_name(format!("{}.zip", mmc::folder_name(&i.name)))
+            .add_filter("zip", &["zip"])
+            .save_file()
+        else {
+            return;
+        };
+        self.job(move |events| {
+            repair::share(&l, &i.dir, &out, false, events).map(|n| msg!("r.shared", out.display(), n))
+        });
+    }
+
+    fn start(&mut self, uninstalling: bool) {
+        let (Some(l), Some(target)) = (self.current().cloned(), self.target()) else { return };
+        let extras = self.extras;
+        self.job(move |events| {
+            let payload = Payload::embedded();
+            if uninstalling {
+                uninstall(&l, &target, &payload, events).map(|(o, had)| {
                     if had {
                         msg!("done.uninstall", o.name)
                     } else {
@@ -390,10 +435,8 @@ impl App {
                 })
             } else {
                 let req = Request { launcher: l, target, extras, java: JavaChoice::Auto };
-                install(&req, &payload, &mut events).map(|o| msg!("done.install", o.name))
-            };
-            let _ = tx.send(Report::Finished(result));
-            wake();
+                install(&req, &payload, events).map(|o| msg!("done.install", o.name))
+            }
         });
     }
 
@@ -636,6 +679,9 @@ impl App {
         let mut name = self.new_name.clone();
         let mut version = self.version.clone();
         let mut version_changed = false;
+        let problems = self.problems.clone();
+        let idle = !self.busy();
+        let mut fix = false;
         Self::section(ui, i18n::tr(lang, "step.instance"), |ui| {
             if instances.is_empty() {
                 ui.label(RichText::new(i18n::tr(lang, "instance.none")).weak());
@@ -684,6 +730,15 @@ impl App {
                     } else if let Some(mc) = i.minecraft.as_deref().filter(|v| !versions::is_supported(v)) {
                         ui.label(RichText::new(Msg::new("version.unsupported", &[&mc]).text(lang)).color(WARN));
                     }
+                    if !problems.is_empty() {
+                        ui.label(RichText::new(Msg::new("r.found", &[&i.name]).text(lang)).color(WARN).strong());
+                        for p in &problems {
+                            ui.label(RichText::new(format!("• {}", p.msg().text(lang))).color(WARN).small());
+                        }
+                        if ui.add_enabled(idle, egui::Button::new(i18n::tr(lang, "btn.repair"))).clicked() {
+                            fix = true;
+                        }
+                    }
                 }
             }
         });
@@ -695,6 +750,10 @@ impl App {
         if let Some(p) = pick {
             self.instance = p;
             self.update_java();
+            self.update_problems();
+        }
+        if fix {
+            self.repair();
         }
     }
 
@@ -763,6 +822,13 @@ impl App {
                 .clicked()
             {
                 self.start(true);
+            }
+            let one = l.as_ref().is_some_and(|l| l.kind.is_mmc()) && self.instance.is_some();
+            if ui
+                .add_enabled(one && !self.busy(), egui::Button::new(i18n::tr(lang, "btn.share")).min_size(egui::vec2(110.0, 34.0)))
+                .clicked()
+            {
+                self.share();
             }
             if self.busy() {
                 ui.spinner();

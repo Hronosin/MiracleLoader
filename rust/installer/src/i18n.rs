@@ -186,6 +186,38 @@ pub static TABLE: &[(&str, &str, &str)] = &[
     ),
     ("done.nothing", "\"{0}\" had no MiracleLoader.", "В «{0}» MiracleLoader не было."),
     ("busy", "Working...", "Выполняется..."),
+    // --- a received instance ---
+    (
+        "r.command",
+        "{2} runs \"{0}\", but this system has no {1}: the launcher won't start the game",
+        "{2} запускает «{0}», но {1} в этой системе нет: лаунчер не запустит игру",
+    ),
+    ("r.java", "The instance's Java isn't here: {0}", "Java сборки здесь нет: {0}"),
+    ("r.javaarg", "-Dmiracle.java points where there's no Java: {0}", "-Dmiracle.java указывает туда, где Java нет: {0}"),
+    ("r.fix.command", "Taking {0} out: {1}", "Убираю {0}: {1}"),
+    ("r.fix.java", "Java: the launcher's choice instead of {0}", "Java: на выбор лаунчера вместо {0}"),
+    (
+        "r.fix.javaarg",
+        "Taking -Dmiracle.java={0} out of the JVM arguments",
+        "Убираю -Dmiracle.java={0} из аргументов JVM",
+    ),
+    ("r.none", "\"{0}\": nothing to fix, it will start here.", "«{0}»: чинить нечего, здесь запустится."),
+    (
+        "r.found",
+        "\"{0}\" came from another machine and won't start here as it is:",
+        "«{0}» пришла с другого компьютера и здесь как есть не запустится:",
+    ),
+    ("r.done", "Fixed \"{0}\": it will start here.", "«{0}» исправлена: здесь запустится."),
+    ("r.sharing", "Packing \"{0}\" into {1}", "Упаковываю «{0}» в {1}"),
+    (
+        "r.shared",
+        "{0}: {1} files. Send it; your friend adds it in Prism or MultiMC with Add Instance, Import.",
+        "{0}: файлов {1}. Отправьте; друг добавит его в Prism или MultiMC через «Добавить экземпляр», «Импорт».",
+    ),
+    ("r.inside", "{0} is inside the instance: save it elsewhere", "{0} внутри самой сборки: сохраните в другое место"),
+    ("btn.repair", "Fix", "Исправить"),
+    ("btn.share", "Pack for a friend...", "Упаковать для друга..."),
+    ("share.title", "Save the instance for a friend", "Сохранить сборку для друга"),
     // --- steps ---
     ("s.check", "Checking {0}", "Проверяю {0}"),
     ("s.create", "Creating the instance \"{0}\" (Minecraft {1})", "Создаю сборку «{0}» (Minecraft {1})"),

@@ -5,6 +5,8 @@
 //! miracle-installer --install --launcher prism --instance "X" [--version 26.4.1] [--java auto|leave|PATH] [--yes]
 //! miracle-installer --install --launcher official --version 26.4.1
 //! miracle-installer --uninstall --launcher prism --instance "X"
+//! miracle-installer --repair --instance "X"            (--check: only say what's wrong)
+//! miracle-installer --share --instance "X" --out X.zip [--saves]
 //! ```
 
 use miracle_installer::*;
@@ -24,6 +26,8 @@ struct Args {
     horizon: bool,
     fabric: bool,
     lang: Option<Lang>,
+    out: Option<PathBuf>,
+    saves: bool,
 }
 
 fn parse(args: Vec<String>) -> std::result::Result<Args, String> {
@@ -40,6 +44,11 @@ fn parse(args: Vec<String>) -> std::result::Result<Args, String> {
             "--install" | "-i" => a.mode = Some("install"),
             "--uninstall" | "-u" => a.mode = Some("uninstall"),
             "--list" | "-l" => a.mode = Some("list"),
+            "--check" => a.mode = Some("check"),
+            "--repair" | "--fix" => a.mode = Some("repair"),
+            "--share" | "--export" => a.mode = Some("share"),
+            "--out" | "-o" => a.out = Some(PathBuf::from(value(&mut it)?)),
+            "--saves" => a.saves = true,
             "--help" | "-h" | "/?" => a.mode = Some("help"),
             "--about" => a.mode = Some("about"),
             "--launcher" => {
@@ -88,6 +97,13 @@ pub fn run(raw: Vec<String>) -> i32 {
             println!("{}", about(lang));
             0
         }
+        Some(mode @ ("check" | "repair" | "share")) => match received(&a, mode, lang) {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("{}", e.text(lang));
+                1
+            }
+        },
         Some(mode) => match act(&a, mode, lang) {
             Ok(code) => code,
             Err(e) => {
@@ -130,7 +146,11 @@ fn usage(lang: Lang) -> String {
          в сборку; если такой нет и указана --version, она создаётся\n\
          miracle-installer --install --launcher official --version 26.4.1\n    \
          в .minecraft: версия и профиль для Minecraft Launcher (и лаунчеров, читающих .minecraft, вроде TLauncher)\n\
-         miracle-installer --uninstall --launcher ... (--instance \"Имя\" | --version 26.4.1)\n\n\
+         miracle-installer --uninstall --launcher ... (--instance \"Имя\" | --version 26.4.1)\n\
+         miracle-installer --repair --instance \"Имя\"\n    \
+         починить сборку с другого компьютера: обёртки и Java, которых здесь нет (--check: только показать)\n\
+         miracle-installer --share --instance \"Имя\" [--out Файл.zip] [--saves]\n    \
+         упаковать сборку для друга: без своей Java, обёрток, логов (и миров, без --saves)\n\n\
          --dir ПАПКА        папка лаунчера (портативный Prism/MultiMC, другая .minecraft)\n\
          --java auto|leave|ПУТЬ  auto: найти Java 25 или скачать Temurin 25 (по умолчанию); leave: не трогать\n\
          --no-toolchain     без библиотеки MiracleToolChain\n\
@@ -147,7 +167,11 @@ fn usage(lang: Lang) -> String {
          into an instance; if there's none by that name and --version is given, it's created\n\
          miracle-installer --install --launcher official --version 26.4.1\n    \
          into .minecraft: a version and a profile for the Minecraft Launcher (and launchers that read .minecraft, like TLauncher)\n\
-         miracle-installer --uninstall --launcher ... (--instance \"Name\" | --version 26.4.1)\n\n\
+         miracle-installer --uninstall --launcher ... (--instance \"Name\" | --version 26.4.1)\n\
+         miracle-installer --repair --instance \"Name\"\n    \
+         fix an instance from another machine: wrappers and Javas this one hasn't (--check: only show)\n\
+         miracle-installer --share --instance \"Name\" [--out File.zip] [--saves]\n    \
+         pack an instance for a friend: without this machine's Java, wrappers, logs (and worlds, without --saves)\n\n\
          --dir FOLDER       the launcher's folder (a portable Prism/MultiMC, another .minecraft)\n\
          --java auto|leave|PATH  auto: find a Java 25 or download Temurin 25 (the default); leave: don't touch\n\
          --no-toolchain     without the MiracleToolChain library\n\
@@ -277,6 +301,50 @@ fn act(a: &Args, mode: &str, lang: Lang) -> Result<i32> {
         let key = if had { "done.uninstall" } else { "done.nothing" };
         println!("{}", Msg::new(key, &[&out.name]).text(lang));
     }
+    Ok(0)
+}
+
+/// An instance from another machine (--check, --repair), or one for another machine (--share).
+fn received(a: &Args, mode: &str, lang: Lang) -> Result<i32> {
+    let launcher = pick_launcher(a)?;
+    if launcher.kind == Kind::Official {
+        return Err(Error(Msg::new("e.noinstance", &[&"--launcher official"])));
+    }
+    let name = a.instance.clone().ok_or_else(|| Error(Msg::new("e.badname", &[])))?;
+    let dir = mmc::find_instance(&launcher.root, &name)?;
+    let shown = mmc::read_instance(&dir)?.name;
+    let mut events = |e: Event| match e {
+        Event::Step(m) => println!("  {}", m.text(lang)),
+        Event::Note(m) => println!("  ! {}", m.text(lang)),
+        Event::Progress(..) => {}
+    };
+    if mode == "share" {
+        let out = a.out.clone().unwrap_or_else(|| PathBuf::from(format!("{}.zip", mmc::folder_name(&shown))));
+        let n = repair::share(&launcher, &dir, &out, a.saves, &mut events)?;
+        println!("{}", Msg::new("r.shared", &[&out.display(), &n]).text(lang));
+        return Ok(0);
+    }
+    let problems = repair::check(&launcher, &dir);
+    if problems.is_empty() {
+        println!("{}", Msg::new("r.none", &[&shown]).text(lang));
+        return Ok(0);
+    }
+    println!("{}", Msg::new("r.found", &[&shown]).text(lang));
+    for p in &problems {
+        println!("  - {}", p.msg().text(lang));
+    }
+    if mode == "check" {
+        return Ok(4);
+    }
+    let running = launcher_running(launcher.kind);
+    if !running.is_empty() {
+        return Err(Error(Msg::new("e.running", &[&Msg::new(launcher.kind.msg_key(), &[]), &running.join(", ")])));
+    }
+    if !a.yes && !confirm(lang) {
+        return Ok(3);
+    }
+    repair::fix(&launcher, &dir, &problems, &mut events)?;
+    println!("{}", Msg::new("r.done", &[&shown]).text(lang));
     Ok(0)
 }
 

@@ -12,6 +12,7 @@ pub mod mmc;
 pub mod official;
 pub mod payload;
 pub mod procs;
+pub mod repair;
 #[cfg(test)]
 pub(crate) mod testutil;
 pub mod versions;
@@ -121,7 +122,7 @@ pub fn install(req: &Request, payload: &Payload, events: &mut dyn FnMut(Event)) 
 /// - older versions (1.21.11 asks for 21): the launcher starts the game on its Java and
 ///   `Resurrection` moves it to a 25, found by itself in the usual places, or named by
 ///   `-Dmiracle.java` in the instance's JVM arguments when the 25 is the launcher's own.
-fn java_for_instance(
+pub(crate) fn java_for_instance(
     l: &Launcher,
     dir: &Path,
     minecraft: &str,
