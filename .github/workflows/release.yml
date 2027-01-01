@@ -21,22 +21,22 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    # Fedora: its MinGW (GCC 16, mingw-w64 14). Ubuntu 24.04's (GCC 13, mingw-w64 11) links Windows
+    # binaries that crash at start with today's Rust.
+    container: fedora:45
     steps:
+      - name: Tools
+        run: |
+          dnf -y -q install git gh zip gcc java-25-openjdk-devel mingw64-gcc mingw64-winpthreads-static
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "25"
-
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-gnu
-
-      - name: MinGW, for the Windows binaries
-        run: sudo apt-get update -q && sudo apt-get install -y -q gcc-mingw-w64-x86-64 zip
 
       # The library and the Fabric bridge compile against Minecraft itself, and their fallbacks
       # against the other versions' dictionaries: the Java side first, then its tool downloads from
@@ -52,6 +52,7 @@ jobs:
           java -jar build/miracle.jar dictionary 1.21.11 '26.*'
 
       - name: Build (all, then the native miracle and the installer)
+        shell: bash
         run: |
           export MIRACLE_COMMIT="$(git rev-parse HEAD)"
           ./build.sh 2>&1 | tee build.log
@@ -68,8 +69,10 @@ jobs:
           subject-path: "dist/*"
 
       - name: Draft release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           v="${TAG#v}"
