@@ -1456,6 +1456,8 @@ Differences: `confess` reports the Java it found (the Java tool reported the one
 
 ### 8.56 The installer (since 1.52.0)
 
+Since 1.54.0 the program is `miracle-hub`, **Sacerdos Miraculi** (boring name: Miracle Hub); `build.sh` puts the same program next to it as `miracle-installer`, its name before, and the release has `miracle-hub-<v>-windows-x86_64.exe` and `-linux-x86_64`. The crate is still `miracle-installer`, and its downloads say `User-Agent: MiracleHub/<v>`.
+
 `miracle-installer` (`rust/installer`) puts MiracleLoader into a launcher for players who have never seen a terminal: one program, a window, Russian or English (the system's language, switchable in the window; `--lang`, `MIRACLE_LANG`). A library crate (`miracle_installer`) holds everything it does, the launchers' formats, Java and the install and uninstall steps, so the window, the headless mode and any other front end (the CLI's `consecrate`) run the same code.
 
 **What's inside.** The loader jar and the optional libraries of the build it was compiled from (`build/`, or `MIRACLE_BUILD_DIR`), embedded: MiracleToolChain, Event Horizon Extension, OPWGB and Miracle Embroidery. It works offline except for downloading a Java.
@@ -1502,6 +1504,10 @@ miracle-installer --install --launcher official --version V [--dir D] ...
 miracle-installer --uninstall --launcher K (--instance "X" | --version V) [--dir D] [--yes]
 miracle-installer --check|--repair --instance "X" [--launcher prism|multimc] [--dir D] [--yes]     (since 1.53.1)
 miracle-installer --share --instance "X" [--out FILE.zip] [--saves] [--launcher prism|multimc] [--dir D]
+miracle-hub --releases                                                         (since 1.54.0)
+miracle-hub --install ... --release V
+miracle-hub --update [--launcher K] [--release V] [--dir D] [--yes]
+miracle-hub --import FILE.zip [--launcher prism|multimc] [--dir D]
 ```
 
 `--instance` names an instance by folder or shown name, as `consecrate`; when none has the name and `--version` is given, it's created. `--launcher` defaults to `prism`, `--version` of the official launcher to the newest supported. Without `--yes` it asks `[y/N]` first. Exit codes: 0 done, 1 refused or failed (the message says why), 2 bad arguments, 3 not confirmed, 4 `--check` found something to fix. On Windows it writes where it was told (`> file`, a pipe), else to the console it was started from (since 1.52.1 in `cmd` too; `cmd` doesn't wait for a GUI program, so its prompt may come first). `--about` (since 1.52.1) prints its version, the commit it was built from and its own SHA-256, read from its file; the window shows the SHA-256 and the commit at its bottom, to compare with the release page's. On Windows the exe's properties (Details) name the version and the commit, as `miracle.exe`'s do.
@@ -1517,6 +1523,12 @@ Not covered: CurseForge and the Modrinth App; ATLauncher, GDLauncher and the lik
 For a Flatpak launcher, which runs in its own sandbox, only paths into the home folder count. `--check` lists them (exit 4 when there are any), `--repair` puts them right (asking first, unless `--yes`; not while the launcher runs); the window shows them under the selected instance, with a Fix button. A command that can't run is taken out, and `OverrideCommands` turned off when none is left; a missing Java gives way to the launcher's (the override off, `JavaPath` and the launcher's probe of it removed, Prism's `AutomaticJava=true`), and where MiracleLoader is installed the Java is then chosen as installing would choose it, on this machine. A missing `-Dmiracle.java` is taken out, the same way. What the installer recorded for uninstalling is left as it was.
 
 **Packing an instance for someone else** (since 1.53.1): `--share --instance X [--out X.zip] [--saves]`, or the window's "Pack for a friend..." button. A zip with the instance's folder inside, which Prism and MultiMC import as it is (Add Instance, Import). Its `instance.cfg` has none of the above (no Java of this machine, no commands of its own, the launcher left to choose Java, no `-Dmiracle.java`) and no play times; the instance itself stays as it was. Left out: `logs/`, `crash-reports/`, `screenshots/`, `natives/`, `command_history.txt`, `usercache.json`, `realms_persistence.json`, `debug-profile.json`, `mmc-pack.json.bak`, the installer's `.miracle-installer.json`, `*.jfr`, `hs_err_pid*`, and `saves/` unless `--saves`. OPWGB's translations (`.miracle/translated`) go along: they're named by hashes, and used on the other machine as they are.
+
+**The hub** (since 1.54.0). The window has three tabs. *Install* is what it was, with a version to pick: the one inside (no network), or, after "Other versions...", a release from GitHub. *Instances* lists where MiracleLoader is in the launcher picked (`releases::installed`: Prism/MultiMC instances with the component, official launcher profiles), the ones older than the version to install marked, a button that updates them all (each with the libraries its mods folder has, by the installer's file names; Java left as it is, `JavaChoice::Leave`), a folder button each, and importing. *About*: the version, the commit, links, and a check for a newer release, on request.
+
+**Other versions** (since 1.54.0). `GET https://api.github.com/repos/Hronosin/MiracleLoader/releases?per_page=30`, only when asked. Offered: published releases (no drafts, no pre-releases) from 1.52.1 on, the first with a `SHA256SUMS`, and only those that have one. Picking one downloads its `SHA256SUMS`, then `miracle-loader-<v>.jar`, `miracle-toolchain-<v>.jar`, `event-horizon-*.jar` (not the experimental one), `opwgb-*.jar` and `miracle-embroidery-*.jar` where the release has them, each checked against `SHA256SUMS`: a file missing from it, or with another hash, and nothing is installed. Kept in the system's cache folder (`%LOCALAPPDATA%\MiracleHub\releases\<v>`, `$XDG_CACHE_HOME` or `~/.cache/MiracleHub/releases/<v>`, `~/Library/Caches/...`), and taken from there while the hashes still match. The check guards against a file broken or changed on the way, not against a release itself replaced.
+
+**Importing** (since 1.54.0): "Import a zip...", a zip dropped on the window, or `--import FILE.zip`. The zip's shallowest `instance.cfg` (at its top, as Prism's and MultiMC's exports have it, or in one folder, as `--share` makes it) says where the instance is; `mmc-pack.json` must be beside it, and no entry may leave the folder. Unpacked through a `.part` folder into `instances/<name>` (" (2)" and so on when taken), then checked and repaired as above.
 
 **Releases** are built from the tagged commit with `./build.sh`, then `tools/release/pack.sh`, which writes `SHA256SUMS`; the notes list each file's SHA-256 too. 1.52.1's were built and attested by GitHub Actions; since 1.53.0 they are built locally again: the sources are all here, none of it obfuscated, and the hashes tie the files to the release page. `MIRACLE_COMMIT` names the commit a build says it came from (else `git rev-parse HEAD`, `+dirty` with changes).
 
@@ -2135,6 +2147,7 @@ A mod states what it needs with `depends` (`"miracle>=1.0.0"`, `"miracle-toolcha
 | `Beads` | `MachineBindings` | library (8.41) |
 | `-Dmiracle.rosary=trace` | `-Dmiracle.statemachines=trace` | property (8.41) |
 | `Marginalia` | `TitleCorner` | loader API (8.57) |
+| Sacerdos Miraculi, `miracle-hub` | Miracle Hub, `miracle-installer` | the installer's window and program (8.56) |
 | `-Dmiracle.marginalia=off` | `-Dmiracle.titleCorner=off` | property (8.57) |
 
 | `Sacristy` | `ModData` | library (8.42) |

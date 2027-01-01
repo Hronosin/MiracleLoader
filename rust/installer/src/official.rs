@@ -14,7 +14,7 @@ pub const MAIN_CLASS: &str = crate::mmc::MAIN_CLASS;
 pub const PREFIX: &str = "miracleloader-";
 const ICON: &[u8] = include_bytes!("../../../docs/icon.png");
 
-/// `miracleloader-1.53.1-26.4.1`, as Fabric names its `fabric-loader-0.16.0-1.21`.
+/// `miracleloader-1.54.0-26.4.1`, as Fabric names its `fabric-loader-0.16.0-1.21`.
 pub fn version_id(loader: &str, minecraft: &str) -> String {
     format!("{PREFIX}{loader}-{minecraft}")
 }

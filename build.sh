@@ -13,7 +13,8 @@ esac
 "$JAVA" tools/build/Build.java "$@" || exit $?
 
 # The native miracle (rust/, 1.52), when there's a cargo: build/miracle-cli/<target>/miracle[.exe],
-# and the installer (with the jars just built inside): build/installer/<target>/miracle-installer[.exe],
+# and Sacerdos Miraculi, the installer (with the jars just built inside): build/installer/<target>/miracle-hub[.exe]
+# (and the same program as miracle-installer[.exe], its name before 1.54),
 # for this machine and for Windows (x86_64-pc-windows-gnu) when that target and MinGW are installed.
 # MIRACLE_NO_RUST=1 skips it; without cargo the Java tool (build/miracle.jar) is all there is.
 CARGO="$(command -v cargo || echo "$HOME/.cargo/bin/cargo")"
@@ -33,7 +34,8 @@ if [ -z "${MIRACLE_NO_RUST:-}" ] && [ -x "$CARGO" ]; then
         cp "rust/target/$t/release/$exe" "build/miracle-cli/$t/$exe"
         echo "==> native miracle: build/miracle-cli/$t/$exe"
         mkdir -p "build/installer/$t"
-        cp "rust/target/$t/release/miracle-installer${exe#miracle}" "build/installer/$t/miracle-installer${exe#miracle}"
-        echo "==> installer: build/installer/$t/miracle-installer${exe#miracle}"
+        cp "rust/target/$t/release/miracle-hub${exe#miracle}" "build/installer/$t/miracle-hub${exe#miracle}"
+        cp "rust/target/$t/release/miracle-hub${exe#miracle}" "build/installer/$t/miracle-installer${exe#miracle}"
+        echo "==> Sacerdos Miraculi (Miracle Hub): build/installer/$t/miracle-hub${exe#miracle}"
     done
 fi

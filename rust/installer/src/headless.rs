@@ -1,13 +1,19 @@
 //! The installer without a window: for scripts, tests and those who'd rather type.
 //!
 //! ```text
-//! miracle-installer --list
-//! miracle-installer --install --launcher prism --instance "X" [--version 26.4.1] [--java auto|leave|PATH] [--yes]
-//! miracle-installer --install --launcher official --version 26.4.1
-//! miracle-installer --uninstall --launcher prism --instance "X"
-//! miracle-installer --repair --instance "X"            (--check: only say what's wrong)
-//! miracle-installer --share --instance "X" --out X.zip [--saves]
+//! miracle-hub --list
+//! miracle-hub --install --launcher prism --instance "X" [--version 26.4.1] [--java auto|leave|PATH] [--yes]
+//! miracle-hub --install --launcher official --version 26.4.1
+//! miracle-hub --uninstall --launcher prism --instance "X"
+//! miracle-hub --repair --instance "X"            (--check: only say what's wrong)
+//! miracle-hub --share --instance "X" --out X.zip [--saves]
+//! miracle-hub --releases                                (the versions on GitHub, from 1.52.1 on)
+//! miracle-hub --install ... --release 1.53.1           (that version, checked against its SHA256SUMS)
+//! miracle-hub --update [--launcher K] [--release V]    (every install older than this version)
+//! miracle-hub --import X.zip [--launcher prism|multimc]
 //! ```
+//!
+//! `miracle-hub` is `miracle-installer`, renamed in 1.54 (Sacerdos Miraculi): either name works.
 
 use miracle_installer::*;
 use std::io::{BufRead, Write};
@@ -28,6 +34,8 @@ struct Args {
     lang: Option<Lang>,
     out: Option<PathBuf>,
     saves: bool,
+    release: Option<String>,
+    zip: Option<PathBuf>,
 }
 
 fn parse(args: Vec<String>) -> std::result::Result<Args, String> {
@@ -49,6 +57,13 @@ fn parse(args: Vec<String>) -> std::result::Result<Args, String> {
             "--share" | "--export" => a.mode = Some("share"),
             "--out" | "-o" => a.out = Some(PathBuf::from(value(&mut it)?)),
             "--saves" => a.saves = true,
+            "--releases" => a.mode = Some("releases"),
+            "--release" => a.release = Some(value(&mut it)?.trim_start_matches('v').to_string()),
+            "--update" => a.mode = Some("update"),
+            "--import" => {
+                a.mode = Some("import");
+                a.zip = Some(PathBuf::from(value(&mut it)?));
+            }
             "--help" | "-h" | "/?" => a.mode = Some("help"),
             "--about" => a.mode = Some("about"),
             "--launcher" => {
@@ -97,7 +112,20 @@ pub fn run(raw: Vec<String>) -> i32 {
             println!("{}", about(lang));
             0
         }
-        Some(mode @ ("check" | "repair" | "share")) => match received(&a, mode, lang) {
+        Some("releases") => match releases::list() {
+            Ok(list) => {
+                for r in list {
+                    let here = if r.version == payload::VERSION { "   (inside this program)" } else { "" };
+                    println!("{}{here}", r.version);
+                }
+                0
+            }
+            Err(e) => {
+                eprintln!("{}", e.text(lang));
+                1
+            }
+        },
+        Some(mode @ ("check" | "repair" | "share" | "import" | "update")) => match received(&a, mode, lang) {
             Ok(code) => code,
             Err(e) => {
                 eprintln!("{}", e.text(lang));
@@ -140,17 +168,21 @@ fn usage(lang: Lang) -> String {
     let v = payload::VERSION;
     let body = if lang == Lang::Ru {
         "Без аргументов открывается окно установщика.\n\n\
-         miracle-installer --about\n    версия, коммит и SHA-256 этой программы, чтобы сверить со страницей релиза\n\
-         miracle-installer --list\n    лаунчеры, их сборки и где уже стоит MiracleLoader\n\
-         miracle-installer --install --launcher prism|multimc --instance \"Имя\" [--version 26.4.1]\n    \
+         miracle-hub --about\n    версия, коммит и SHA-256 этой программы, чтобы сверить со страницей релиза\n\
+         miracle-hub --list\n    лаунчеры, их сборки и где уже стоит MiracleLoader\n\
+         miracle-hub --install --launcher prism|multimc --instance \"Имя\" [--version 26.4.1]\n    \
          в сборку; если такой нет и указана --version, она создаётся\n\
-         miracle-installer --install --launcher official --version 26.4.1\n    \
+         miracle-hub --install --launcher official --version 26.4.1\n    \
          в .minecraft: версия и профиль для Minecraft Launcher (и лаунчеров, читающих .minecraft, вроде TLauncher)\n\
-         miracle-installer --uninstall --launcher ... (--instance \"Имя\" | --version 26.4.1)\n\
-         miracle-installer --repair --instance \"Имя\"\n    \
+         miracle-hub --uninstall --launcher ... (--instance \"Имя\" | --version 26.4.1)\n\
+         miracle-hub --repair --instance \"Имя\"\n    \
          починить сборку с другого компьютера: обёртки и Java, которых здесь нет (--check: только показать)\n\
-         miracle-installer --share --instance \"Имя\" [--out Файл.zip] [--saves]\n    \
-         упаковать сборку для друга: без своей Java, обёрток, логов (и миров, без --saves)\n\n\
+         miracle-hub --share --instance \"Имя\" [--out Файл.zip] [--saves]\n    \
+         упаковать сборку для друга: без своей Java, обёрток, логов (и миров, без --saves)\n\
+         miracle-hub --import Файл.zip\n    положить присланную сборку в лаунчер (и сразу починить)\n\
+         miracle-hub --releases\n    версии на GitHub (начиная с 1.52.1, у них есть SHA256SUMS)\n\
+         miracle-hub --update [--launcher K] [--release V]\n    обновить все установки старее этой версии\n\n\
+         --release V        другая версия вместо встроенной: скачивается с GitHub и сверяется с SHA256SUMS\n\
          --dir ПАПКА        папка лаунчера (портативный Prism/MultiMC, другая .minecraft)\n\
          --java auto|leave|ПУТЬ  auto: найти Java 25 или скачать Temurin 25 (по умолчанию); leave: не трогать\n\
          --no-toolchain     без библиотеки MiracleToolChain\n\
@@ -158,20 +190,24 @@ fn usage(lang: Lang) -> String {
          --fabric           с OPWGB и Miracle Embroidery (моды для Fabric)\n\
          --yes              не спрашивать подтверждения\n\
          --lang ru|en       язык\n\n\
-         В Windows из cmd: start /wait miracle-installer.exe --list"
+         В Windows из cmd: start /wait miracle-hub.exe --list"
     } else {
         "With no arguments, the installer's window opens.\n\n\
-         miracle-installer --about\n    this program's version, commit and SHA-256, to compare with the release page\n\
-         miracle-installer --list\n    the launchers, their instances, and where MiracleLoader already is\n\
-         miracle-installer --install --launcher prism|multimc --instance \"Name\" [--version 26.4.1]\n    \
+         miracle-hub --about\n    this program's version, commit and SHA-256, to compare with the release page\n\
+         miracle-hub --list\n    the launchers, their instances, and where MiracleLoader already is\n\
+         miracle-hub --install --launcher prism|multimc --instance \"Name\" [--version 26.4.1]\n    \
          into an instance; if there's none by that name and --version is given, it's created\n\
-         miracle-installer --install --launcher official --version 26.4.1\n    \
+         miracle-hub --install --launcher official --version 26.4.1\n    \
          into .minecraft: a version and a profile for the Minecraft Launcher (and launchers that read .minecraft, like TLauncher)\n\
-         miracle-installer --uninstall --launcher ... (--instance \"Name\" | --version 26.4.1)\n\
-         miracle-installer --repair --instance \"Name\"\n    \
+         miracle-hub --uninstall --launcher ... (--instance \"Name\" | --version 26.4.1)\n\
+         miracle-hub --repair --instance \"Name\"\n    \
          fix an instance from another machine: wrappers and Javas this one hasn't (--check: only show)\n\
-         miracle-installer --share --instance \"Name\" [--out File.zip] [--saves]\n    \
-         pack an instance for a friend: without this machine's Java, wrappers, logs (and worlds, without --saves)\n\n\
+         miracle-hub --share --instance \"Name\" [--out File.zip] [--saves]\n    \
+         pack an instance for a friend: without this machine's Java, wrappers, logs (and worlds, without --saves)\n\
+         miracle-hub --import File.zip\n    put an instance someone sent into the launcher (and fix it)\n\
+         miracle-hub --releases\n    the versions on GitHub (from 1.52.1 on, which have SHA256SUMS)\n\
+         miracle-hub --update [--launcher K] [--release V]\n    update every install older than this version\n\n\
+         --release V        another version than the one inside: downloaded from GitHub, checked against SHA256SUMS\n\
          --dir FOLDER       the launcher's folder (a portable Prism/MultiMC, another .minecraft)\n\
          --java auto|leave|PATH  auto: find a Java 25 or download Temurin 25 (the default); leave: don't touch\n\
          --no-toolchain     without the MiracleToolChain library\n\
@@ -179,7 +215,7 @@ fn usage(lang: Lang) -> String {
          --fabric           with OPWGB and Miracle Embroidery (Fabric mods)\n\
          --yes              don't ask before changing anything\n\
          --lang ru|en       language\n\n\
-         On Windows, from cmd: start /wait miracle-installer.exe --list"
+         On Windows, from cmd: start /wait miracle-hub.exe --list"
     };
     format!("{}\n\n{body}", Msg::new("title", &[&v]).text(lang))
 }
@@ -267,7 +303,7 @@ fn act(a: &Args, mode: &str, lang: Lang) -> Result<i32> {
         Some("leave") | Some("none") => JavaChoice::Leave,
         Some(p) => JavaChoice::Path(PathBuf::from(p)),
     };
-    let payload = Payload::embedded();
+    let payload = payload_for(a, lang)?;
     let what = match &target {
         Target::Instance(d) => d.display().to_string(),
         Target::NewInstance { name, minecraft } => Msg::new("s.create", &[name, minecraft]).text(lang),
@@ -304,9 +340,68 @@ fn act(a: &Args, mode: &str, lang: Lang) -> Result<i32> {
     Ok(0)
 }
 
-/// An instance from another machine (--check, --repair), or one for another machine (--share).
+/// The version inside, or `--release`'s, downloaded and checked.
+fn payload_for(a: &Args, lang: Lang) -> Result<Payload> {
+    let Some(v) = a.release.as_deref().filter(|v| *v != payload::VERSION) else { return Ok(Payload::embedded()) };
+    let list = releases::list()?;
+    let r = list.iter().find(|r| r.version == v).ok_or_else(|| {
+        let known: Vec<&str> = list.iter().map(|r| r.version.as_str()).collect();
+        Error(Msg::new("e.norelease", &[&v, &releases::FIRST_CHECKED, &known.join(", ")]))
+    })?;
+    let mut events = |e: Event| {
+        if let Event::Step(m) = e {
+            println!("  {}", m.text(lang))
+        }
+    };
+    releases::payload(r, &releases::cache_dir(&Env::current()), &mut events)
+}
+
+/// An instance from another machine (--check, --repair, --import), one for another machine
+/// (--share), and updating what's installed (--update).
 fn received(a: &Args, mode: &str, lang: Lang) -> Result<i32> {
     let launcher = pick_launcher(a)?;
+    let mut print = |e: Event| match e {
+        Event::Step(m) => println!("  {}", m.text(lang)),
+        Event::Note(m) => println!("  ! {}", m.text(lang)),
+        Event::Progress(..) => {}
+    };
+    if mode == "update" {
+        let payload = payload_for(a, lang)?;
+        let old = releases::outdated(&releases::installed(&launcher), &payload.version);
+        if old.is_empty() {
+            println!("{}", Msg::new("done.uptodate", &[&payload.version]).text(lang));
+            return Ok(0);
+        }
+        for i in &old {
+            println!("  {}: {} -> {}", i.name, i.version, payload.version);
+        }
+        if !a.yes && !confirm(lang) {
+            return Ok(3);
+        }
+        releases::update(&launcher, &old, &payload, &mut print)?;
+        let names: Vec<&str> = old.iter().map(|i| i.name.as_str()).collect();
+        println!("{}", Msg::new("done.update", &[&names.join(", ")]).text(lang));
+        return Ok(0);
+    }
+    if launcher.kind == Kind::Official {
+        return Err(Error(Msg::new("e.noinstance", &[&"--launcher official"])));
+    }
+    if mode == "import" {
+        let zip = a.zip.clone().unwrap_or_default();
+        let dir = repair::import(&launcher, &zip, &mut print)?;
+        let name = mmc::read_instance(&dir)?.name;
+        println!("{}", Msg::new("r.imported", &[&name]).text(lang));
+        let problems = repair::check(&launcher, &dir);
+        if !problems.is_empty() {
+            println!("{}", Msg::new("r.found", &[&name]).text(lang));
+            for p in &problems {
+                println!("  - {}", p.msg().text(lang));
+            }
+            repair::fix(&launcher, &dir, &problems, &mut print)?;
+            println!("{}", Msg::new("r.done", &[&name]).text(lang));
+        }
+        return Ok(0);
+    }
     if launcher.kind == Kind::Official {
         return Err(Error(Msg::new("e.noinstance", &[&"--launcher official"])));
     }

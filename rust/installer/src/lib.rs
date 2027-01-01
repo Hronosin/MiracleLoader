@@ -12,6 +12,7 @@ pub mod mmc;
 pub mod official;
 pub mod payload;
 pub mod procs;
+pub mod releases;
 pub mod repair;
 #[cfg(test)]
 pub(crate) mod testutil;

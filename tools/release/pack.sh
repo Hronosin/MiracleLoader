@@ -3,7 +3,7 @@
 # first). Writes into out-dir (default dist/):
 #   - the loader, the libraries, the examples and Apocrypha's binding, each with its version;
 #   - miracle-toolchain-<v>.zip: the Java tool, the native miracle (miracle-cli/<target>/), the wrappers;
-#   - miracle-installer-<v>-windows-x86_64.exe and -linux-x86_64;
+#   - miracle-hub-<v>-windows-x86_64.exe and -linux-x86_64 (Sacerdos Miraculi; miracle-installer before 1.54);
 #   - SHA256SUMS (check with: sha256sum -c SHA256SUMS), and hashes.md, the same as a table for the
 #     release notes.
 set -euo pipefail
@@ -37,8 +37,8 @@ cp miracle miracle.cmd LICENSE EULA.md docs/SPEC.md "$d/"
 rm -rf "$z"
 
 inst=build/installer
-[ -f "$inst/x86_64-pc-windows-gnu/miracle-installer.exe" ] && cp "$inst/x86_64-pc-windows-gnu/miracle-installer.exe" "$a/miracle-installer-$v-windows-x86_64.exe"
-[ -f "$inst/x86_64-unknown-linux-gnu/miracle-installer" ] && cp "$inst/x86_64-unknown-linux-gnu/miracle-installer" "$a/miracle-installer-$v-linux-x86_64"
+[ -f "$inst/x86_64-pc-windows-gnu/miracle-hub.exe" ] && cp "$inst/x86_64-pc-windows-gnu/miracle-hub.exe" "$a/miracle-hub-$v-windows-x86_64.exe"
+[ -f "$inst/x86_64-unknown-linux-gnu/miracle-hub" ] && cp "$inst/x86_64-unknown-linux-gnu/miracle-hub" "$a/miracle-hub-$v-linux-x86_64"
 
 (cd "$a" && sha256sum -- * > SHA256SUMS)
 {

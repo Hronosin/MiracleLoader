@@ -12,35 +12,41 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.53.1, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.54.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
 ---
 
-## Installing with the installer (Windows, Linux)
+## Installing with Sacerdos Miraculi, the installer (Windows, Linux)
 
-To play with Miracle mods you don't need a terminal, a JDK or this repository: download `miracle-installer.exe` (Windows) or `miracle-installer` (Linux) from the release page and run it.
+To play with Miracle mods you don't need a terminal, a JDK or this repository: download `miracle-hub.exe` (Windows) or `miracle-hub` (Linux) from the release page and run it. It's **Sacerdos Miraculi** (Latin: the priest of the miracle; Miracle Hub, if you'd rather), the installer grown into a hub in 1.54: it was `miracle-installer` before, and that name still works. Three tabs: installing, your instances, and about.
 
 1. **Launcher.** It finds Prism Launcher (the Flatpak too), MultiMC and the official Minecraft Launcher's `.minecraft` by itself; a portable one, or one it missed, you pick with "Browse...". Launchers that read `.minecraft/versions`, like TLauncher, see what it puts there too.
 2. **Instance** (Prism, MultiMC): one of yours, or a new one with the name and Minecraft version you give. For the official launcher, the Minecraft version: it adds a version and a profile "MiracleLoader 26.4.1", with its own game folder (`.minecraft/miracleloader/26.4.1`, mods in its `mods/`).
 3. **Extras:** the MiracleToolChain library (most Miracle mods need it, on by default), Event Horizon Extension, and the Fabric bridge (OPWGB and Miracle Embroidery, for Fabric mods, 26.3 and newer).
-4. **Install.** MiracleLoader needs Java 25, and the installer sees to it: the official launcher already runs 26.x on its own Java 25 (and gets told to use it for 1.21.11 too); Prism and MultiMC get a Java 25 that's on the machine, or Eclipse Temurin 25 downloaded from Adoptium (about 50 MB, its checksum checked) into the launcher's `java/` folder. Nothing else is downloaded: the loader and the libraries are inside the installer.
+4. **Version:** the one inside the program, which needs no network; "Other versions..." lists the releases on GitHub from 1.52.1 on, and the one you pick is downloaded and checked against its release's `SHA256SUMS` before anything is installed.
+5. **Install.** MiracleLoader needs Java 25, and the installer sees to it: the official launcher already runs 26.x on its own Java 25 (and gets told to use it for 1.21.11 too); Prism and MultiMC get a Java 25 that's on the machine, or Eclipse Temurin 25 downloaded from Adoptium (about 50 MB, its checksum checked) into the launcher's `java/` folder. Nothing else is downloaded unless you pick another version: the loader and the libraries are inside the program.
+
+**The Instances tab** shows where MiracleLoader is in the launcher picked, older versions in orange, with a button that updates them all to the version chosen (each keeps the libraries it had; Java is left alone), and a folder button for each. It also takes in an instance a friend sent: "Import a zip..." or drop the zip on the window, and what won't work on this machine is fixed as it comes in. **About** says where the program came from (version, commit) and, when you ask, whether a newer release is out. GitHub is asked only then, and for other versions; nothing else is sent anywhere.
 
 Close Prism or MultiMC first: they rewrite an instance's files on exit, so the installer waits while one runs. "Uninstall" takes MiracleLoader out again and puts the instance's Java settings back; mods and worlds stay. The window speaks Russian and English (the system's language, switchable at the top).
 
 The same from a terminal, for scripts and for those who'd rather type:
 
 ```bash
-miracle-installer --list
-miracle-installer --install --launcher prism --instance "My Instance" --version 26.4.1 --yes   # created if missing
-miracle-installer --install --launcher official --version 26.4.1 --fabric
-miracle-installer --uninstall --launcher prism --instance "My Instance"
+miracle-hub --list
+miracle-hub --install --launcher prism --instance "My Instance" --version 26.4.1 --yes   # created if missing
+miracle-hub --install --launcher official --version 26.4.1 --fabric
+miracle-hub --uninstall --launcher prism --instance "My Instance"
+miracle-hub --update --yes                              # every install older than this version
+miracle-hub --install --launcher prism --instance "My Instance" --release 1.53.1   # another version, checked
+miracle-hub --import friend.zip
 ```
 
-**Giving your instance to a friend.** Prism's instance folder keeps your machine's settings: the path of your Java, a wrapper command like Linux's `taskset` that Windows hasn't. Copied as it is, it won't start there ("The wrapper command "taskset" couldn't be found"). "Pack for a friend..." in the installer (`miracle-installer --share --instance "My Instance"`) makes a zip without them (and without logs and worlds; `--saves` keeps the worlds), which your friend adds in Prism with Add Instance, Import. An instance that came as it was: pick it in the installer, which says what won't work on this machine and fixes it with one button (`--repair --instance "..."`; `--check` only says).
+**Giving your instance to a friend.** Prism's instance folder keeps your machine's settings: the path of your Java, a wrapper command like Linux's `taskset` that Windows hasn't. Copied as it is, it won't start there ("The wrapper command "taskset" couldn't be found"). "Pack for a friend..." in Sacerdos (`miracle-hub --share --instance "My Instance"`) makes a zip without them (and without logs and worlds; `--saves` keeps the worlds), which your friend adds in Prism with Add Instance, Import. An instance that came as it was: pick it in the installer, which says what won't work on this machine and fixes it with one button (`--repair --instance "..."`; `--check` only says).
 
-(`--java auto|leave|PATH`, `--no-toolchain`, `--horizon`, `--dir` for a portable launcher or another `.minecraft`, `--help` for the rest. `--about` for its version, commit and SHA-256.) The whole contract is in [the specification, 8.56](docs/SPEC.md#856-the-installer-since-1520). It's built with `cargo build --release -p miracle-installer` in `rust/` after `./build.sh`, and for Windows with `--target x86_64-pc-windows-gnu` (MinGW's linker).
+(`--java auto|leave|PATH`, `--no-toolchain`, `--horizon`, `--dir` for a portable launcher or another `.minecraft`, `--help` for the rest. `--about` for its version, commit and SHA-256.) The whole contract is in [the specification, 8.56](docs/SPEC.md#856-the-installer-since-1520). It's built with `cargo build --release -p miracle-installer` (the crate keeps its name; the program is `miracle-hub`) in `rust/` after `./build.sh`, and for Windows with `--target x86_64-pc-windows-gnu` (MinGW's linker).
 
 ### Checking what you downloaded, or building it yourself
 
@@ -156,7 +162,7 @@ miracle consecrate --uninstall "My Instance"  # remove
 
 `consecrate` (boring name: `install`) puts the loader into the instance's `libraries/`, adds a MiracleLoader custom component (it overrides `mainClass` with `Resurrection`, so the instance's Java doesn't have to be 25), and copies the MiracleToolChain library into `mods/`. The instance can be named by its folder or by the name Prism shows. Prism's data is found where it lives on Linux (Flatpak or not), macOS and Windows (`%APPDATA%\PrismLauncher`); for a portable Prism, `--prism "folder"` or `PRISM_DATA`. Use a clean vanilla instance: Fabric or NeoForge in the same instance would fight over `mainClass`. Close Prism first: it rewrites the instance's files on exit, so `consecrate` refuses while it runs, and says which process it saw (the Flatpak's Prism runs as `prismrun`, seen since 1.50).
 
-Without a terminal: the [installer](#installing-with-the-installer-windows-linux) does the same, and finds a Java 25 for the instance.
+Without a terminal: the [installer](#installing-with-sacerdos-miraculi-the-installer-windows-linux) does the same, and finds a Java 25 for the instance.
 
 In a checkout, `./prism-install.sh "My Instance"` (Windows: `prism-install.cmd`) builds first and copies the example mods as well.
 
@@ -1543,6 +1549,7 @@ Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md]
 - [x] 1.52.1: the installer works with TLauncher; releases are built by GitHub Actions, attested, with their SHA-256 listed and shown by the installer itself
 - [x] 1.53.0: the title screen's lines in a column at the left, the corner for mods (`Marginalia`) and MiracleToolChain's jokes; releases built locally again
 - [x] 1.53.1: an instance you can give to a friend: the installer packs one without your machine's Java and wrapper commands, and fixes one that came with them
+- [x] 1.54.0: the installer becomes Sacerdos Miraculi (Miracle Hub): tabs, other versions from GitHub's releases (checked against their SHA256SUMS), updating every install at once, importing a friend's instance by dropping its zip
 - [x] 1.32: tags in the Sacraments (`Sacraments.fuel("#minecraft:wool", 77)`): a word on a tag is a word on what the data puts in it, `/reload` included, on 26.x and 1.21.11; Embroidery 0.7 with Fabric's `TagKey` forms
 - [x] 1.31: Miracle Embroidery 0.6: Fabric API's content registries on `Sacraments`, every word signed with its mod's id (MiracleToolChain's `Vicar`); a mod's later word on a thing counts whichever name it used; OPWGB names a missing method's parameters
 - [x] 1.30: MiracleToolChain's `Sacraments` (`Uses`): fuel, compost, fire, and tools on blocks (strip, till, flatten, wax), the same calls before 26.3's item components and block transformers and after. And a security pass over everything that comes from outside: a nested Fabric jar could write outside the cache by its id, a native library's entry by an absolute name; a client could fill the server's memory with mod lists or queue megabyte batches, and write into its log; a server's pack could crash clients with nesting or freeze them with particles; publishing tokens followed redirects. All fixed, with tests. [Why there's still no security manager](#security-or-there-is-no-security-manager)

@@ -1,4 +1,5 @@
-//! `miracle-installer`: the window, or with arguments, the same steps without one.
+//! `miracle-hub` (Sacerdos Miraculi; `miracle-installer` before 1.54): the window, or with
+//! arguments, the same steps without one.
 #![cfg_attr(all(windows, feature = "gui"), windows_subsystem = "windows")]
 
 #[cfg(feature = "gui")]
@@ -15,7 +16,7 @@ fn main() {
         let lang = args.iter().find_map(|a| a.strip_prefix("--lang=")).and_then(miracle_installer::Lang::from_tag);
         if let Err(e) = gui::run(lang) {
             attach_console();
-            eprintln!("The window couldn't open ({e}). Use the installer from a terminal: miracle-installer --help");
+            eprintln!("The window couldn't open ({e}). Use it from a terminal: miracle-hub --help");
             std::process::exit(1);
         }
         return;

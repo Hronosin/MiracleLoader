@@ -255,6 +255,61 @@ pub fn share(launcher: &Launcher, instance: &Path, out: &Path, saves: bool, even
     Ok(files.len())
 }
 
+/// Puts a shared instance (a zip with `instance.cfg` in it, at its top or in one folder: ours, and
+/// Prism's and MultiMC's own exports) into the launcher's `instances/`, under a folder name not
+/// yet taken (" (2)" and so on). Returns the new instance's folder; check it with [`check`] next.
+pub fn import(launcher: &Launcher, zip_file: &Path, events: &mut dyn FnMut(Event)) -> Result<PathBuf> {
+    let file = std::fs::File::open(zip_file).map_err(|e| Error::io(zip_file, e))?;
+    let bad = |e: &dyn std::fmt::Display| Error(msg!("r.badzip", zip_file.display(), e));
+    let mut zip = zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(|e| bad(&e))?;
+    // The shallowest instance.cfg says where the instance is inside.
+    let prefix = (0..zip.len())
+        .filter_map(|i| zip.by_index(i).ok()?.enclosed_name())
+        .filter(|p| p.file_name().is_some_and(|n| n == "instance.cfg"))
+        .min_by_key(|p| p.components().count())
+        .map(|p| p.parent().map(Path::to_path_buf).unwrap_or_default())
+        .ok_or_else(|| bad(&"no instance.cfg"))?;
+    if prefix.components().count() > 1 {
+        return Err(bad(&"instance.cfg is too deep"));
+    }
+    let stem = zip_file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "instance".into());
+    let base = mmc::folder_name(&prefix.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(stem));
+    let instances = launcher.root.join("instances");
+    let mut dir = instances.join(&base);
+    let mut n = 2;
+    while dir.exists() {
+        dir = instances.join(format!("{base} ({n})"));
+        n += 1;
+    }
+    events(Event::Step(msg!("r.importing", zip_file.display(), dir.display())));
+    let tmp = instances.join(format!(".{base}.part"));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let total = zip.len() as u64;
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).map_err(|e| bad(&e))?;
+        let Some(path) = entry.enclosed_name() else { return Err(bad(&format!("{} leaves the folder", entry.name()))) };
+        let Ok(rel) = path.strip_prefix(&prefix) else { continue };
+        if rel.as_os_str().is_empty() {
+            continue;
+        }
+        let to = tmp.join(rel);
+        if entry.is_dir() {
+            fs::create_dir_all(&to)?;
+        } else {
+            let mut bytes = Vec::with_capacity(entry.size() as usize);
+            std::io::Read::read_to_end(&mut entry, &mut bytes).map_err(|e| bad(&e))?;
+            fs::write(&to, &bytes)?;
+        }
+        events(Event::Progress(i as u64 + 1, total));
+    }
+    if !tmp.join("mmc-pack.json").is_file() {
+        let _ = std::fs::remove_dir_all(&tmp);
+        return Err(bad(&"no mmc-pack.json next to instance.cfg"));
+    }
+    std::fs::rename(&tmp, &dir).map_err(|e| Error::io(&dir, e))?;
+    Ok(dir)
+}
+
 fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) -> Result<()> {
     let rd = std::fs::read_dir(dir).map_err(|e| Error::io(dir, e))?;
     for e in rd.flatten() {
@@ -420,5 +475,44 @@ mod tests {
         let zip = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
         assert!(zip.file_names().any(|n| n == "26.3/minecraft/saves/World/level.dat"));
         assert!(share(&prism(t.path()), &dir, &dir.join("x.zip"), false, &mut |_| {}).is_err());
+    }
+
+    #[test]
+    fn importing() {
+        let t = TempDir::new("repair-import");
+        let dir = instance(&t);
+        std::fs::write(dir.join("minecraft/mods/sodium.jar"), "sodium").unwrap();
+        let out = t.path().join("26.3.zip");
+        share(&prism(t.path()), &dir, &out, false, &mut |_| {}).unwrap();
+        let friend = t.path().join("friend");
+        let l = prism(&friend);
+        let a = import(&l, &out, &mut |_| {}).unwrap();
+        assert_eq!(a, friend.join("instances/26.3"));
+        assert_eq!(std::fs::read_to_string(a.join("minecraft/mods/sodium.jar")).unwrap(), "sodium");
+        assert!(!std::fs::read_to_string(a.join("instance.cfg")).unwrap().contains("taskset"));
+        // Again: a folder of its own.
+        assert_eq!(import(&l, &out, &mut |_| {}).unwrap(), friend.join("instances/26.3 (2)"));
+        // Prism's own export: the instance at the zip's top.
+        let flat = t.path().join("flat.zip");
+        {
+            let mut z = zip::ZipWriter::new(std::fs::File::create(&flat).unwrap());
+            let o = zip::write::SimpleFileOptions::default();
+            for (n, b) in [("instance.cfg", "name=Flat\n"), ("mmc-pack.json", "{}"), ("minecraft/options.txt", "x")] {
+                z.start_file(n, o).unwrap();
+                z.write_all(b.as_bytes()).unwrap();
+            }
+            z.finish().unwrap();
+        }
+        let f = import(&l, &flat, &mut |_| {}).unwrap();
+        assert_eq!(f, friend.join("instances/flat"));
+        assert!(f.join("minecraft/options.txt").is_file());
+        // Not an instance.
+        let junk = t.path().join("junk.zip");
+        {
+            let mut z = zip::ZipWriter::new(std::fs::File::create(&junk).unwrap());
+            z.start_file("readme.txt", zip::write::SimpleFileOptions::default()).unwrap();
+            z.finish().unwrap();
+        }
+        assert_eq!(import(&l, &junk, &mut |_| {}).unwrap_err().0.key, "r.badzip");
     }
 }

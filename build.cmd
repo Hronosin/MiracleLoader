@@ -25,6 +25,7 @@ if not exist "build\miracle-cli\%HOST%" mkdir "build\miracle-cli\%HOST%"
 copy /y "rust\target\%HOST%\release\miracle.exe" "build\miracle-cli\%HOST%\miracle.exe" >nul
 echo ==^> native miracle: build\miracle-cli\%HOST%\miracle.exe
 if not exist "build\installer\%HOST%" mkdir "build\installer\%HOST%"
-copy /y "rust\target\%HOST%\release\miracle-installer.exe" "build\installer\%HOST%\miracle-installer.exe" >nul
-echo ==^> installer: build\installer\%HOST%\miracle-installer.exe
+copy /y "rust\target\%HOST%\release\miracle-hub.exe" "build\installer\%HOST%\miracle-hub.exe" >nul
+copy /y "rust\target\%HOST%\release\miracle-hub.exe" "build\installer\%HOST%\miracle-installer.exe" >nul
+echo ==^> Sacerdos Miraculi (Miracle Hub): build\installer\%HOST%\miracle-hub.exe
 exit /b 0

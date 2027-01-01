@@ -1,4 +1,5 @@
-//! The installer's window: egui for the widgets, winit for the window, the CPU for the pixels
+//! Sacerdos Miraculi's window (the installer's, before 1.54), three tabs: installing, the
+//! instances (updates, importing, folders), about. egui for the widgets, winit for the window, the CPU for the pixels
 //! (see `raster`). Everything it does goes through the library, as the headless mode does.
 
 use crate::raster::Raster;
@@ -189,6 +190,13 @@ enum Report {
     Finished(Result<Msg>),
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Tab {
+    Install,
+    Instances,
+    About,
+}
+
 #[derive(Clone, PartialEq)]
 enum JavaStatus {
     Launcher,
@@ -220,6 +228,15 @@ struct App {
     bad_folder: Option<Msg>,
     /// What keeps the selected instance (from another machine) from starting here.
     problems: Vec<repair::Problem>,
+    tab: Tab,
+    /// GitHub's releases, once asked for.
+    releases: Option<Vec<releases::Release>>,
+    releases_job: Option<mpsc::Receiver<Result<Vec<releases::Release>>>>,
+    releases_error: Option<Error>,
+    /// The version to install: None, the one inside.
+    chosen: Option<String>,
+    /// Where MiracleLoader is, in the chosen launcher.
+    installed: Vec<releases::Installed>,
 }
 
 impl App {
@@ -246,6 +263,12 @@ impl App {
             log: Vec::new(),
             bad_folder: None,
             problems: Vec::new(),
+            tab: Tab::Install,
+            releases: None,
+            releases_job: None,
+            releases_error: None,
+            chosen: None,
+            installed: Vec::new(),
         };
         app.select_launcher(0);
         app
@@ -291,6 +314,82 @@ impl App {
         self.checked_running = None;
         self.update_java();
         self.update_problems();
+        self.installed = self.current().map(releases::installed).unwrap_or_default();
+    }
+
+    /// The version installing brings: the one chosen, else the one inside.
+    fn target_version(&self) -> String {
+        self.chosen.clone().unwrap_or_else(|| payload::VERSION.to_string())
+    }
+
+    /// The chosen release's payload (downloaded and checked, in the job), or the one inside.
+    fn payload_job(&self) -> impl Fn(&mut dyn FnMut(Event)) -> Result<Payload> + Send + 'static {
+        let release = self.chosen.as_ref().and_then(|v| self.releases.as_ref()?.iter().find(|r| &r.version == v).cloned());
+        move |events| match &release {
+            Some(r) => releases::payload(r, &releases::cache_dir(&Env::current()), events),
+            None => Ok(Payload::embedded()),
+        }
+    }
+
+    fn fetch_releases(&mut self) {
+        if self.releases_job.is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        let ctx = self.ctx.clone();
+        self.releases_error = None;
+        self.releases_job = Some(rx);
+        std::thread::spawn(move || {
+            let _ = tx.send(releases::list());
+            if let Some(c) = ctx {
+                c.request_repaint();
+            }
+        });
+    }
+
+    fn poll_releases(&mut self) {
+        let Some(rx) = &self.releases_job else { return };
+        if let Ok(r) = rx.try_recv() {
+            self.releases_job = None;
+            match r {
+                Ok(list) => self.releases = Some(list),
+                Err(e) => self.releases_error = Some(e),
+            }
+        }
+    }
+
+    fn update_all(&mut self) {
+        let Some(l) = self.current().cloned() else { return };
+        let old = releases::outdated(&self.installed, &self.target_version());
+        if old.is_empty() {
+            return;
+        }
+        let get = self.payload_job();
+        self.job(move |events| {
+            let payload = get(events)?;
+            releases::update(&l, &old, &payload, events)?;
+            let names: Vec<&str> = old.iter().map(|i| i.name.as_str()).collect();
+            Ok(msg!("done.update", names.join(", ")))
+        });
+    }
+
+    fn import(&mut self, zip: PathBuf) {
+        let Some(l) = self.current().cloned().filter(|l| l.kind.is_mmc()) else { return };
+        self.job(move |events| {
+            let dir = repair::import(&l, &zip, events)?;
+            let name = mmc::read_instance(&dir)?.name;
+            let problems = repair::check(&l, &dir);
+            if !problems.is_empty() {
+                repair::fix(&l, &dir, &problems, events)?;
+            }
+            Ok(msg!("r.imported", name))
+        });
+    }
+
+    fn pick_zip(&mut self) {
+        if let Some(zip) = rfd::FileDialog::new().set_title(self.t("import.title")).add_filter("zip", &["zip"]).pick_file() {
+            self.import(zip);
+        }
     }
 
     fn update_problems(&mut self) {
@@ -423,8 +522,9 @@ impl App {
     fn start(&mut self, uninstalling: bool) {
         let (Some(l), Some(target)) = (self.current().cloned(), self.target()) else { return };
         let extras = self.extras;
+        let get = self.payload_job();
         self.job(move |events| {
-            let payload = Payload::embedded();
+            let payload = if uninstalling { Payload::embedded() } else { get(events)? };
             if uninstalling {
                 uninstall(&l, &target, &payload, events).map(|(o, had)| {
                     if had {
@@ -495,28 +595,50 @@ impl App {
 
     fn ui(&mut self, root: &mut egui::Ui, window: &Window) {
         self.poll();
+        self.poll_releases();
         self.check_running();
+        // A zip dropped on the window: an instance to import.
+        let dropped: Vec<PathBuf> = root.ctx().input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect());
+        if let Some(zip) = dropped.into_iter().find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"))) {
+            if !self.busy() {
+                self.tab = Tab::Instances;
+                self.import(zip);
+            }
+        }
         let title = Msg::new("title", &[&payload::VERSION]).text(self.lang);
         window.set_title(&title);
         let frame = egui::Frame::new().fill(root.visuals().panel_fill).inner_margin(egui::Margin::symmetric(22, 16));
         frame.show(root, |ui| {
             ui.set_min_size(ui.available_size());
             self.header(ui);
+            self.tabs(ui);
             ui.add_space(4.0);
+            let tab = self.tab;
             egui::ScrollArea::vertical()
                 .auto_shrink([false, true])
                 .max_height(ui.available_height() - if self.log.is_empty() && self.progress.is_none() { 92.0 } else { 212.0 })
                 .show(ui, |ui| {
-                    ui.add_enabled_ui(!self.busy(), |ui| {
-                        self.launcher_section(ui);
-                        ui.add_space(6.0);
-                        self.target_section(ui);
-                        ui.add_space(6.0);
-                        self.options_section(ui);
+                    ui.add_enabled_ui(!self.busy(), |ui| match tab {
+                        Tab::Install => {
+                            self.launcher_section(ui);
+                            ui.add_space(6.0);
+                            self.target_section(ui);
+                            ui.add_space(6.0);
+                            self.options_section(ui);
+                        }
+                        Tab::Instances => {
+                            self.launcher_section(ui);
+                            ui.add_space(6.0);
+                            self.instances_section(ui);
+                        }
+                        Tab::About => self.about_section(ui),
                     });
                 });
             ui.separator();
-            self.actions(ui);
+            match tab {
+                Tab::Install => self.actions(ui),
+                _ => self.progress_row(ui),
+            }
             self.log_view(ui);
             self.footer(ui);
         });
@@ -529,7 +651,7 @@ impl App {
 
     fn header(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("MiracleLoader").heading().strong().color(ACCENT));
+            ui.label(RichText::new("Sacerdos Miraculi").heading().strong().color(ACCENT));
             ui.label(RichText::new(payload::VERSION).heading().weak());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let before = self.lang;
@@ -542,12 +664,157 @@ impl App {
         });
         ui.label(
             RichText::new(if self.lang == Lang::Ru {
-                "Ставит MiracleLoader в лаунчер: Java 25 найдётся или скачается сама."
+                "Miracle Hub: ставит, обновляет и чинит MiracleLoader в лаунчерах. Java 25 найдётся или скачается сама."
             } else {
-                "Puts MiracleLoader into your launcher: Java 25 is found, or downloaded, by itself."
+                "Miracle Hub: installs, updates and repairs MiracleLoader in your launchers. Java 25 is found, or downloaded, by itself."
             })
             .weak(),
         );
+    }
+
+    fn tabs(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(2.0);
+        ui.horizontal(|ui| {
+            for (tab, key) in [(Tab::Install, "tab.install"), (Tab::Instances, "tab.instances"), (Tab::About, "tab.about")] {
+                let text = RichText::new(i18n::tr(self.lang, key)).size(16.0);
+                let text = if self.tab == tab { text.strong().color(Color32::WHITE) } else { text };
+                if ui.selectable_label(self.tab == tab, text).clicked() {
+                    self.tab = tab;
+                    if tab == Tab::Instances {
+                        self.refresh();
+                    }
+                }
+            }
+        });
+    }
+
+    /// The instances tab: where MiracleLoader is, what's older than the version chosen, importing.
+    fn instances_section(&mut self, ui: &mut egui::Ui) {
+        let lang = self.lang;
+        let Some(l) = self.current().cloned() else { return };
+        let target = self.target_version();
+        let installed = self.installed.clone();
+        let old = releases::outdated(&installed, &target).len();
+        let mut update = false;
+        let mut open: Option<PathBuf> = None;
+        let mut import = false;
+        Self::section(ui, i18n::tr(lang, "step.installed"), |ui| {
+            if installed.is_empty() {
+                ui.label(RichText::new(i18n::tr(lang, "installed.none")).weak());
+            }
+            egui::Grid::new("installed").num_columns(4).spacing([14.0, 6.0]).striped(true).show(ui, |ui| {
+                for i in &installed {
+                    let stale = i.version == "?" || versions::compare(&i.version, &target).is_lt();
+                    ui.label(RichText::new(&i.name).strong());
+                    ui.label(format!("Minecraft {}", i.minecraft));
+                    let v = RichText::new(format!("MiracleLoader {}", i.version));
+                    ui.label(if stale { v.color(WARN) } else { v.color(OK) });
+                    let dir = match &i.target {
+                        Target::Instance(d) => Some(mmc::game_dir(d)),
+                        Target::Version(mc) => Some(official::game_dir(&l.root, mc)),
+                        Target::NewInstance { .. } => None,
+                    };
+                    if let Some(d) = dir {
+                        if ui.small_button(i18n::tr(lang, "btn.folder")).clicked() {
+                            open = Some(d);
+                        }
+                    }
+                    ui.end_row();
+                }
+            });
+            if old > 0 {
+                let text = Msg::new("btn.update", &[&old, &target]).text(lang);
+                let button = egui::Button::new(RichText::new(text).strong().color(Color32::WHITE)).fill(ACCENT);
+                if ui.add(button).clicked() {
+                    update = true;
+                }
+            } else if !installed.is_empty() {
+                ui.label(RichText::new(Msg::new("done.uptodate", &[&target]).text(lang)).color(OK));
+            }
+        });
+        if l.kind.is_mmc() {
+            ui.add_space(6.0);
+            Self::section(ui, i18n::tr(lang, "step.import"), |ui| {
+                ui.label(RichText::new(i18n::tr(lang, "import.hint")).weak());
+                if ui.button(i18n::tr(lang, "btn.import")).clicked() {
+                    import = true;
+                }
+            });
+        }
+        if let Some(d) = open {
+            open_folder(&d);
+        }
+        if update {
+            self.update_all();
+        }
+        if import {
+            self.pick_zip();
+        }
+    }
+
+    /// The about tab: what this program is, where it came from, and whether a newer one is out.
+    fn about_section(&mut self, ui: &mut egui::Ui) {
+        let lang = self.lang;
+        let newest = self.releases.as_ref().and_then(|r| r.first().map(|r| r.version.clone()));
+        let checking = self.releases_job.is_some();
+        let error = self.releases_error.clone();
+        let mut check = false;
+        Self::section(ui, "Sacerdos Miraculi (Miracle Hub)".into(), |ui| {
+            ui.label(i18n::tr(lang, "about.what"));
+            ui.label(RichText::new(i18n::tr(lang, "about.name")).weak().small());
+            ui.add_space(4.0);
+            ui.label(format!("{} {}", i18n::tr(lang, "about.version"), payload::VERSION));
+            ui.add(egui::Label::new(RichText::new(format!("{} {}", i18n::tr(lang, "about.commit"), payload::COMMIT)).monospace().small()).selectable(true));
+            ui.horizontal(|ui| {
+                ui.hyperlink_to("GitHub", format!("https://github.com/{}", releases::REPO));
+                ui.hyperlink_to(i18n::tr(lang, "about.releases"), format!("https://github.com/{}/releases", releases::REPO));
+            });
+        });
+        ui.add_space(6.0);
+        Self::section(ui, i18n::tr(lang, "step.updates"), |ui| {
+            match (&newest, checking) {
+                (_, true) => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(i18n::tr(lang, "busy"));
+                    });
+                }
+                (Some(v), _) if versions::compare(v, payload::VERSION).is_gt() => {
+                    ui.label(RichText::new(Msg::new("about.newer", &[v]).text(lang)).color(WARN).strong());
+                    ui.hyperlink_to(
+                        Msg::new("about.page", &[v]).text(lang),
+                        format!("https://github.com/{}/releases/tag/v{v}", releases::REPO),
+                    );
+                }
+                (Some(_), _) => {
+                    ui.label(RichText::new(i18n::tr(lang, "about.latest")).color(OK));
+                }
+                (None, _) => {}
+            }
+            if let Some(e) = &error {
+                ui.label(RichText::new(e.text(lang)).color(ERROR));
+            }
+            if ui.add_enabled(!checking, egui::Button::new(i18n::tr(lang, "btn.check"))).clicked() {
+                check = true;
+            }
+            ui.label(RichText::new(i18n::tr(lang, "about.network")).weak().small());
+        });
+        if check {
+            self.fetch_releases();
+        }
+    }
+
+    fn progress_row(&mut self, ui: &mut egui::Ui) {
+        if self.busy() {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(i18n::tr(self.lang, "busy"));
+            });
+        }
+        if let Some((d, t)) = self.progress {
+            let frac = if t > 0 { d as f32 / t as f32 } else { 0.0 };
+            ui.add(egui::ProgressBar::new(frac).show_percentage().desired_width(ui.available_width()));
+        }
     }
 
     /// This program's SHA-256, to compare with the release page's (selectable, to copy).
@@ -766,6 +1033,11 @@ impl App {
             _ => self.selected_minecraft(),
         };
         let fits = |file: &str| !(versions::is_release(&mc) && versions::compare(&mc, payload::floor(file)).is_lt());
+        let chosen = self.chosen.clone();
+        let list = self.releases.clone();
+        let fetching = self.releases_job.is_some();
+        let mut new_choice: Option<Option<String>> = None;
+        let mut fetch = false;
         Self::section(ui, i18n::tr(lang, "step.options"), |ui| {
             for (on, key, file) in [
                 (&mut extras.toolchain, "opt.toolchain", "miracle-toolchain.jar"),
@@ -789,8 +1061,39 @@ impl App {
                 };
                 ui.label(RichText::new(Msg::new("opt.java", &[&text]).text(lang)).color(color));
             }
+            ui.horizontal(|ui| {
+                ui.label(i18n::tr(lang, "opt.version"));
+                let inside = Msg::new("version.inside", &[&payload::VERSION]).text(lang);
+                let shown = chosen.clone().unwrap_or_else(|| inside.clone());
+                egui::ComboBox::from_id_salt("loader-version").selected_text(shown).show_ui(ui, |ui| {
+                    if ui.selectable_label(chosen.is_none(), &inside).clicked() {
+                        new_choice = Some(None);
+                    }
+                    for r in list.iter().flatten().filter(|r| r.version != payload::VERSION) {
+                        if ui.selectable_label(chosen.as_deref() == Some(&r.version), &r.version).clicked() {
+                            new_choice = Some(Some(r.version.clone()));
+                        }
+                    }
+                });
+                if list.is_none() {
+                    if fetching {
+                        ui.spinner();
+                    } else if ui.small_button(i18n::tr(lang, "btn.versions")).clicked() {
+                        fetch = true;
+                    }
+                }
+            });
+            if let Some(v) = &chosen {
+                ui.label(RichText::new(Msg::new("version.download", &[v]).text(lang)).weak().small());
+            }
         });
         self.extras = extras;
+        if let Some(c) = new_choice {
+            self.chosen = c;
+        }
+        if fetch {
+            self.fetch_releases();
+        }
     }
 
     fn actions(&mut self, ui: &mut egui::Ui) {
@@ -865,4 +1168,16 @@ impl App {
             }
         });
     }
+}
+
+/// Opens a folder in the system's file manager.
+fn open_folder(dir: &std::path::Path) {
+    let program = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let _ = std::process::Command::new(program).arg(dir).spawn();
 }

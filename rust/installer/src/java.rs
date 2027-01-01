@@ -168,7 +168,7 @@ pub fn adoptium_url(os: &str, arch: &str) -> String {
 }
 
 pub fn user_agent() -> String {
-    format!("MiracleLoader-Installer/{}", crate::payload::VERSION)
+    format!("MiracleHub/{}", crate::payload::VERSION)
 }
 
 /// One release as the API lists it.
@@ -196,7 +196,7 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder().user_agent(user_agent()).build().into()
 }
 
-fn get(url: &str, what: &str, progress: &mut dyn FnMut(u64, u64)) -> Result<Vec<u8>> {
+pub(crate) fn get(url: &str, what: &str, progress: &mut dyn FnMut(u64, u64)) -> Result<Vec<u8>> {
     let fail = |e: &dyn std::fmt::Display| Error(msg!("e.download", what, e));
     let mut resp = agent().get(url).call().map_err(|e| fail(&e))?;
     let total: u64 = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -383,7 +383,7 @@ mod tests {
             adoptium_url("windows", "x64"),
             "https://api.adoptium.net/v3/assets/latest/25/hotspot?architecture=x64&image_type=jre&os=windows&vendor=eclipse"
         );
-        assert!(user_agent().starts_with("MiracleLoader-Installer/"));
+        assert!(user_agent().starts_with("MiracleHub/"));
     }
 
     #[test]

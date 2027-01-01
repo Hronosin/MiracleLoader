@@ -133,6 +133,13 @@ What has been done, version by version, and what was learned on the way: the log
   - Checked on real games: a conditions probe on dedicated servers 26.3 and 26.4.1; LambDynamicLights (a torch in hand at night), Ok Zoomer and a keys probe on 26.4.1 clients. Neither compared with the real Fabric.
   - test.sh 2140, and as a Java agent 2140.
   - Next by what the scouted jars miss: Fzzy Config (configuration networking, creative tabs, registry builder), then Balm, REI and Puzzles Lib's loot events, menus, entity events.
+- [x] 1.54.0: **Sacerdos Miraculi**, the installer grown into a hub (Hronosin's name; Latin: the priest of the miracle, who consecrates, confesses and casts out, as `consecrate`, `confess` and `exorcise` do; Miracle Hub for the boring name). The program is `miracle-hub`, `miracle-installer` its old name beside it.
+  - Three tabs: Install, Instances, About.
+  - Other versions: GitHub's releases from 1.52.1 on (the first with `SHA256SUMS`), each file checked against it, kept in the system's cache. `--releases`, `--release V`.
+  - Updates: every install older than the version chosen, at once, each keeping its libraries. Hronosin's own 26.3 still had 1.52.0, which is what the button is for. `--update`.
+  - Importing a friend's zip by dropping it on the window (or `--import`), repaired as it comes in: the other half of 1.53.1's "Pack for a friend".
+  - Folder buttons; a check for a newer release, only when asked. Nothing is sent anywhere otherwise.
+  - Discussed and left for later: short notes in the window asking to tell friends or to write mods (Hronosin: not yet, no pushing); a mod check ("will this Fabric jar run?") and "what broke?" on the logs; MiracleToolChain in a window of its own (a "Workshop" tab). Next: Architectury whole.
 - [x] 1.53.1: an instance you can give to a friend. Hronosin sent theirs (MiracleLoader and a few Fabric mods) as it was, and it didn't start on the friend's Windows; installed with the installer and the mods added by hand, it did.
   - Found in the Windows VM with Hronosin's own instance copied in: `The wrapper command "taskset" couldn't be found.` Their Linux Prism runs the game under `taskset -c 0-3`, kept in `instance.cfg`. The instance's Java path was dead too, but with `AutomaticJava` on Prism 12 found a Java 25 itself. MiracleLoader's own files (the component, the jar, OPWGB's translations, `miracle.lock`) held no path of this machine.
   - The installer: `--check` / `--repair` (and a warning with a Fix button under the selected instance) for commands whose program this system hasn't, a dead Java path, a dead `-Dmiracle.java`; `--share` ("Pack for a friend...") zips an instance without them, nor logs, nor worlds unless `--saves`.

@@ -3,7 +3,7 @@ name = "miracle-installer"
 version.workspace = true
 edition = "2021"
 license = "MIT"
-description = "MiracleLoader's installer: Prism Launcher, MultiMC and the official Minecraft Launcher"
+description = "Sacerdos Miraculi (Miracle Hub): installs, updates and repairs MiracleLoader in Prism Launcher, MultiMC and the official Minecraft Launcher"
 build = "build.rs"
 
 [lib]
@@ -11,7 +11,8 @@ name = "miracle_installer"
 path = "src/lib.rs"
 
 [[bin]]
-name = "miracle-installer"
+# Sacerdos Miraculi, the installer grown into a hub (1.54); build.sh also copies it as miracle-installer.
+name = "miracle-hub"
 path = "src/main.rs"
 
 [features]

@@ -58,8 +58,8 @@ fn main() {
         let rc = version_rc(
             &version,
             &commit,
-            "MiracleLoader installer",
-            "miracle-installer.exe",
+            "Sacerdos Miraculi (Miracle Hub), MiracleLoader's installer",
+            "miracle-hub.exe",
             &format!("#define RT_MANIFEST 24\n1 ICON \"{}\"\n1 RT_MANIFEST \"{}\"\n", abs("miracle.ico"), abs("installer.manifest")),
         );
         let rc_file = out.join("installer.rc");
