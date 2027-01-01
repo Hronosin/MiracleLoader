@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tools/release/pack.sh [out-dir]: a release's assets from this checkout's build/ (run ./build.sh
-# first), the same whether GitHub Actions or you run it. Writes into out-dir (default dist/):
+# first). Writes into out-dir (default dist/):
 #   - the loader, the libraries, the examples and Apocrypha's binding, each with its version;
 #   - miracle-toolchain-<v>.zip: the Java tool, the native miracle (miracle-cli/<target>/), the wrappers;
 #   - miracle-installer-<v>-windows-x86_64.exe and -linux-x86_64;

@@ -1,0 +1,2 @@
+id = "margin-mod"
+entrypoint = "test.margin.MarginMod"

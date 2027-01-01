@@ -12,7 +12,7 @@ A mod loader for Minecraft Java Edition 26.x that works *by miracle*. Well, tech
 
 For those who'd rather not write everything from scratch, there's **MiracleToolChain**: a command line that creates, builds and runs mods, and a library mod with events, merge-ready game values, commands, configs and resource loading. The library is an ordinary mod with no special privileges, so anything it can do, you can do too.
 
-> **Status: 1.52.1, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
+> **Status: 1.53.0, stable:** within 1.x, nothing a mod can use breaks (the promise, and what it covers, is in [the specification, section 12](docs/SPEC.md#12-versioning-and-stability), Event Horizon Extension 1.0 included; what isn't settled yet lives in its experimental channel). Runs on real Minecraft 26.x (client and server) and, through baked variants, on obfuscated 1.21.11, back to 1.18.2 for plain RGCT; Machina Temporis writes out old JDK calls a new Java denies, so every one of them runs on Java 25. RGCT hooks observe, change or cancel game methods, and when several mods hook the same method their effects merge by fixed rules instead of overwriting each other. MiracleToolChain's `miracle` command creates, builds and runs mods with no Gradle in sight, and its library covers the common cases without naming a single game method.
 
 The full contract of the toolchain, the build and the library is in the [specification](docs/SPEC.md).
 
@@ -42,14 +42,13 @@ miracle-installer --uninstall --launcher prism --instance "My Instance"
 
 ### Checking what you downloaded, or building it yourself
 
-Release files are built by GitHub Actions from the tagged commit ([the workflow](.github/workflows/release.yml)), not on someone's machine, and the release page lists each file's SHA-256. To check:
+The release page lists each file's SHA-256, and `SHA256SUMS` beside the downloads has them too. To check:
 
 - **In the installer:** the bottom of its window shows its own SHA-256 (and `miracle-installer --about` prints it, with the commit). It should be the one on the release page.
 - **Any file:** `sha256sum -c SHA256SUMS` next to the downloads (Windows: `Get-FileHash miracle-installer-*.exe` in PowerShell, or `certutil -hashfile FILE SHA256`).
-- **Where it was built:** `gh attestation verify FILE -R Hronosin/MiracleLoader` shows GitHub's build provenance: this repository, this workflow, this commit.
 - **Which code:** on Windows, the exe's Properties → Details name the commit (also in `--about`).
 
-Or build it all from source: a JDK 25 and [Rust](https://rustup.rs) (for Windows binaries from Linux, the `x86_64-pc-windows-gnu` target and MinGW), then `./build.sh` (Windows: `build.cmd`). The installer is then in `build/installer/<target>/`, the native `miracle` in `build/miracle-cli/<target>/`; `tools/release/pack.sh` makes the same set of files a release has. Builds aren't byte-for-byte reproducible yet (compilers and paths differ between machines), so your own build's SHA-256 won't match the release's; the attestation is what ties a release file to this source.
+Nothing is hidden: every line of the loader, the tool and the installer is in this repository, and none of it is obfuscated. To build it all yourself: a JDK 25 and [Rust](https://rustup.rs) (for Windows binaries from Linux, the `x86_64-pc-windows-gnu` target and MinGW), then `./build.sh` (Windows: `build.cmd`). The installer is then in `build/installer/<target>/`, the native `miracle` in `build/miracle-cli/<target>/`; `tools/release/pack.sh` makes the same set of files a release has. Builds aren't byte-for-byte reproducible (compilers and paths differ between machines), so your own build's SHA-256 won't match the release's.
 
 ## Quick start: making a mod
 
@@ -922,7 +921,9 @@ Checked on Minecraft 26.3: **FerriteCore** runs on the client and on a dedicated
 
 Without OPWGB in `mods/`, a Fabric mod is skipped with a word saying what it is.
 
-**What the game says it runs** (since 1.42). The game's brand, the client's and the server's, is `miracle` (`-Dmiracle.brand=...` for another), as Fabric's is `fabric`: a client knows the server isn't vanilla. A Fabric mod asking hears Fabric's, `fabric`, as it would under Fabric; everyone else hears the truth. The title screen says it too: `Minecraft 26.4.1 · MiracleLoader 1.42.0 · FabricMC via OPWGB`, the last part only when a Fabric mod runs (a bridge names itself with `Mods.alongside`).
+**What the game says it runs** (since 1.42). The game's brand, the client's and the server's, is `miracle` (`-Dmiracle.brand=...` for another), as Fabric's is `fabric`: a client knows the server isn't vanilla. A Fabric mod asking hears Fabric's, `fabric`, as it would under Fabric; everyone else hears the truth. The title screen says it too, in a column at its bottom left (since 1.53): Mojang's copyright, moved over from the right, then `Minecraft 26.4.1 (Modded)`, `MiracleLoader 1.53.0`, and `FabricMC via OPWGB` when a Fabric mod runs (a bridge names itself with `Mods.alongside`).
+
+**The corner** (since 1.53). The title screen's bottom right, where the copyright was, is for mods to write in: `Marginalia.write(() -> "...")` (or `TitleCorner.write`), one note at a time by priority, asked for each time the title screen opens. MiracleToolChain puts a joke there, a second splash text, unless a mod writes in the corner or its config says `title_jokes = false`; `-Dmiracle.marginalia=off` keeps it empty.
 
 ## Miracle Embroidery: Fabric API
 
@@ -1538,6 +1539,7 @@ Ideas that aren't on it yet, OPWGB's next steps included, are in [docs/IDEAS.md]
 - [x] 1.51: namespaces: `namespace = "author::mod#tags"`, so two mods with a class of the same name both work, and a clash is said at the start
 - [x] 1.52: the `miracle` tool is a native program (Rust) that fetches its own Java 25, and `miracle-installer` puts MiracleLoader into Prism, MultiMC or the official launcher from a window, Java included
 - [x] 1.52.1: the installer works with TLauncher; releases are built by GitHub Actions, attested, with their SHA-256 listed and shown by the installer itself
+- [x] 1.53.0: the title screen's lines in a column at the left, the corner for mods (`Marginalia`) and MiracleToolChain's jokes; releases built locally again
 - [x] 1.32: tags in the Sacraments (`Sacraments.fuel("#minecraft:wool", 77)`): a word on a tag is a word on what the data puts in it, `/reload` included, on 26.x and 1.21.11; Embroidery 0.7 with Fabric's `TagKey` forms
 - [x] 1.31: Miracle Embroidery 0.6: Fabric API's content registries on `Sacraments`, every word signed with its mod's id (MiracleToolChain's `Vicar`); a mod's later word on a thing counts whichever name it used; OPWGB names a missing method's parameters
 - [x] 1.30: MiracleToolChain's `Sacraments` (`Uses`): fuel, compost, fire, and tools on blocks (strip, till, flatten, wax), the same calls before 26.3's item components and block transformers and after. And a security pass over everything that comes from outside: a nested Fabric jar could write outside the cache by its id, a native library's entry by an absolute name; a client could fill the server's memory with mod lists or queue megabyte batches, and write into its log; a server's pack could crash clients with nesting or freeze them with particles; publishing tokens followed redirects. All fixed, with tests. [Why there's still no security manager](#security-or-there-is-no-security-manager)

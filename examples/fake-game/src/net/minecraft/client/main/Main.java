@@ -12,7 +12,18 @@ import org.fakelib.Legacy;
 public class Main {
     public static void main(String[] args) {
         System.out.println("[FakeMinecraft] starting, args=" + String.join(" ", args));
-        System.out.println("[FakeMinecraft] title screen: " + new net.minecraft.client.gui.screens.TitleScreen().extractRenderState());
+        net.minecraft.client.gui.screens.TitleScreen title = new net.minecraft.client.gui.screens.TitleScreen();
+        // opened, resized to the same, then narrower and lower: 854x480 at scale 2 is 427x240
+        for (int[] size : new int[][] {{640, 360}, {640, 360}, {427, 240}, {320, 240}, {427, 200}}) {
+            title.resize(size[0], size[1]);
+            System.out.println("[FakeMinecraft] title screen " + size[0] + "x" + size[1]);
+            title.extractRenderState(new net.minecraft.client.gui.GuiGraphicsExtractor(size[0], size[1]));
+            System.out.println("[FakeMinecraft] " + size[0] + "x" + size[1] + " copyright at " + title.copyright.getX() + "," + title.copyright.getY());
+        }
+        net.minecraft.client.gui.screens.TitleScreen again = new net.minecraft.client.gui.screens.TitleScreen();
+        again.resize(640, 360);
+        System.out.println("[FakeMinecraft] title screen again");
+        again.extractRenderState(new net.minecraft.client.gui.GuiGraphicsExtractor(640, 360));
         System.out.println("[FakeMinecraft] brand=" + net.minecraft.client.ClientBrandRetriever.getClientModName()
                 + "/" + new net.minecraft.server.MinecraftServer().getServerModName());
         Player steve = new Player("Steve");

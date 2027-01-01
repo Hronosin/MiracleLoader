@@ -38,6 +38,9 @@ public final class MiracleToolChain implements MiracleMod {
                 "What a client does on a server without MiracleToolChain (vanilla, Paper, the big networks) when"
                         + "\nmods here need the other side too: \"join\" anyway (they play alone there: nothing of"
                         + "\ntheirs in that world, their messages to the server unsent, and the player is told), or \"leave\"").equals("leave");
+        boolean jests = settings.flag("title_jokes", true,
+                "A joke in the title screen's bottom right corner, a new one each time it opens (any mod that"
+                        + "\nwrites there goes first).");
         Communion.timeoutSeconds = (int) Math.max(1, settings.integer("communion_timeout", 10,
                 "Seconds the server waits for a joining game to answer communion before deciding it's vanilla"
                         + "\n(only when the server has mods the client must have too)."));
@@ -173,6 +176,9 @@ public final class MiracleToolChain implements MiracleMod {
         Scripture.installPsalter(rgct);
         if (client) {
             Canon.install(rgct);
+        }
+        if (client && jests) {
+            Jests.install();
         }
     }
 

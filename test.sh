@@ -119,7 +119,17 @@ expect_code vanilla 0
 expect vanilla "Found 0 mod(s)."
 expect vanilla "Vanilla, but with extra steps."
 expect vanilla "[FakeMinecraft] brand=miracle/miracle"                     # the game says what runs it, mods or none (1.42)
-expect vanilla "[FakeMinecraft] title screen: Minecraft 26.0 · MiracleLoader $(sed -n 's/.*VERSION = "\(.*\)";/\1/p' "$ROOT/loader/src/io/github/hronosin/miracle/MiracleMain.java")"
+# the title screen's bottom lines (1.53), placed where the menu leaves room (the fake's is 26.4.1's)
+expect vanilla "[FakeMinecraft] 640x360 copyright at 2,330"                 # roomy: a column at the left, the copyright on top
+expect vanilla "[FakeMinecraft] 640x360 text 2,340 #ffffffff: Minecraft 26.0"
+expect vanilla "[FakeMinecraft] 640x360 text 2,350 #ffffffff: MiracleLoader $(sed -n 's/.*VERSION = "\(.*\)";/\1/p' "$ROOT/loader/src/io/github/hronosin/miracle/MiracleMain.java")"
+expect vanilla "[FakeMinecraft] 427x240 copyright at 191,230"               # 854x480: no room over the game's line, the copyright stays right
+expect vanilla "[FakeMinecraft] 427x240 text 2,220 #ffffffff: Minecraft 26.0"
+expect vanilla "[FakeMinecraft] 427x240 text 2,230 #ffffffff: MiracleLoader $(sed -n 's/.*VERSION = "\(.*\)";/\1/p' "$ROOT/loader/src/io/github/hronosin/miracle/MiracleMain.java")"
+expect vanilla "[FakeMinecraft] 427x200 text 2,190 #ffffffff: Minecraft 26.0"   # buttons by the bottom row: the game's line there, ours over it
+expect vanilla "[FakeMinecraft] 427x200 text 2,180 #ffffffff: MiracleLoader $(sed -n 's/.*VERSION = "\(.*\)";/\1/p' "$ROOT/loader/src/io/github/hronosin/miracle/MiracleMain.java")"
+expect vanilla "[FakeMinecraft] 320x240 text 2,230 #ffffffff: Minecraft 26.0 · MiracleLoader $(sed -n 's/.*VERSION = "\(.*\)";/\1/p' "$ROOT/loader/src/io/github/hronosin/miracle/MiracleMain.java")"   # no room at all: one line, as before
+expect_not vanilla "#ffffff55"                                              # nothing in the corner: nobody wrote there
 expect_not vanilla "FabricMC via OPWGB"                                     # nothing runs alongside
 expect vanilla "Steve jumps"
 expect vanilla "[FakeMinecraft] pantry shelf=jar2#3"
@@ -136,6 +146,30 @@ expect vanilla "[FakeMinecraft] shelf=apple,cake weight=10 label=shelf of alex s
 expect vanilla "Cool :D"                                              # the last word of a good ending
 expect_not vanilla "[hello-mod]"
 expect_not vanilla "Gameplay:"
+
+# --- Marginalia: the title screen's bottom right corner (1.53) -------------------------------
+run_with margin "$T/margin-mod.jar"
+expect_code margin 0
+expect margin "[FakeMinecraft] 640x360 text 332,330 #ffffff55: note 1: did you know that MiracleLoader began as an"   # wrapped upward, right-aligned, splash yellow
+expect margin "[FakeMinecraft] 640x360 text 494,350 #ffffff55: like picking a religion?"
+expect margin "[FakeMinecraft] 427x240 text 335,190 #ffffff55: note 1: did you"    # over the copyright, beside the buttons
+expect margin "[FakeMinecraft] 427x240 text 341,220 #ffffff55: began as an..."     # four lines at most
+expect_not margin "a library's joke"                                          # a mod's note goes before a library's
+expect margin "note 2: did you know"                                          # asked again for a new title screen
+expect_not margin "note 3"                                                    # not for a resize
+JAVA_OPTS=-Dmargin.libraryOnly=true run_with margin-library "$T/margin-mod.jar"
+expect margin-library "[FakeMinecraft] 427x240 text 329,220 #ffffff55: a library's joke"
+JAVA_OPTS=-Dmargin.boom=true run_with margin-boom "$T/margin-mod.jar"
+expect_code margin-boom 0
+expect margin-boom "Marginalia: margin-mod's note for the title screen failed: java.lang.IllegalStateException: no ink"
+expect_not margin-boom "#ffffff55"
+JAVA_OPTS=-Dmargin.blank=true run_with margin-blank "$T/margin-mod.jar"
+expect_not margin-blank "#ffffff55"                                           # blank says nothing
+JAVA_OPTS=-Dmiracle.marginalia=off run_with margin-off "$T/margin-mod.jar"
+expect_not margin-off "#ffffff55"
+expect margin-off "[FakeMinecraft] 640x360 text 2,350 #ffffffff: MiracleLoader"   # the rest stays
+JAVA_OPTS=-Dmiracle.titleCorner=off run_with margin-corner-off "$T/margin-mod.jar"
+expect_not margin-corner-off "#ffffff55"                                      # the plain name too
 
 # --- hello-mod: head / return / ctor / static ------------------------------------------------
 run_with hello "$M/hello-mod.jar"
@@ -1211,7 +1245,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.52.1 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.53.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1824,7 +1858,10 @@ expect_not opwgb-shelf "ChurnMixin.Opwgb on net.minecraft.world.level.Churn need
 expect_not opwgb-shelf "in net.minecraft.world.level.Churn#pour"              # pour*: the overload without the call passed over, as Mixin does
 expect opwgb-shelf "[shelfmod] brand: fabric/fabric"                         # a Fabric mod hears Fabric's brand (1.42)
 expect opwgb-shelf "[FakeMinecraft] brand=miracle/miracle"                   # the rest hear MiracleLoader's
-expect opwgb-shelf " · MiracleLoader $(sed -n 's/.*VERSION = "\(.*\)";/\1/p' "$ROOT/loader/src/io/github/hronosin/miracle/MiracleMain.java") · FabricMC via OPWGB"   # the title screen says so
+expect opwgb-shelf "[FakeMinecraft] 640x360 copyright at 2,320"             # a line more under it
+expect opwgb-shelf "[FakeMinecraft] 640x360 text 2,330 #ffffffff: Minecraft 26.0"
+expect opwgb-shelf "[FakeMinecraft] 640x360 text 2,340 #ffffffff: MiracleLoader $(sed -n 's/.*VERSION = "\(.*\)";/\1/p' "$ROOT/loader/src/io/github/hronosin/miracle/MiracleMain.java")"
+expect opwgb-shelf "[FakeMinecraft] 640x360 text 2,350 #ffffffff: FabricMC via OPWGB"   # the title screen says so, a line of its own
 expect opwgb-shelf "getClientModName()Ljava/lang/String; replaceBody       <- miracle  [io.github.hronosin.miracle.Branding.brand]"
 expect opwgb-shelf "[shelfmod] sizes: crock 3/3, shelf 5"                      # one accessor in two accessor mixins; its name on two classes
 expect opwgb-shelf "field\$a_LidMixin\$shelf\$lids int"                                 # two mixins of one simple name, a field of one
