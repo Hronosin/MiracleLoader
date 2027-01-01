@@ -38,20 +38,26 @@ jobs:
       - name: MinGW, for the Windows binaries
         run: sudo apt-get update -q && sudo apt-get install -y -q gcc-mingw-w64-x86-64 zip
 
-      # The library and the Fabric bridge compile against Minecraft itself: the Java side first,
-      # then its tool downloads the game and its libraries from Mojang (as 'miracle pray' does),
-      # then the whole build, which finds them in the tool's cache.
+      # The library and the Fabric bridge compile against Minecraft itself, and their fallbacks
+      # against the other versions' dictionaries: the Java side first, then its tool downloads from
+      # Mojang the game (26.3, the version the library is written against) with its libraries, as
+      # 'miracle pray' does, and the dictionaries of the versions it bakes for; then the whole
+      # build, which finds them in the tool's cache, as on a machine that has built before.
       - name: Build the Java side
         run: MIRACLE_NO_RUST=1 ./build.sh
 
-      - name: Minecraft to compile against
-        run: java -jar build/miracle.jar classpath 26.4.1 > /dev/null
+      - name: Minecraft to compile against, and the dictionaries
+        run: |
+          java -jar build/miracle.jar classpath 26.3 > /dev/null
+          java -jar build/miracle.jar dictionary 1.21.11 '26.*'
 
       - name: Build (all, then the native miracle and the installer)
         run: |
           export MIRACLE_COMMIT="$(git rev-parse HEAD)"
-          ./build.sh
+          ./build.sh 2>&1 | tee build.log
+          test "${PIPESTATUS[0]}" = 0
           test -f build/miracle-toolchain.jar
+          ! grep -q 'skipped, no dictionary' build.log
 
       - name: Pack
         run: tools/release/pack.sh dist
