@@ -1,0 +1,26 @@
+[package]
+name = "miracle-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "MiracleToolChain's command line, natively: miracle."
+
+[[bin]]
+name = "miracle"
+path = "src/main.rs"
+
+[dependencies]
+miracle-core = { path = "../core" }
+indexmap = "2"
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+flate2 = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+ureq = { version = "2", default-features = false, features = ["tls"] }
+md-5 = "0.10"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"] }

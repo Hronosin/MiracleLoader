@@ -1,0 +1,19 @@
+{
+    "formatVersion": 1,
+    "uid": "io.github.hronosin.miracle",
+    "name": "MiracleLoader",
+    "version": "9.9.9",
+    "mainClass": "io.github.hronosin.miracle.Resurrection",
+    "libraries": [
+        {
+            "name": "io.github.hronosin:miracle-loader:9.9.9",
+            "MMC-hint": "local"
+        }
+    ],
+    "requires": [
+        {
+            "uid": "net.minecraft"
+        }
+    ],
+    "order": 10
+}

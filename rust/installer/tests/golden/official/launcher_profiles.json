@@ -1,0 +1,22 @@
+{
+    "profiles": {
+        "abc": {
+            "name": "",
+            "type": "latest-release",
+            "lastVersionId": "latest-release"
+        },
+        "miracleloader-26.4.1": {
+            "name": "MiracleLoader 26.4.1",
+            "type": "custom",
+            "created": "2027-01-01T12:00:00.000Z",
+            "lastUsed": "2027-01-01T12:00:00.000Z",
+            "icon": "data:image/png;base64,ICON",
+            "lastVersionId": "miracleloader-9.9.9-26.4.1",
+            "gameDir": "MC/miracleloader/26.4.1"
+        }
+    },
+    "settings": {
+        "locale": "ru_RU"
+    },
+    "version": 3
+}

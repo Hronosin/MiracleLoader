@@ -4,6 +4,19 @@ rem (cmd or PowerShell). Works from a checkout (jars in build\) and from the rel
 rem right here).
 setlocal
 set "DIR=%~dp0"
+rem The native miracle first (1.52): it starts without a Java and finds or fetches one when a
+rem command needs it. MIRACLE_CLI=java runs the Java tool instead (kept for one release).
+if /i "%MIRACLE_CLI%"=="java" goto jar
+set "NATIVE="
+for %%t in (x86_64-pc-windows-msvc x86_64-pc-windows-gnu aarch64-pc-windows-msvc) do (
+    if not defined NATIVE if exist "%DIR%miracle-cli\%%t\miracle.exe" set "NATIVE=%DIR%miracle-cli\%%t\miracle.exe"
+    if not defined NATIVE if exist "%DIR%build\miracle-cli\%%t\miracle.exe" set "NATIVE=%DIR%build\miracle-cli\%%t\miracle.exe"
+)
+if not defined NATIVE goto jar
+"%NATIVE%" %*
+exit /b %errorlevel%
+
+:jar
 set "JAR=%DIR%miracle.jar"
 if exist "%JAR%" goto java
 set "JAR=%DIR%build\miracle.jar"

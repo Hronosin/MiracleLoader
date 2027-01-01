@@ -175,6 +175,9 @@ Rules:
 | `MIRACLE_WITNESS`, `-Dmiracle.witness`; plainly `MIRACLE_EVENT_LOG`, `-Dmiracle.eventLog` | env, property | Embroidery | the witness: a log line per event fired (`1` for all, or names); the properties first, then the environment |
 | `PRISM_DATA` | env | `consecrate`, the build | Prism Launcher's data folder, when it isn't where Prism keeps it by default (5.2) |
 | `MIRACLE_PRISM_PROCESSES` | env | `consecrate` | since 1.50.0: the program names that mean Prism is running, comma-separated (default `prismlauncher,prismrun`) |
+| `MIRACLE_MULTIMC_PROCESSES` | env | the installer | since 1.52.0: the same for MultiMC (default `multimc`); the installer reads `MIRACLE_PRISM_PROCESSES` too (8.56) |
+| `MIRACLE_JAVA_SEARCH=launcher` | env | the installer | since 1.52.0: look for a Java 25 only in the launcher's own `java/` folder, not the machine's (8.56) |
+| `MIRACLE_LANG=ru\|en` | env | the installer | since 1.52.0: its language, instead of the system's (8.56) |
 
 Toolchain properties (`-D...`) go to the JVM running `miracle.jar`; through the `miracle` wrapper, pass them in `JDK_JAVA_OPTIONS`, or use the environment variables.
 | `JAVA_HOME` | env | the wrappers (`miracle`, `build.sh`, and their `.cmd` twins) | which Java runs the toolchain; `pray` starts the game with the same Java |
@@ -1433,6 +1436,73 @@ All mods share one class loader, so of two mods with a class of the same full na
 Not covered: a class name put together at run time, or read from a file other than `META-INF/services`; classes in no package (warned about only). A mod whose saved data names its classes would find other names there once it moves. Two mods of one id are still refused (8.2): a namespace is for code, an id for everything written in worlds and configs.
 
 Methods mods add to the game's classes couldn't clash before this either: a graft's carry the mod's id (8.12).
+
+### 8.55 The tool in Rust (since 1.52.0)
+
+MiracleToolChain's command line, `miracle`, is a native program now (`rust/`: the crate `miracle-core`, with what a GUI installer shares, and `miracle-cli`, the binary). Same commands and aliases, same output, exit codes, files, environment variables and `-D` properties as the Java tool, which stays one release as a fallback (`MIRACLE_CLI=java`, or `java -jar miracle.jar`). It starts without a Java. Where Java is the point, it runs Java:
+
+- **Java 25, found or fetched.** Looked for as the loader's Resurrection looks (`-Dmiracle.java` / `MIRACLE_JAVA`, `JAVA_HOME`, the `PATH`, then the usual places on each OS). None there: the Eclipse Temurin 25 JDK is fetched from Adoptium for this OS and CPU, its SHA-256 checked, and unpacked into `MIRACLE_HOME/java/` (next time it's simply found there). `MIRACLE_JAVA_DOWNLOAD=0` (`-Dmiracle.javaDownload=false`) forbids the fetch; the heresy then says what to install.
+- **`bake`**: the native tool downloads, reads the project and the card, writes `mcmod.info`, jars and prints; it runs the JDK's `javac` (same options as before, through an argument file, since Windows' command line is 32K characters) and the Java baker (`java -jar miracle.jar --plumbing-bake ...`, which also labels raw graphics as the loader's Reach sees them). `--plumbing-bake` and `--plumbing-api` are plumbing, not in `help`.
+- **`exhume`/`opwgb`, `lacuna`/`gap`, `zandatsu`/`inspect`** run the Java tool itself (`java -jar miracle.jar <command> ...`, this terminal, its exit code): they read mods with OPWGB's own reader and the loader's Reach, the code the game runs, so the report and the game can't disagree.
+- **`pray`** starts the game with that Java; the command line is the Java tool's, argument for argument.
+
+Everything else is native: genesis, classpath, confess, dictionary, bonfire/grace, scribe and the cantor (`ffmpeg`/`oggenc` as before), messages, litany/hagiography (reading Fabric, Quilt, NeoForge, Forge and MiracleLoader cards), scriptorium, consecrate (Prism's data folder and instances, and whether Prism runs: `/proc` on Linux, the process list on Windows, `ps` on macOS), ascend (no redirects, the same multipart body), exorcise, tithe, fast, gradle/forge/heresy. `miracle.mod.toml` and `miracle.project.toml` are read by a port of MiniToml, checked against the loader's MiniToml on a generated corpus of valid and broken documents (`cargo test`), and the mod card by a port of ModCard.
+
+**Where it is.** `build.sh` and `build.cmd` build it when there's a `cargo` (and `build.sh` for Windows too, `x86_64-pc-windows-gnu`, when that target and MinGW are installed): `build/miracle-cli/<target>/miracle[.exe]`; `MIRACLE_NO_RUST=1` skips it. The `miracle` and `miracle.cmd` scripts run it when it's there, else the jar. It finds the jars it needs (the loader, the library, Event Horizon, `miracle.jar`) in `MIRACLE_JARS`, else beside itself, else two folders up (`build/` in a checkout, the release's top folder), each overridable as before (`MIRACLE_LOADER_JAR`, `-Dmiracle.loaderJar`, ...; new: `MIRACLE_TOOL_JAR` for `miracle.jar`). `-D` properties reach it through `JAVA_TOOL_OPTIONS` and `JDK_JAVA_OPTIONS`, as they reached the Java tool; `MIRACLE_SHOW_COMMAND=1` is `-Dmiracle.showCommand=true`'s plain alias. Downloads say `MiracleLoader/<version>` and nothing else.
+
+Differences: `confess` reports the Java it found (the Java tool reported the one it ran on); IntelliJ's run configurations still run `miracle.jar` when it's there, VS Code's tasks the native binary; a baker that fails says so in the Java tool's words, from its own process.
+
+### 8.56 The installer (since 1.52.0)
+
+`miracle-installer` (`rust/installer`) puts MiracleLoader into a launcher for players who have never seen a terminal: one program, a window, Russian or English (the system's language, switchable in the window; `--lang`, `MIRACLE_LANG`). A library crate (`miracle_installer`) holds everything it does, the launchers' formats, Java and the install and uninstall steps, so the window, the headless mode and any other front end (the CLI's `consecrate`) run the same code.
+
+**What's inside.** The loader jar and the optional libraries of the build it was compiled from (`build/`, or `MIRACLE_BUILD_DIR`), embedded: MiracleToolChain, Event Horizon Extension, OPWGB and Miracle Embroidery. It works offline except for downloading a Java.
+
+**Launchers.** Found where they keep their data, or in a folder the user picks (a portable launcher's folder, its `instances` folder, or a `.minecraft`):
+
+| launcher | looked for in |
+|---|---|
+| Prism Launcher | Windows: `%APPDATA%\PrismLauncher`, `~\scoop\persist\prismlauncher`, `%LOCALAPPDATA%\Programs\PrismLauncher` (portable); Linux: the Flatpak's `~/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher`, then `$XDG_DATA_HOME/PrismLauncher`; macOS: `~/Library/Application Support/PrismLauncher`; and `PRISM_DATA` |
+| MultiMC | portable, so the usual places: Windows: `MultiMC` under the user's folder, Desktop, Downloads, Documents, `%LOCALAPPDATA%`, `%APPDATA%`, and `C:\MultiMC`; Linux: `$XDG_DATA_HOME/multimc`, `~/MultiMC`; macOS: `~/Library/Application Support/MultiMC`, `~/MultiMC` |
+| Minecraft Launcher | Windows: `%APPDATA%\.minecraft`; Linux: `~/.minecraft`; macOS: `~/Library/Application Support/minecraft` |
+
+A folder is a Prism/MultiMC data folder when it has `instances/` (MultiMC when it also has `multimc.cfg` or the MultiMC program), a `.minecraft` when it has `launcher_profiles.json` or `versions/`.
+
+**Prism Launcher and MultiMC** (the same instance format). Into an existing instance, or a new one (`instances/<name>/` with `instance.cfg`: `InstanceType=OneSix`, `iconKey=default`, `name=`, Prism's with `[General]` and `AutomaticJava=true` when Prism downloads Java by itself; `mmc-pack.json` with Minecraft alone, the launcher adds LWJGL when it loads it; the folder name with what Windows forbids replaced by `_`, ` (2)` and on when taken). The files are exactly `consecrate`'s (5.2, checked byte for byte by the tests): `libraries/miracle-loader-<version>.jar`, `patches/io.github.hronosin.miracle.json`, the component in `mmc-pack.json` (backed up to `mmc-pack.json.bak`), the libraries picked in the game folder's `mods/`. Refused like `consecrate`: while the launcher runs (Prism as in 5.2; MultiMC: a program starting with `multimc`, `MIRACLE_MULTIMC_PROCESSES`; on Windows by the process list's program names), and in an instance with another loader.
+
+**The official Minecraft Launcher**, as Fabric's installer uses it, and seen by launchers that read `.minecraft/versions` (TLauncher and the like):
+
+- `versions/miracleloader-<loader>-<minecraft>/miracleloader-<loader>-<minecraft>.json`: `inheritsFrom` the vanilla version, `mainClass` `Resurrection`, `arguments` with empty `game` and `jvm`, one library `io.github.hronosin:miracle-loader:<loader>` with `downloads.artifact` (`path`, `sha1`, `size`, an empty `url`: the launcher checks its file and never downloads it), and for a version whose own Java is older than 25 (1.21.11) `javaVersion` `{"component": "java-runtime-epsilon", "majorVersion": 25}`, the launcher's Java 25 (26.x's runtime, which every 26.x version asks for); an empty jar beside it, as Fabric's installer leaves.
+- The loader at `libraries/io/github/hronosin/miracle-loader/<loader>/miracle-loader-<loader>.jar`.
+- A profile `miracleloader-<minecraft>` in `launcher_profiles.json` (made when missing): `name` `MiracleLoader <minecraft>`, `type` `custom`, the loader's icon, `lastVersionId`, and its own `gameDir`, `.minecraft/miracleloader/<minecraft>`, so its mods don't mix with another loader's. The libraries go into that folder's `mods/`.
+- Re-installing replaces the version; an older loader's version for the same Minecraft is removed, and a loader jar no version uses any more.
+
+**Java 25.** `--java auto` (the window always): for 26.x in Prism or MultiMC, the instance's own Java when it's 25 or newer, or Prism's download of Mojang's Java when the instance and the launcher have it on; else a Java 25 or newer found in the launcher's `java/` folder, then (not for a Flatpak, which can't see them; not with `MIRACLE_JAVA_SEARCH=launcher`) `JAVA_HOME`, the `PATH` and the usual folders; else the latest Eclipse Temurin 25 JRE for the machine, downloaded from Adoptium's API (`api.adoptium.net/v3/assets/latest/25/hotspot`, `User-Agent: MiracleLoader-Installer/<version>`, nothing else sent) into `<launcher>/java/miracle-temurin-25-jre`, its SHA-256 checked against the API's before anything is unpacked, unpacked through a `.part` folder. A Java is read from its `release` file; nothing is started. Then:
+
+- 26.x: `instance.cfg` gets `OverrideJavaLocation=true`, `JavaPath=` the program (`javaw.exe` on Windows), Prism's `AutomaticJava=false`; the launcher's notes about the old Java (`JavaSignature`, `JavaVersion`, `JavaArchitecture`, `JavaRealArchitecture`, `JavaVendor`) go. Paths are written with `/` on every OS.
+- Older (1.21.11): the launcher keeps starting the game on the Java it asks for, and `Resurrection` moves it to a Java 25 (7.1). When that Java is the launcher's own, `-Dmiracle.java=` with its path relative to the game folder (`../../../java/miracle-temurin-25-jre`: no spaces, no user name in any alphabet) is added to the instance's JVM arguments (`OverrideJavaArgs=true`, the launcher's global ones kept); one elsewhere on the machine `Resurrection` finds by itself.
+- `--java leave` changes nothing (what `consecrate` does); `--java PATH` names one (a Java home or its binary; refused unless 25 or newer).
+
+What `instance.cfg` held before is kept in the instance's `.miracle-installer.json` (the first value of each key the installer changed, and the whole file before and after).
+
+**Libraries.** MiracleToolChain (on by default, as `consecrate`), Event Horizon Extension and the Fabric bridge (OPWGB with Miracle Embroidery) are check boxes (`--no-toolchain`, `--horizon`, `--fabric`). Each goes only where it runs: MiracleToolChain and Event Horizon on 1.21.11 and newer, the Fabric bridge on 26.3 and newer (Embroidery is made for them); the others are named in a note and not copied, and the window greys their boxes out.
+
+**Uninstall.** Prism and MultiMC: the component, the patch and the loader jar (`consecrate --uninstall`), empty `patches/` and `libraries/`, the libraries in `mods/` that are still byte for byte the installer's, and `instance.cfg` back exactly as it was when nothing else changed it since (else key by key). The official launcher: the versions for that Minecraft, their profile, unused loader jars, its libraries; the profile's game folder (worlds, other mods) stays.
+
+**The window** (egui, drawn by the CPU into a plain pixel buffer shown with softbuffer: no OpenGL, DirectX or Vulkan, so it opens in a virtual machine without 3D drivers too; winit for the window, HiDPI per monitor). Steps: the launcher (radio buttons, Browse..., Refresh), the instance or "create a new one" (name and version) or, for the official launcher, the version, the extras and what will happen about Java, then Install and Uninstall, with the steps as they happen, a progress bar for a download, and the outcome. While the launcher runs, a red line names its processes and Install waits (checked every two seconds). Versions offered: 26.4.1, 26.4, 26.3, 26.2, 26.1.2, 26.1.1, 26.1 and 1.21.11 (11); an existing instance of another version is allowed, with a note. On Windows the program is a GUI one (`asInvoker`, per-monitor DPI v2, UTF-8 code page, long paths, MiracleLoader's icon).
+
+**Headless** (any argument but `--lang`), the same steps:
+
+```
+miracle-installer --list [--launcher K] [--dir D]
+miracle-installer --install --launcher prism|multimc --instance "X" [--version V] [--java auto|leave|PATH] [--no-toolchain] [--horizon] [--fabric] [--dir D] [--yes] [--lang ru|en]
+miracle-installer --install --launcher official --version V [--dir D] ...
+miracle-installer --uninstall --launcher K (--instance "X" | --version V) [--dir D] [--yes]
+```
+
+`--instance` names an instance by folder or shown name, as `consecrate`; when none has the name and `--version` is given, it's created. `--launcher` defaults to `prism`, `--version` of the official launcher to the newest supported. Without `--yes` it asks `[y/N]` first. Exit codes: 0 done, 1 refused or failed (the message says why), 2 bad arguments, 3 not confirmed. On Windows it writes to the console it was started from; `cmd` doesn't wait for a GUI program, so `start /wait miracle-installer.exe --list`.
+
+Not covered: CurseForge and the Modrinth App; ATLauncher, GDLauncher and the like; servers. A launcher that rewrites `launcher_profiles.json` while open may drop the profile: reopen the launcher after installing.
 
 ## 9. The library
 

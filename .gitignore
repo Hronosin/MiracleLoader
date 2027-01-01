@@ -14,3 +14,6 @@ out/
 
 # The game writes these when a self-test bootstraps it from the checkout.
 /logs/
+
+# Rust (the miracle tool): cargo builds here; build.sh copies the binaries into build/miracle-cli/
+/rust/target/

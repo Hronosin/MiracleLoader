@@ -1,0 +1,29 @@
+{
+    "id": "miracleloader-9.9.9-1.21.11",
+    "inheritsFrom": "1.21.11",
+    "releaseTime": "2027-01-01T12:00:00.000Z",
+    "time": "2027-01-01T12:00:00.000Z",
+    "type": "release",
+    "mainClass": "io.github.hronosin.miracle.Resurrection",
+    "arguments": {
+        "game": [],
+        "jvm": []
+    },
+    "libraries": [
+        {
+            "name": "io.github.hronosin:miracle-loader:9.9.9",
+            "downloads": {
+                "artifact": {
+                    "path": "io/github/hronosin/miracle-loader/9.9.9/miracle-loader-9.9.9.jar",
+                    "sha1": "13153b3e81c0db1ae55f340dd92db9899230c6fe",
+                    "size": 6,
+                    "url": ""
+                }
+            }
+        }
+    ],
+    "javaVersion": {
+        "component": "java-runtime-epsilon",
+        "majorVersion": 25
+    }
+}

@@ -1,0 +1,36 @@
+{
+    "components": [
+        {
+            "cachedName": "LWJGL 3",
+            "cachedVersion": "3.4.3",
+            "cachedVolatile": true,
+            "dependencyOnly": true,
+            "uid": "org.lwjgl3",
+            "version": "3.4.3"
+        },
+        {
+            "cachedName": "Minecraft",
+            "cachedRequires": [
+                {
+                    "suggests": "3.4.3",
+                    "uid": "org.lwjgl3"
+                }
+            ],
+            "cachedVersion": "26.4.1",
+            "important": true,
+            "uid": "net.minecraft",
+            "version": "26.4.1"
+        },
+        {
+            "uid": "io.github.hronosin.miracle",
+            "cachedName": "MiracleLoader",
+            "cachedVersion": "9.9.9",
+            "cachedRequires": [
+                {
+                    "uid": "net.minecraft"
+                }
+            ]
+        }
+    ],
+    "formatVersion": 1
+}

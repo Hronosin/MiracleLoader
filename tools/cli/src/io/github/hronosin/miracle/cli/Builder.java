@@ -205,6 +205,20 @@ final class Builder {
         return api;
     }
 
+    /**
+     * The native tool's bake: it compiles and jars, then runs this for the baker and the raw
+     * graphics label (the last argument is the jar); with a prefix ({@code --api}), the baker only.
+     */
+    static void plumbingBake(String[] args, String... prefix) throws IOException {
+        String[] all = new String[prefix.length + args.length];
+        System.arraycopy(prefix, 0, all, 0, prefix.length);
+        System.arraycopy(args, 0, all, prefix.length, args.length);
+        bake(all);
+        if (prefix.length == 0 && args.length > 0) {
+            rawGraphics(Path.of(args[args.length - 1]));
+        }
+    }
+
     private static void bake(String[] args) throws IOException {
         try {
             Bake.main(args);

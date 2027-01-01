@@ -9,6 +9,16 @@ JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 JAVAC_BIN="${JAVA_HOME:+$JAVA_HOME/bin/}javac"
 JARTOOL="${JAVA_HOME:+$JAVA_HOME/bin/}jar"
 ROOT="$(pwd)"
+# The toolchain's command line: the Java tool, or with MIRACLE_CLI=rust the native one (1.52), which
+# build.sh makes when there's a cargo. Every CLI check below goes through "${MIRACLE[@]}".
+if [ "${MIRACLE_CLI:-java}" = rust ]; then
+    MIRACLE=()
+    for m in "$ROOT"/build/miracle-cli/*/miracle; do [ -x "$m" ] && MIRACLE=("$m") && break; done
+    [ ${#MIRACLE[@]} -gt 0 ] || { echo "MIRACLE_CLI=rust, but build.sh made no native miracle (is cargo installed?)"; exit 1; }
+    echo "CLI: the native miracle, ${MIRACLE[0]#"$ROOT/"}"
+else
+    MIRACLE=("$(command -v "$JAVA" || echo "$JAVA")" -jar "$ROOT/build/miracle.jar")   # by its path: some checks hide the PATH
+fi
 pass=0
 fail=0
 
@@ -767,7 +777,7 @@ expect obf-unbaked "RGCT: hello-mod hook(s) net.minecraft.world.entity.player.Pl
 # --- MiracleToolChain command line (offline parts) --------------------------------------------
 CLI_HOME="$ROOT/build/test-cli"
 rm -rf "$CLI_HOME" && mkdir -p "$CLI_HOME"
-cli() { out="$(cd "$CLI_HOME" && MIRACLE_HOME="$CLI_HOME/cache" "$JAVA" -jar "$ROOT/build/miracle.jar" "$@" 2>&1)"; code=$?; }
+cli() { out="$(cd "$CLI_HOME" && MIRACLE_HOME="$CLI_HOME/cache" "${MIRACLE[@]}" "$@" 2>&1)"; code=$?; }
 
 cli help
 expect_code cli-help 0
@@ -798,21 +808,21 @@ cli smite
 expect_code unknown 1
 expect unknown "HERESY: 'smite' is not in the scripture."
 expect yukari "  Yukari, from a gap: \""
-out="$(cd "$CLI_HOME" && MIRACLE_YUKARI=0 "$JAVA" -jar "$ROOT/build/miracle.jar" smite 2>&1)"
+out="$(cd "$CLI_HOME" && MIRACLE_YUKARI=0 "${MIRACLE[@]}" smite 2>&1)"
 expect_not yukari-asleep "Yukari"
 for plain in "MIRACLE_REMARKS=0" "JDK_JAVA_OPTIONS=-Dmiracle.remarks=false"; do
-    out="$(cd "$CLI_HOME" && env "$plain" "$JAVA" -jar "$ROOT/build/miracle.jar" smite 2>&1)"
+    out="$(cd "$CLI_HOME" && env "$plain" "${MIRACLE[@]}" smite 2>&1)"
     expect_not "yukari-asleep, plainly ($plain)" "Yukari"
     expect "yukari-asleep, plainly ($plain)" "HERESY: 'smite' is not in the scripture."
 done
 
-(cd "$CLI_HOME/holy-hops" && MIRACLE_HOME="$CLI_HOME/cache" "$JAVA" -jar "$ROOT/build/miracle.jar" pray > "$CLI_HOME/pray.log" 2>&1); code=$?; out="$(cat "$CLI_HOME/pray.log")"
+(cd "$CLI_HOME/holy-hops" && MIRACLE_HOME="$CLI_HOME/cache" "${MIRACLE[@]}" pray > "$CLI_HOME/pray.log" 2>&1); code=$?; out="$(cat "$CLI_HOME/pray.log")"
 expect_code pray-what 1
 expect pray-what "pray for what? miracle pray client, or miracle pray server"
 
 # --- rituals and the useful ones -------------------------------------------------------------
 export MIRACLE_IMPATIENT=1
-pcli() { out="$(cd "$CLI_HOME/holy-hops" && MIRACLE_HOME="$CLI_HOME/cache" "$JAVA" -jar "$ROOT/build/miracle.jar" "$@" 2>&1)"; code=$?; }
+pcli() { out="$(cd "$CLI_HOME/holy-hops" && MIRACLE_HOME="$CLI_HOME/cache" "${MIRACLE[@]}" "$@" 2>&1)"; code=$?; }
 
 cli gradle
 expect_code gradle 0
@@ -829,7 +839,7 @@ expect_code fast 0
 expect fast "The fast is over. You have built nothing, and you are better for it."
 # the plain name of the impatience: no pause either, with MIRACLE_IMPATIENT out of the way
 started=$(date +%s)
-out="$(cd "$CLI_HOME" && env -u MIRACLE_IMPATIENT MIRACLE_NO_PAUSES=1 "$JAVA" -jar "$ROOT/build/miracle.jar" fast --seconds 5 2>&1)"; code=$?
+out="$(cd "$CLI_HOME" && env -u MIRACLE_IMPATIENT MIRACLE_NO_PAUSES=1 "${MIRACLE[@]}" fast --seconds 5 2>&1)"; code=$?
 expect_code fast-no-pauses 0
 expect fast-no-pauses "The fast is over. You have built nothing, and you are better for it."
 if [ $(( $(date +%s) - started )) -lt 4 ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL [fast-no-pauses]: MIRACLE_NO_PAUSES still paused"; fi
@@ -975,7 +985,7 @@ pcli ascend github --no-build --dry-run --repo me/holy-hops --type beta
 expect_code ascend-gh-dry 0
 expect ascend-gh-dry "repository: me/holy-hops, tag v0.1.0"
 expect ascend-gh-dry '"prerelease": true'
-out="$(cd "$CLI_HOME/holy-hops" && env -u MODRINTH_TOKEN MIRACLE_HOME="$CLI_HOME/cache" "$JAVA" -jar "$ROOT/build/miracle.jar" \
+out="$(cd "$CLI_HOME/holy-hops" && env -u MODRINTH_TOKEN MIRACLE_HOME="$CLI_HOME/cache" "${MIRACLE[@]}" \
     ascend modrinth --no-build --project holy-hops 2>&1)"; code=$?
 expect_code ascend-notoken 1
 expect ascend-notoken "MODRINTH_TOKEN isn't set."
@@ -1056,7 +1066,7 @@ SND="$CLI_HOME/sounds" && rm -rf "$SND" && mkdir -p "$SND"
 { printf 'OggS\000\002'; printf '\000%.0s' $(seq 20); printf '\001\036\001vorbis\000\000\000\000\001'; printf '\000%.0s' $(seq 30); } > "$SND/chime.ogg"
 { printf 'OggS\000\002'; printf '\000%.0s' $(seq 20); printf '\001\023OpusHead\001\002'; printf '\000%.0s' $(seq 30); } > "$SND/opus.ogg"
 printf 'RIFF....WAVEfmt ' > "$SND/bell.wav"
-nopath() { out="$(cd "$CLI_HOME/holy-hops" && PATH=/nonexistent MIRACLE_HOME="$CLI_HOME/cache" "$JAVA" -jar "$ROOT/build/miracle.jar" "$@" 2>&1)"; code=$?; }
+nopath() { out="$(cd "$CLI_HOME/holy-hops" && PATH=/nonexistent MIRACLE_HOME="$CLI_HOME/cache" "${MIRACLE[@]}" "$@" 2>&1)"; code=$?; }
 nopath scribe sound chime "$SND/chime.ogg"
 expect_code scribe-sound 0
 expect scribe-sound "wrote assets/holy_hops/sounds/chime.ogg (Ogg Vorbis, mono, copied as it is)"
@@ -1190,7 +1200,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.51.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.52.0 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1534,7 +1544,7 @@ expect ovo-henshin "ovo_mod\$y says henshin (@Henshin), but only a limb's setter
 
 # --- exhume (OPWGB's reader): what of a Fabric mod would come back, and what's missing ---------------------
 FIX="$ROOT/build/test-mods/fabric-fixture.jar"
-out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$FIX" 2>&1)"; code=$?
+out="$("${MIRACLE[@]}" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$FIX" 2>&1)"; code=$?
 expect_code exhume 0
 expect exhume "fixture 1.0.0 (fabric-fixture.jar), for Minecraft 26.3"
 expect exhume "7 mixin(s): 19 translate, 2 with a caveat, 12 not yet"
@@ -1571,7 +1581,7 @@ expect exhume "NOT   @ModifyArg@INVOKE fixture\$notStatic [<init>()V]: before th
 expect exhume "NOT   @WrapMethod fixture\$wholeCrock [<init>(Ljava/lang/String;)V]: RGCT refuses what it became: mod 'fixture', wrapMethod of net.minecraft.world.level.Crock#<init>: a constructor or a static initializer can't be wrapped whole"
 expect exhume "ok    @Inject@CTOR_HEAD fixture\$preBody [<init>(Ljava/lang/String;I)V]: interceptCall at where the constructor's body starts, past its field initialisers, by its line numbers, as Mixin finds it"   # (1.44)
 EX_FIXTURE="$out"
-out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$ROOT/build/test-mods/fabric-shelf.jar" 2>&1)"; code=$?
+out="$("${MIRACLE[@]}" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$ROOT/build/test-mods/fabric-shelf.jar" 2>&1)"; code=$?
 expect exhume-shelf "26 mixin(s): 136 translate, 6 with a caveat, 0 not yet"
 # CTOR_HEAD with enforce=PRE_BODY (1.44): where Mixin finds the body by the line numbers; @WrapMethod with @Share; an
 # @Invoker named as the class's own private method, merged over it as Mixin does
@@ -1592,7 +1602,7 @@ expect exhume-shelf "ok    @ModifyExpressionValue@CONSTANT +@Local pantry\$quota
 expect exhume-shelf "ok    @Shadow method lambda\$report\$0: limb (method)"
 expect exhume-shelf "ok    method label: graft method, and the class's own (@Own), as Mixin merges it: it overrides what the target inherits"
 EX_SHELF="$out"
-out="$("$JAVA" -jar "$ROOT/build/miracle.jar" opwgb "$ROOT/build/fake-minecraft.jar" 2>&1)"; code=$?
+out="$("${MIRACLE[@]}" opwgb "$ROOT/build/fake-minecraft.jar" 2>&1)"; code=$?
 expect exhume-not-fabric "has no fabric.mod.json: not a Fabric mod"
 
 # --- lacuna: the Fabric API that mods use and Miracle Embroidery hasn't got ---------------------------------
@@ -1620,7 +1630,7 @@ mkdir -p "$LAC/mod/META-INF/jars"
 "$JARTOOL" cfM "$LAC/embroidery.jar" -C "$LAC/embroidery" .
 cp "$LSRC/api/fabric.mod.json" "$LSRC/api/fabric-lacuna-v1.classtweaker" "$LAC/api/"
 "$JARTOOL" cfM "$LAC/fabric-lacuna-v1.jar" -C "$LAC/api" .
-gap() { out="$("$JAVA" -jar "$ROOT/build/miracle.jar" "$@" 2>&1)"; code=$?; }
+gap() { out="$("${MIRACLE[@]}" "$@" 2>&1)"; code=$?; }
 gap lacuna --embroidery "$LAC/embroidery.jar" "$LAC/lacunamod.jar" "$LAC/lacunaclean.jar" "$LAC/fabric-lacuna-v1.jar"
 expect_code lacuna 1
 expect lacuna "Skipped: fabric-lacuna-v1.jar (Fabric API's own)"
@@ -1671,7 +1681,7 @@ expect lacuna-detail "         lacunamod: test.lacuna.Tailor"
 expect lacuna-detail "         lacunanest (in lacunamod): test.lacuna.nest.Apprentice"
 expect lacuna-detail "Skipped: embroidery.jar (Fabric API's own), fabric-lacuna-v1.jar (Fabric API's own)"   # a folder: its jars
 expect lacuna-detail "2 mod(s): 2 class(es) of Fabric API missing"
-out="$(cd "$LAC" && MIRACLE_EMBROIDERY_JAR="$LAC/embroidery.jar" "$JAVA" -jar "$ROOT/build/miracle.jar" lacuna lacunaclean.jar 2>&1)"; code=$?
+out="$(cd "$LAC" && MIRACLE_EMBROIDERY_JAR="$LAC/embroidery.jar" "${MIRACLE[@]}" lacuna lacunaclean.jar 2>&1)"; code=$?
 expect_code lacuna-clean 0
 expect lacuna-clean "1 mod(s): Miracle Embroidery has all of Fabric API they use"
 if [ -f "$ROOT/build/miracle-embroidery.jar" ]; then      # built only when a real Minecraft jar is around
@@ -1848,7 +1858,7 @@ expect_not opwgb-shelf-no-parts ".part"
 # a call and a method of ten values, the value returned with the method's argument, an injection at a super call, at a
 # field only written, a first value made with the object, an accessor named like the class's own method, a setter of a
 # final field a class tweaker made mutable; and a mixin into another Fabric mod's class, with that mod there or not
-out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-rack.jar" 2>&1)"; code=$?
+out="$("${MIRACLE[@]}" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-rack.jar" 2>&1)"; code=$?
 expect exhume-rack "6 mixin(s): 17 translate, 4 with a caveat, 0 not yet"
 # (1.46) into a lambda of the target at a call named owner.name(desc), as Mixin's MemberInfo reads it (More Culling's
 # ModelManager_cullShapeMixin); an anonymous class of the mixin reaching its members (More Culling's sodium mixin's emitter)
@@ -1861,7 +1871,7 @@ expect exhume-rack "ok    enum constant RACKMOD_QUINCE: enumConstant: added to t
 expect exhume-rack "enum constants added (extend-enum), made by the mod's enum mixins"
 expect exhume-rack "ok    @Inject@FIELD rackmod\$filling [fill]: interceptCall(Rgct.harvest+sow("
 # (1.46) Indigo's insides, reached by a mod that asks for fabric-renderer-indigo (More Culling): left as they are
-out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail "$T/fabric-indigo.jar" 2>&1)"; code=$?
+out="$("${MIRACLE[@]}" exhume --detail "$T/fabric-indigo.jar" 2>&1)"; code=$?
 expect exhume-indigo "ok*   Fabric API fabric-renderer-indigo: Indigo's insides (MutableQuadViewImpl): reached only where the mod is told fabric-renderer-indigo is there, which it isn't (Embroidery's Applique is the renderer): left as they are, as on Fabric without Indigo"
 expect exhume-indigo "verdict: translates; runs once Miracle Embroidery covers the Fabric API it calls"
 run_with opwgb-rack "$ROOT/build/opwgb.jar" "$T/fabric-rack.jar"
@@ -1908,18 +1918,18 @@ cp "$T/fabric-shelf.jar" "$ROOT/build/test-runs/opwgb-rack-strict/mods/"
 rerun opwgb-rack-strict
 expect_code opwgb-rack-strict-ledger 0
 expect opwgb-rack-strict-ledger "[rackmod] ledger: ledger:3 (audited), entries 3"
-out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$STRICT/fabric-rack-strict.jar" 2>&1)"; code=$?
+out="$("${MIRACLE[@]}" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$STRICT/fabric-rack-strict.jar" 2>&1)"; code=$?
 expect exhume-rack-strict "ok*   target [test/shelf/Ledger]: not here (another mod's class, that mod not given): left out, and the game stops, as under Fabric"
 
 # exhume of several jars, or a mods folder (1.44): a mixin into another mod's class is judged against that mod's
-out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-rack.jar" "$T/fabric-shelf.jar" 2>&1)"; code=$?
+out="$("${MIRACLE[@]}" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-rack.jar" "$T/fabric-shelf.jar" 2>&1)"; code=$?
 expect_code exhume-rack-shelf 0
 expect exhume-rack-shelf "6 mixin(s): 19 translate, 2 with a caveat, 0 not yet"
 expect exhume-rack-shelf "ok    @Accessor getEntries [entries]: limb"
 expect exhume-rack-shelf "ok    @Inject@HEAD rackmod\$counted [total]: interceptHead"
 expect_not exhume-rack-shelf "not here"
 rm -rf "$STRICT/mods" && mkdir -p "$STRICT/mods" && cp "$T/fabric-rack.jar" "$T/fabric-shelf.jar" "$STRICT/mods/"
-out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --game "$ROOT/build/fake-minecraft.jar" "$STRICT/mods" 2>&1)"; code=$?
+out="$("${MIRACLE[@]}" exhume --game "$ROOT/build/fake-minecraft.jar" "$STRICT/mods" 2>&1)"; code=$?
 expect exhume-mods-folder "rackmod 1.0.0 (fabric-rack.jar)"
 expect exhume-mods-folder "shelfmod 2.0.0 (fabric-shelf.jar)"
 expect exhume-mods-folder "6 mixin(s): 19 translate, 2 with a caveat, 0 not yet"
@@ -1962,7 +1972,7 @@ expect_not opwgb-climb "escaped-"                                               
 # Expressions over operations, negations, casts, instanceof and choices; a mixin that extends another of the mod's (its
 # override calling super); a selector by pattern; FIELD without an opcode, reads and writes counted together; Mixin's
 # service and environment, asked by the mod (1.48: Controlify's, DynamicCrosshair's and Debugify's cases)
-out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-sums.jar" 2>&1)"; code=$?
+out="$("${MIRACLE[@]}" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-sums.jar" 2>&1)"; code=$?
 expect_code exhume-sums 0
 expect exhume-sums "2 mixin(s): 14 translate, 1 with a caveat, 0 not yet"
 expect exhume-sums "sums\$lighter [weigh]: modifyResult(Rgct.operation(\"-\", \"I\").encore(0))"
@@ -1998,7 +2008,7 @@ expect_not opwgb-else "Shelf Mod (shelfmod"
 # Language Kotlin's "kotlin" makes Zoomify's. lingo is such a module (KotlinAdapter's ways, javap of FLK 1.14.4, in Java);
 # kotlish a mod shaped as kotlinc makes one, hand-written in Java and checked against FLK's, Zoomify's, Veinminer's and
 # Inventory Profiles Next's javap: an object (INSTANCE), its method and property, a class, top-level functions, $default
-out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-kotlish.jar" "$T/fabric-lingo.jar" 2>&1)"; code=$?
+out="$("${MIRACLE[@]}" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-kotlish.jar" "$T/fabric-lingo.jar" 2>&1)"; code=$?
 expect_code exhume-kotlish 0
 expect exhume-kotlish "language adapter lingo: lingo's (here)"
 expect exhume-kotlish "Fabric Loader: 4 class(es), OPWGB's own: LanguageAdapter, LanguageAdapterException, ModContainer, ModMetadata"
@@ -2006,7 +2016,7 @@ expect exhume-kotlish "Fabric Loader: 4 class(es), OPWGB's own: LanguageAdapter,
 expect exhume-kotlish "1 mixin(s): 4 translate, 2 with a caveat, 0 not yet"
 # an expression read back through a dup a jump's stack lands on (Controlify's case): read, not a crash
 expect exhume-kotlish "ok    @ModifyExpressionValue@MIXINEXTRAS:EXPRESSION kotlish\$doubled [brew]: modifyResult(Rgct.call(\"java.lang.Math\", \"max\", \"(II)I\").encore(0))"
-out="$("$JAVA" -jar "$ROOT/build/miracle.jar" exhume --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-kotlish.jar" 2>&1)"; code=$?
+out="$("${MIRACLE[@]}" exhume --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-kotlish.jar" 2>&1)"; code=$?
 expect exhume-kotlish-alone "language adapter lingo: no mod given brings it (\"languageAdapters\"): without one, the game stops, as under Fabric (\"Could not find adapter\")"
 run_with opwgb-kotlish "$ROOT/build/opwgb.jar" "$T/fabric-kotlish.jar" "$T/fabric-lingo.jar"
 expect_code opwgb-kotlish 0
@@ -2448,9 +2458,9 @@ REAL_CACHE="${MIRACLE_HOME:-$HOME/.cache/miracle}"
 if [ -f "$REAL_CACHE/minecraft/versions/26.3/client.jar" ]; then
     IDE="$ROOT/build/test-ide"
     rm -rf "$IDE" && mkdir -p "$IDE"
-    (cd "$IDE" && "$JAVA" -jar "$ROOT/build/miracle.jar" genesis scribe-test --minecraft 26.3 > /dev/null 2>&1)
+    (cd "$IDE" && "${MIRACLE[@]}" genesis scribe-test --minecraft 26.3 > /dev/null 2>&1)
     mkdir -p "$IDE/scribe-test/fallback/1.21.11/src"
-    out="$(cd "$IDE/scribe-test" && "$JAVA" -jar "$ROOT/build/miracle.jar" scriptorium 2>&1)"; code=$?
+    out="$(cd "$IDE/scribe-test" && "${MIRACLE[@]}" scriptorium 2>&1)"; code=$?
     expect_code scriptorium 0
     expect scriptorium "The scriptorium is ready for"
     expect scriptorium "fallbacks are modules of their own: 1.21.11"
@@ -2470,7 +2480,7 @@ fi
 
 # --- Miracle Embroidery's self-test: events, phases, what it says Fabric API injects and opens ----------
 if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/26.3/client.jar" ]; then
-    mccp="$("$JAVA" -jar build/miracle.jar classpath 26.3 2>/dev/null | tail -1)"
+    mccp="$("${MIRACLE[@]}" classpath 26.3 2>/dev/null | tail -1)"
     out="$("$JAVA" -cp "build/miracle-loader.jar:build/miracle-toolchain.jar:build/opwgb.jar:build/miracle-embroidery.jar:$mccp" io.github.hronosin.miracle.embroidery.SelfTest 2>&1)"
     code=$?
     expect_code embroidery-selftest 0
@@ -2751,7 +2761,7 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
 fi
 # ... and on 26.4.1: the screens' drawing hooks as baked for it (without the mouse), placed as Fabric API's are there
 if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/26.4.1/client.jar" ]; then
-    mccp="$("$JAVA" -jar build/miracle.jar classpath 26.4.1 2>/dev/null | tail -1)"
+    mccp="$("${MIRACLE[@]}" classpath 26.4.1 2>/dev/null | tail -1)"
     out="$("$JAVA" -cp "build/miracle-loader.jar:build/miracle-toolchain.jar:build/opwgb.jar:build/miracle-embroidery.jar:$mccp" io.github.hronosin.miracle.embroidery.SelfTest 2>&1)"
     code=$?
     expect_code embroidery-selftest-26.4.1 0
@@ -2778,7 +2788,7 @@ expect consecrate-list "Pure 26   (\"Pure Twenty-Six\")"
 # names, is refused; the runs after it name a program nothing has, so a Prism the user has open changes nothing.
 mkdir -p "$ROOT/build/test-prismrun" && cp "$(command -v sleep)" "$ROOT/build/test-prismrun/prismrun"
 "$ROOT/build/test-prismrun/prismrun" 30 & fake_prism=$!
-out="$(cd "$CLI_HOME" && env -u MIRACLE_PRISM_PROCESSES MIRACLE_HOME="$CLI_HOME/cache" "$JAVA" -jar "$ROOT/build/miracle.jar" \
+out="$(cd "$CLI_HOME" && env -u MIRACLE_PRISM_PROCESSES MIRACLE_HOME="$CLI_HOME/cache" "${MIRACLE[@]}" \
     consecrate --prism "$PRISM" "Pure 26" 2>&1)"; code=$?
 kill "$fake_prism" 2>/dev/null; wait "$fake_prism" 2>/dev/null
 expect_code consecrate-prismrun 1
@@ -3081,10 +3091,10 @@ expect genesis-card '# launcher_mirror = false'
 if [ -f "$REAL_CACHE/minecraft/versions/26.3/client.jar" ]; then
     BK="$ROOT/build/test-card-bake"
     rm -rf "$BK" && mkdir -p "$BK"
-    (cd "$BK" && "$JAVA" -jar "$ROOT/build/miracle.jar" genesis card-bake --ascetic --minecraft 26.3 > /dev/null 2>&1)
+    (cd "$BK" && "${MIRACLE[@]}" genesis card-bake --ascetic --minecraft 26.3 > /dev/null 2>&1)
     sed -i 's/^targets = .*/targets = ["26.3"]/' "$BK/card-bake/miracle.project.toml"
     printf 'description = "Baked with a card."\nrelics = { homepage = "https://example.org/bake" }\napostles = ["Ann Scribe: the idea"]\n' >> "$BK/card-bake/miracle.mod.toml"
-    bake() { out="$(cd "$BK/card-bake" && "$JAVA" -jar "$ROOT/build/miracle.jar" "$@" 2>&1)"; code=$?; }
+    bake() { out="$(cd "$BK/card-bake" && "${MIRACLE[@]}" "$@" 2>&1)"; code=$?; }
     bake bake
     expect_code card-bake 0
     prism_info "$BK/card-bake/build/card-bake-0.1.0.jar"

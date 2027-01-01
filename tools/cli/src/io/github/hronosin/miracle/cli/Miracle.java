@@ -14,7 +14,7 @@ import java.util.List;
  */
 public final class Miracle {
 
-    static final String VERSION = "1.51.0";
+    static final String VERSION = "1.52.0";
 
     /** A user error: printed without a stack trace. */
     static final class Heresy extends RuntimeException {
@@ -59,6 +59,15 @@ public final class Miracle {
         }
         List<String> rest = new ArrayList<>(Arrays.asList(args).subList(1, args.length));
         switch (args[0]) {
+            // Plumbing for the native miracle (rust/cli), not in help: the Java halves of bake.
+            case "--plumbing-bake" -> {
+                Builder.plumbingBake(rest.toArray(String[]::new));
+                return 0;
+            }
+            case "--plumbing-api" -> {
+                Builder.plumbingBake(rest.toArray(String[]::new), "--api");
+                return 0;
+            }
             case "genesis", "new" -> {
                 if (rest.remove("--templates")) {
                     Genesis.listTemplates();

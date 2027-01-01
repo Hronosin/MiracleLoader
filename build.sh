@@ -10,4 +10,30 @@ case "$spec" in
                      echo "Fedora: sudo dnf install java-25-openjdk-devel; or adoptium.net" >&2
                      exit 1 ;;
 esac
-exec "$JAVA" tools/build/Build.java "$@"
+"$JAVA" tools/build/Build.java "$@" || exit $?
+
+# The native miracle (rust/, 1.52), when there's a cargo: build/miracle-cli/<target>/miracle[.exe],
+# and the installer (with the jars just built inside): build/installer/<target>/miracle-installer[.exe],
+# for this machine and for Windows (x86_64-pc-windows-gnu) when that target and MinGW are installed.
+# MIRACLE_NO_RUST=1 skips it; without cargo the Java tool (build/miracle.jar) is all there is.
+CARGO="$(command -v cargo || echo "$HOME/.cargo/bin/cargo")"
+if [ -z "${MIRACLE_NO_RUST:-}" ] && [ -x "$CARGO" ]; then
+    host="$("$(dirname "$CARGO")/rustc" -vV 2>/dev/null | sed -n 's/^host: //p')"
+    targets="$host"
+    if [ "$host" != x86_64-pc-windows-gnu ] && command -v x86_64-w64-mingw32-gcc > /dev/null \
+        && "$(dirname "$CARGO")/rustup" target list --installed 2>/dev/null | grep -qx x86_64-pc-windows-gnu; then
+        targets="$targets x86_64-pc-windows-gnu"
+    fi
+    for t in $targets; do
+        CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc \
+            "$CARGO" build -q --release --manifest-path rust/Cargo.toml --target "$t" -p miracle-cli -p miracle-installer \
+            || { echo "the native miracle didn't build for $t" >&2; exit 1; }
+        exe=miracle; case "$t" in *windows*) exe=miracle.exe ;; esac
+        mkdir -p "build/miracle-cli/$t"
+        cp "rust/target/$t/release/$exe" "build/miracle-cli/$t/$exe"
+        echo "==> native miracle: build/miracle-cli/$t/$exe"
+        mkdir -p "build/installer/$t"
+        cp "rust/target/$t/release/miracle-installer${exe#miracle}" "build/installer/$t/miracle-installer${exe#miracle}"
+        echo "==> installer: build/installer/$t/miracle-installer${exe#miracle}"
+    done
+fi

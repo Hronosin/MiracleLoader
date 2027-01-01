@@ -64,7 +64,9 @@ final class Confess {
             sin("Java " + v + " is running the toolchain; MiracleLoader needs 25", "Install JDK 25 and point JAVA_HOME at it");
         }
         if (javax.tools.ToolProvider.getSystemJavaCompiler() == null) {
-            sin("this Java has no compiler (a JRE?)", "Install the full JDK (Fedora: java-25-openjdk-devel)");
+            sin("this Java has no compiler (a JRE?)", System.getProperty("os.name", "").startsWith("Windows")
+                ? "Install the full JDK (winget install EclipseAdoptium.Temurin.25.JDK)"
+                : "Install the full JDK (Fedora: java-25-openjdk-devel)");
         } else {
             virtue("javac available");
         }
