@@ -38,10 +38,20 @@ jobs:
       - name: MinGW, for the Windows binaries
         run: sudo apt-get update -q && sudo apt-get install -y -q gcc-mingw-w64-x86-64 zip
 
-      - name: Build (Java, then the native miracle and the installer)
+      # The library and the Fabric bridge compile against Minecraft itself: the Java side first,
+      # then its tool downloads the game and its libraries from Mojang (as 'miracle pray' does),
+      # then the whole build, which finds them in the tool's cache.
+      - name: Build the Java side
+        run: MIRACLE_NO_RUST=1 ./build.sh
+
+      - name: Minecraft to compile against
+        run: java -jar build/miracle.jar classpath 26.4.1 > /dev/null
+
+      - name: Build (all, then the native miracle and the installer)
         run: |
           export MIRACLE_COMMIT="$(git rev-parse HEAD)"
           ./build.sh
+          test -f build/miracle-toolchain.jar
 
       - name: Pack
         run: tools/release/pack.sh dist
