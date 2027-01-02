@@ -1575,6 +1575,15 @@ The rest of what Architectury (23.3.6) asks of Fabric API. With it, `miracle lac
 - A mixin's constructor that never returns (`super(...)`, then a throw: one only javac needs, as Architectury's `MixinLightningBolt`) gives no first values to the target: Mixin's `getConstructorRange` finds no end in it and takes none. OPWGB refused the mod for it before (OPWGB 1.16.1).
 - A graft's interface whose abstract method another interface below gives as a default (Architectury's `InjectedRegistryEntryExtension.arch$holder`, given by `InjectedBlockExtension`) has it: RGCT no longer warns that calling it would fail.
 
+### 8.60 Architectury, part 3: the mods on it (since 1.55.1; Miracle Embroidery 0.23.1, OPWGB 1.16.2)
+
+The Fabric mods for 26.4 that need Architectury, among the 600 most downloaded on Modrinth on 2027-01-02: Roughly Enough Items 26.4.827 (with Cloth Config), Custom Villager Trades 26.26.3, Leawind's Third Person 2.6.0. Most of Architectury's mods hadn't moved to 26.4 yet. With Architectury 23.3.6, all three print on MiracleLoader what they print on real Fabric (Loader and Fabric API 0.170.0, 26.4.1): REI's overlay, its 2008 entries and its plugins reloaded; Third Person's camera behind the player, and the move impulse it works out while walking; Custom Villager Trades' config. Custom Villager Trades' own error on 26.4 (a file named after a `ResourceKey`'s text) is there on both.
+
+What they needed:
+- **A `@ModifyArgs` at a new** (Third Person's `KeyboardInputMixin`, at `new Vec2(...)` in `KeyboardInput.tick`): OPWGB translates it as a wrap of the new, the Args holding the constructor's arguments, as for a call. A `@ModifyArgs` whose target doesn't say which constructor is still refused (its `Args` don't say either).
+- **Fabric API's inside `ModResourcePackCreator`** (REI gathers the mods' data packs with it for its local recipes): Embroidery has it, as a `RepositorySource` of the mods' packs, each a `Pack` over what MiracleToolChain's Scripture makes for the game (9.8), its overlays with it, always on. MiracleToolChain's `Scripture.modPacks(type)` gives them (internal).
+- `miracle lacuna` reads only `net/fabricmc/fabric/api/`; a mod reaching into `impl` is found when the game starts (OPWGB names the class).
+
 ## 9. The library
 
 ### 9.1 What it is

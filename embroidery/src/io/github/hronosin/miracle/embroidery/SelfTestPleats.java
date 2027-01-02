@@ -58,6 +58,24 @@ final class SelfTestPleats {
     }
 
     static void run(BiConsumer<String, Boolean> check) {
+        // Fabric's inside ModResourcePackCreator (REI gathers the mods' data packs with it): the mods' packs, each whole
+        try {
+            java.nio.file.Path root = java.nio.file.Files.createTempDirectory("embroidery-pack");
+            java.nio.file.Files.createDirectories(root.resolve("data/selftest/recipe"));
+            java.nio.file.Files.writeString(root.resolve("data/selftest/recipe/cake.json"), "{}");
+            io.github.hronosin.miracle.toolchain.Canon.add("selftest/book", net.minecraft.network.chat.Component.literal("book"), root);
+            java.util.List<net.minecraft.server.packs.repository.Pack> packs = new java.util.ArrayList<>();
+            new net.fabricmc.fabric.impl.resource.pack.ModResourcePackCreator(net.minecraft.server.packs.PackType.SERVER_DATA).loadPacks(packs::add);
+            net.minecraft.server.packs.repository.Pack book = packs.stream().filter(p -> p.getId().equals("selftest/book")).findFirst().orElse(null);
+            java.util.List<net.minecraft.server.packs.PackResources> opened = book == null ? java.util.List.of() : book.open().toList();
+            check.accept("mod packs (Fabric's ModResourcePackCreator): each a pack, opening to its files, always on",
+                    book != null && book.isRequired() && opened.size() == 1
+                            && opened.getFirst().getNamespaces(net.minecraft.server.packs.PackType.SERVER_DATA).equals(java.util.Set.of("selftest"))
+                            && opened.getFirst().getResource(net.minecraft.server.packs.PackType.SERVER_DATA,
+                                    net.minecraft.resources.Identifier.fromNamespaceAndPath("selftest", "recipe/cake.json")) != null);
+        } catch (java.io.IOException | RuntimeException e) {
+            check.accept("mod packs (Fabric's ModResourcePackCreator): " + e, false);
+        }
         // --- biomes
         check.accept("biomes: the phases run additions, removals, replacements, post-processing",
                 Arrays.asList(ModificationPhase.values()).equals(List.of(ModificationPhase.ADDITIONS, ModificationPhase.REMOVALS,

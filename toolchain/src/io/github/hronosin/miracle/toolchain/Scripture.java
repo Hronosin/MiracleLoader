@@ -118,6 +118,15 @@ public class Scripture {
         return packId.startsWith("miracle/") || Canon.BOOKS.stream().anyMatch(b -> b.packId().equals(packId));
     }
 
+    /**
+     * Each revealed mod's pack (and the {@link Canon}'s books) for {@code type} (a {@code PackType}), alone, in mod
+     * order: for Miracle Embroidery's stand-in of Fabric's {@code ModResourcePackCreator} (since 1.55.1).
+     */
+    @io.github.hronosin.miracle.api.Internal
+    public static List<?> modPacks(Object type) {
+        return withPsalms(List.of(), type);
+    }
+
     /** The packs, with each revealed mod's pack right after vanilla's (or first), in mod order. */
     static List<?> withPsalms(List<?> packs, Object type) {
         return Choirloft.withPsalms(packs, (PackType) type);

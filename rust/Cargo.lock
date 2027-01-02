@@ -1713,7 +1713,7 @@ dependencies = [
 
 [[package]]
 name = "miracle-cli"
-version = "1.55.0"
+version = "1.55.1"
 dependencies = [
  "chrono",
  "embed-resource",
@@ -1730,7 +1730,7 @@ dependencies = [
 
 [[package]]
 name = "miracle-core"
-version = "1.55.0"
+version = "1.55.1"
 dependencies = [
  "flate2",
  "indexmap",
@@ -1743,7 +1743,7 @@ dependencies = [
 
 [[package]]
 name = "miracle-installer"
-version = "1.55.0"
+version = "1.55.1"
 dependencies = [
  "base64 0.22.1",
  "egui",

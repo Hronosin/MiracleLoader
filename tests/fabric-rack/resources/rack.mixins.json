@@ -5,6 +5,7 @@
   "mixins": [
     "JamMixin",
     "ButteryMixin",
+    "RackHookMixin",
     "RackMixin",
     "RackAccess",
     "LedgerMixin",

@@ -1245,7 +1245,7 @@ run_with too-old "$T/needs-new-lib.jar" "$T/dep-lib.jar"
 expect_code too-old 1
 expect too-old "Some mods came without what they need:"
 expect too-old "needs-new-lib needs dep-lib >= 2.0, but dep-lib 1.2.0 is here. Update it."
-expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.55.0 is here. Update it."
+expect too-old "needs-new-lib needs miracle >= 99, but miracle 1.55.1 is here. Update it."
 
 run_with ghost-dep "$T/needs-ghost.jar"
 expect_code ghost-dep 1
@@ -1917,7 +1917,7 @@ expect_not opwgb-shelf-no-parts ".part"
 # field only written, a first value made with the object, an accessor named like the class's own method, a setter of a
 # final field a class tweaker made mutable; and a mixin into another Fabric mod's class, with that mod there or not
 out="$("${MIRACLE[@]}" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-rack.jar" 2>&1)"; code=$?
-expect exhume-rack "7 mixin(s): 21 translate, 4 with a caveat, 0 not yet"
+expect exhume-rack "8 mixin(s): 22 translate, 4 with a caveat, 0 not yet"
 # (1.46) into a lambda of the target at a call named owner.name(desc), as Mixin's MemberInfo reads it (More Culling's
 # ModelManager_cullShapeMixin); an anonymous class of the mixin reaching its members (More Culling's sodium mixin's emitter)
 expect exhume-rack "ok    @ModifyArg@INVOKE +@Local rackmod\$pegged [lambda\$pegs\$0]: modifyArg(Rgct.call(\"net.minecraft.world.level.Rack\", \"box\", \"(Ljava/lang/String;I)Ljava/lang/String;\"), 0), locals by name"
@@ -1943,9 +1943,10 @@ expect opwgb-rack "[rackmod] rack hangs: coat@4 x8, pegs ASH3/3,ELM3/3"      # (
 expect opwgb-rack "[rackmod] no ledger: ClassNotFoundException"              # the shelf mod isn't there: its class neither
 expect opwgb-rack "[rackmod] the buttery says buttery, a Buttery with floor -1"   # (1.55) a mixin whose constructor only throws (Architectury's MixinLightningBolt)
 expect_not opwgb-rack "does more than give its fields"
+expect opwgb-rack "[rackmod] rack hook: hook(6.0,11.0)"                     # (1.55.1) a @ModifyArgs at a new (Third Person's at new Vec2)
 expect opwgb-rack "[rackmod] kin of buttery"                              # (1.55) an abstract method an interface below gives as a default
 expect_not opwgb-rack "from an interface it extends"
-expect opwgb-rack "[OPWGB] rackmod: 4 mixin(s) applied"
+expect opwgb-rack "[OPWGB] rackmod: 5 mixin(s) applied"
 # a mixin into a class of a mod that isn't here (1.44): Mixin's warning, as under Fabric (Loader 0.20.1, Mixin 0.17.5: a
 # config of a mod of Fabric Loader before 0.19.4), its accessor not grafted onto a class that isn't there; a @Pseudo one silent
 expect opwgb-rack "[OPWGB/WARN] @Mixin target test.shelf.Ledger was not found rack.mixins.json:LedgerMixin from mod rackmod"
@@ -1957,7 +1958,7 @@ rerun opwgb-rack
 expect_code opwgb-rack-ledger 0
 expect opwgb-rack-ledger "OPWGB: translating fabric-rack.jar"                # made again: a class it missed is here now
 expect opwgb-rack-ledger "[rackmod] ledger: ledger:3 (audited), entries 3"  # into the shelf mod's class, and its field read
-expect opwgb-rack-ledger "[OPWGB] rackmod: 7 mixin(s) applied"
+expect opwgb-rack-ledger "[OPWGB] rackmod: 8 mixin(s) applied"
 expect opwgb-rack-ledger "[rackmod] pseudo: the ledger counted"                   # the @Pseudo one, its target here
 expect_not opwgb-rack-ledger "was not found"
 rerun opwgb-rack
@@ -1986,7 +1987,7 @@ expect exhume-rack-strict "ok*   target [test/shelf/Ledger]: not here (another m
 # exhume of several jars, or a mods folder (1.44): a mixin into another mod's class is judged against that mod's
 out="$("${MIRACLE[@]}" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-rack.jar" "$T/fabric-shelf.jar" 2>&1)"; code=$?
 expect_code exhume-rack-shelf 0
-expect exhume-rack-shelf "7 mixin(s): 23 translate, 2 with a caveat, 0 not yet"
+expect exhume-rack-shelf "8 mixin(s): 24 translate, 2 with a caveat, 0 not yet"
 expect exhume-rack-shelf "ok    @Accessor getEntries [entries]: limb"
 expect exhume-rack-shelf "ok    @Inject@HEAD rackmod\$counted [total]: interceptHead"
 expect_not exhume-rack-shelf "not here"
@@ -1994,7 +1995,7 @@ rm -rf "$STRICT/mods" && mkdir -p "$STRICT/mods" && cp "$T/fabric-rack.jar" "$T/
 out="$("${MIRACLE[@]}" exhume --game "$ROOT/build/fake-minecraft.jar" "$STRICT/mods" 2>&1)"; code=$?
 expect exhume-mods-folder "rackmod 1.0.0 (fabric-rack.jar)"
 expect exhume-mods-folder "shelfmod 2.0.0 (fabric-shelf.jar)"
-expect exhume-mods-folder "7 mixin(s): 23 translate, 2 with a caveat, 0 not yet"
+expect exhume-mods-folder "8 mixin(s): 24 translate, 2 with a caveat, 0 not yet"
 
 # jar-in-jar: a Fabric mod carrying a Fabric mod and a plain library, let out as Fabric Loader would
 NEST="$ROOT/build/nest-src"
@@ -3097,6 +3098,7 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
         code=$?
         expect_code "pleats-selftest-$gv" 0
         expect "pleats-selftest-$gv" " 0 failed"
+        expect "pleats-selftest-$gv" "ok    mod packs (Fabric's ModResourcePackCreator): each a pack, opening to its files, always on"   # (1.55.1) REI reaches for it
         expect "pleats-selftest-$gv" "ok    biomes: the phases run additions, removals, replacements, post-processing"
         expect "pleats-selftest-$gv" "ok    biomes: spawns of a MISC entity are refused, as Fabric's"
         expect "pleats-selftest-$gv" "ok    biomes: a modification without a selector or a modifier is refused"

@@ -2784,8 +2784,14 @@ final class Mixins {
                             continue;
                         }
                         if (call.kind().equals("new")) {
-                            if (k.equals("condition") || k.equals("args")) {
+                            if (k.equals("condition")) {
                                 problem(m, what + ": at a new: not yet");
+                                continue;
+                            }
+                            if (k.equals("args") && call.desc().equals("?")) {
+                                // a @ModifyArgs at a new (since 1.55.1: Leawind's Third Person's at new Vec2(...)) goes as a
+                                // wrap of it, the Args its arguments; its Args don't say which constructor
+                                problem(m, what + ": which of " + dots(call.owner()) + "'s constructors? The handler's Args don't say");
                                 continue;
                             }
                             if (call.desc().equals("?")) {

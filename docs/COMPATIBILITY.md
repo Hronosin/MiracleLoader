@@ -74,6 +74,10 @@ Each checked on its own on a 26.4.1 client with the bench's mods (a world made, 
 | Inventory Profiles Next (and libIPN) | 2.3.9 (6.10.0) | 1.46 | With Fabric Language Kotlin: its sort buttons on a chest's screen, and its sort (the cursor over the chest) merging and ordering ten stacks into the same eight, slot for slot, as on Fabric; the screens the same pixel for pixel |
 | More Culling | 1.10.0-beta.1 | 1.46 | With Sodium and Cloth Config: leaves culled through Sodium (its `CHECK` mode), the faces the game draws counted the same as on Fabric, block by block, and the screenshots the same but for particles and clouds; its config written the same. It takes its own path, not Fabric API's renderer's: Indigo isn't here (Embroidery's Applique is the renderer), so it's told `fabric-renderer-api-v1` isn't loaded |
 | Mod Menu | 22.0.0-rc.3 | 1.47 | With Sodium, Zoomify, YACL and Fabric Language Kotlin: its screen opened and mods selected; every entry it makes (name, version, authors, credits, description, website, issues, source, license, links, badges, parent) the same as on Fabric for the mods both have, Fabric Language Kotlin's libraries under it; the details pane the same on screen. MiracleLoader's own mods listed too, from their `miracle.mod.toml` (description, contributors with roles, links, license, icon; a library badged). Fabric Loader's entry has no icon here |
+| Architectury | 23.3.6 | 1.55 | A mod written on its API (registries, its own registry, a creative tab, an entity with attributes, lifecycle, player and entity events, a loot table, a biome, a reload listener): every line the same as on Fabric |
+| Roughly Enough Items (with Cloth Config) | 26.4.827 | 1.55.1 | With Architectury: its overlay on the inventory, its 2008 entries, its plugins reloaded; its local recipes gather the mods' data packs |
+| Leawind's Third Person | 2.6.0 | 1.55.1 | With Architectury: the camera behind the player, and walking forward with its move impulse |
+| Custom Villager Trades | 26.26.3 | 1.55.1 | With Architectury: its config written; its own error on 26.4 (a file named after a `ResourceKey`) the same as on Fabric |
 
 Started and looked at, but not compared with Fabric:
 
@@ -96,11 +100,7 @@ OPWGB translates the whole mod, but something else stops it.
 
 What OPWGB says the mod needs, the biggest things first. `miracle exhume <jar>` says it for any mod.
 
-| Mod | Version | What it needs |
-|---|---|---|
-| Architectury | 23.3.4 | Data attachments, biome modifications, more events; a field target without its type |
-
-As `miracle exhume` read them against 26.4.1 with OPWGB 1.6.0 (their builds for 26.4).
+None of the mods checked, since 1.55.1 (Architectury was the last).
 
 Fabric API itself can go into `mods/` too (since 1.29.1): Embroidery stays the Fabric API mods get, and the modules it doesn't touch at all come from Fabric API's jar, translated like mods. With 0.170.0 on 26.4.1 that's convention tags, debug, serialization and sound; the others say what they wait for and are left out. The 16 above ran with it on 26.4.1, client and server.
 

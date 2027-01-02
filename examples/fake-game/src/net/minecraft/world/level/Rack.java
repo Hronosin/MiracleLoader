@@ -47,6 +47,12 @@ public class Rack extends Cupboard {
         }).collect(java.util.stream.Collectors.joining(","));
     }
 
+    /** A hook made of two values worked out here (KeyboardInput.tick's new Vec2). */
+    public String hang(float forward, float left) {
+        float lean = left * 2;
+        return new Hook(forward, lean).toString();
+    }
+
     static String box(String s, int n) {
         return s + "/" + n;
     }
