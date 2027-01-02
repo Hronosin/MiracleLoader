@@ -14,3 +14,4 @@ fabric-permission-api-v1
 fabric-data-attachment-api-v1
 fabric-creative-tab-api-v1
 fabric-menu-api-v1
+fabric-loot-api-v3

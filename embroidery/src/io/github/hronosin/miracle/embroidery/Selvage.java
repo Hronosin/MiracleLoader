@@ -4,6 +4,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientBlockEntityEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.CommonLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
@@ -229,10 +230,13 @@ public final class Selvage {
         ServerPlayerEvents.AFTER_RESPAWN.invoker().afterRespawn((ServerPlayer) oldPlayer, (ServerPlayer) newPlayer, (Boolean) alive);
     }
 
-    /** The second {@code isDeadOrDying()} of {@code hurtServer}: a player dies only if every listener lets them. */
+    /**
+     * The second {@code isDeadOrDying()} of {@code hurtServer}: an entity dies only if every
+     * listener lets it (a player's own listeners among them: ServerPlayerEvents listens here).
+     */
     static boolean dying(Object self, boolean dying, Object source, Object damage) {
-        if (dying && self instanceof ServerPlayer p) {
-            return ServerPlayerEvents.ALLOW_DEATH.invoker().allowDeath(p, (DamageSource) source, (Float) damage);
+        if (dying && self instanceof LivingEntity e) {
+            return ServerLivingEntityEvents.ALLOW_DEATH.invoker().allowDeath(e, (DamageSource) source, (Float) damage);
         }
         return dying;
     }

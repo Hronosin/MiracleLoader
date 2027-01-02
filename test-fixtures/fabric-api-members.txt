@@ -156,6 +156,150 @@ net/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup registerSelf([Lnet/minecraf
 net/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup static get(Lnet/minecraft/resources/Identifier;Ljava/lang/Class;Ljava/lang/Class;)Lnet/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup;
 net/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup$ItemApiProvider class
 net/fabricmc/fabric/api/lookup/v1/item/ItemApiLookup$ItemApiProvider find(Lnet/minecraft/world/item/ItemStack;Ljava/lang/Object;)Ljava/lang/Object;
+== fabric-biome-api-v1 20.2.11+d014d2f6ed (Fabric API 0.170.0+26.4.1)
+net/fabricmc/fabric/api/biome/v1/BiomeModification add(Lnet/fabricmc/fabric/api/biome/v1/ModificationPhase;Ljava/util/function/Predicate;Ljava/util/function/BiConsumer;)Lnet/fabricmc/fabric/api/biome/v1/BiomeModification;
+net/fabricmc/fabric/api/biome/v1/BiomeModification add(Lnet/fabricmc/fabric/api/biome/v1/ModificationPhase;Ljava/util/function/Predicate;Ljava/util/function/Consumer;)Lnet/fabricmc/fabric/api/biome/v1/BiomeModification;
+net/fabricmc/fabric/api/biome/v1/BiomeModification class
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext class
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext getAttributes()Lnet/fabricmc/fabric/api/biome/v1/BiomeModificationContext$AttributesContext;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext getEffects()Lnet/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext getGenerationSettings()Lnet/fabricmc/fabric/api/biome/v1/BiomeModificationContext$GenerationSettingsContext;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext getMobSpawnSettings()Lnet/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext getWeather()Lnet/fabricmc/fabric/api/biome/v1/BiomeModificationContext$WeatherContext;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$AttributesContext addAll(Lnet/minecraft/world/attribute/EnvironmentAttributeMap$Builder;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$AttributesContext addAll(Lnet/minecraft/world/attribute/EnvironmentAttributeMap;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$AttributesContext applyModifier(Lnet/minecraft/world/attribute/EnvironmentAttribute;Ljava/lang/Object;)Ljava/lang/Object;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$AttributesContext class
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$AttributesContext contains(Lnet/minecraft/world/attribute/EnvironmentAttribute;)Z
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$AttributesContext get(Lnet/minecraft/world/attribute/EnvironmentAttribute;)Lnet/minecraft/world/attribute/EnvironmentAttributeMap$Entry;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$AttributesContext getValue(Lnet/minecraft/world/attribute/EnvironmentAttribute;)Ljava/lang/Object;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$AttributesContext set(Lnet/minecraft/world/attribute/EnvironmentAttribute;Ljava/lang/Object;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$AttributesContext setModifier(Lnet/minecraft/world/attribute/EnvironmentAttribute;Lnet/minecraft/world/attribute/modifier/AttributeModifier;Ljava/lang/Object;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext class
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext clearDryFoliageColorOverride()V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext clearFoliageColorOverride()V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext clearGrassColorOverride()V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext getDryFoliageColorOverride()Ljava/util/Optional;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext getFoliageColorOverride()Ljava/util/Optional;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext getGrassColorModifier()Lnet/minecraft/world/level/biome/BiomeSpecialEffects$GrassColorModifier;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext getGrassColorOverride()Ljava/util/Optional;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext getWaterColor()I
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext setDryFoliageColorOverride(I)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext setDryFoliageColorOverride(Ljava/util/Optional;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext setDryFoliageColorOverride(Ljava/util/OptionalInt;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext setFogColor(I)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext setFoliageColorOverride(I)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext setFoliageColorOverride(Ljava/util/Optional;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext setFoliageColorOverride(Ljava/util/OptionalInt;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext setGrassColorModifier(Lnet/minecraft/world/level/biome/BiomeSpecialEffects$GrassColorModifier;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext setGrassColorOverride(I)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext setGrassColorOverride(Ljava/util/Optional;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext setGrassColorOverride(Ljava/util/OptionalInt;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext setMusicVolume(F)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext setSkyColor(I)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext setWaterColor(I)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$EffectsContext setWaterFogColor(I)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$GenerationSettingsContext addCarver(Lnet/minecraft/resources/ResourceKey;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$GenerationSettingsContext addFeature(Lnet/minecraft/world/level/levelgen/GenerationStep$Decoration;Lnet/minecraft/resources/ResourceKey;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$GenerationSettingsContext class
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$GenerationSettingsContext getCarvers()Ljava/util/List;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$GenerationSettingsContext getFeatures(Lnet/minecraft/world/level/levelgen/GenerationStep$Decoration;)Ljava/util/List;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$GenerationSettingsContext hasCarver(Lnet/minecraft/core/Holder;)Z
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$GenerationSettingsContext hasFeature(Lnet/minecraft/core/Holder;)Z
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$GenerationSettingsContext hasFeature(Lnet/minecraft/world/level/levelgen/GenerationStep$Decoration;Lnet/minecraft/core/Holder;)Z
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$GenerationSettingsContext removeCarver(Lnet/minecraft/resources/ResourceKey;)Z
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$GenerationSettingsContext removeFeature(Lnet/minecraft/resources/ResourceKey;)Z
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$GenerationSettingsContext removeFeature(Lnet/minecraft/world/level/levelgen/GenerationStep$Decoration;Lnet/minecraft/resources/ResourceKey;)Z
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext addMobCharge(Lnet/minecraft/world/entity/EntityType;DD)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext addSpawn(Lnet/minecraft/world/entity/EntityType;III)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext addSpawn(Lnet/minecraft/world/entity/EntityType;ILnet/minecraft/util/valueproviders/IntProvider;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext addSpawn(Lnet/minecraft/world/entity/MobCategory;Lnet/minecraft/world/level/biome/MobSpawnSettings$SpawnerData;I)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext class
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext clearMobCharge(Lnet/minecraft/world/entity/EntityType;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext clearSpawns()V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext clearSpawns(Lnet/minecraft/world/entity/MobCategory;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext getMobCategories()Ljava/util/Set;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext getMobCharge(Lnet/minecraft/world/entity/EntityType;)Lnet/minecraft/world/level/biome/MobSpawnSettings$MobSpawnCost;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext getMobCharges()Ljava/util/Map;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext getMobs()Ljava/util/Map;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext getMobs(Lnet/minecraft/world/entity/MobCategory;)Ljava/util/List;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext removeSpawns(Ljava/util/function/BiPredicate;)Z
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext removeSpawnsOfEntityType(Lnet/minecraft/world/entity/EntityType;)Z
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$MobSpawnSettingsContext setCreatureGenerationProbability(F)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$WeatherContext class
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$WeatherContext getDownfall()F
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$WeatherContext getTemperature()F
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$WeatherContext getTemperatureModifier()Lnet/minecraft/world/level/biome/Biome$TemperatureModifier;
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$WeatherContext hasPrecipitation()Z
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$WeatherContext setDownfall(F)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$WeatherContext setPrecipitation(Z)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$WeatherContext setTemperature(F)V
+net/fabricmc/fabric/api/biome/v1/BiomeModificationContext$WeatherContext setTemperatureModifier(Lnet/minecraft/world/level/biome/Biome$TemperatureModifier;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModifications class
+net/fabricmc/fabric/api/biome/v1/BiomeModifications static addCarver(Ljava/util/function/Predicate;Lnet/minecraft/resources/ResourceKey;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModifications static addFeature(Ljava/util/function/Predicate;Lnet/minecraft/world/level/levelgen/GenerationStep$Decoration;Lnet/minecraft/resources/ResourceKey;)V
+net/fabricmc/fabric/api/biome/v1/BiomeModifications static addSpawn(Ljava/util/function/Predicate;Lnet/minecraft/world/entity/MobCategory;Lnet/minecraft/world/entity/EntityType;III)V
+net/fabricmc/fabric/api/biome/v1/BiomeModifications static create(Lnet/minecraft/resources/Identifier;)Lnet/fabricmc/fabric/api/biome/v1/BiomeModification;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectionContext canGenerateIn(Lnet/minecraft/resources/ResourceKey;)Z
+net/fabricmc/fabric/api/biome/v1/BiomeSelectionContext class
+net/fabricmc/fabric/api/biome/v1/BiomeSelectionContext getBiome()Lnet/minecraft/world/level/biome/Biome;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectionContext getBiomeHolder()Lnet/minecraft/core/Holder;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectionContext getBiomeKey()Lnet/minecraft/resources/ResourceKey;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectionContext getFeatureKey(Lnet/minecraft/world/level/levelgen/feature/Feature;)Ljava/util/Optional;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectionContext getPlacedFeatureKey(Lnet/minecraft/world/level/levelgen/placement/PlacedFeature;)Ljava/util/Optional;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectionContext getRegistryAccess()Lnet/minecraft/core/RegistryAccess;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectionContext getStructureKey(Lnet/minecraft/world/level/levelgen/structure/Structure;)Ljava/util/Optional;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectionContext hasFeature(Lnet/minecraft/resources/ResourceKey;)Z
+net/fabricmc/fabric/api/biome/v1/BiomeSelectionContext hasPlacedFeature(Lnet/minecraft/resources/ResourceKey;)Z
+net/fabricmc/fabric/api/biome/v1/BiomeSelectionContext hasTag(Lnet/minecraft/tags/TagKey;)Z
+net/fabricmc/fabric/api/biome/v1/BiomeSelectionContext validForStructure(Lnet/minecraft/resources/ResourceKey;)Z
+net/fabricmc/fabric/api/biome/v1/BiomeSelectors class
+net/fabricmc/fabric/api/biome/v1/BiomeSelectors static all()Ljava/util/function/Predicate;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectors static excludeByKey(Ljava/util/Collection;)Ljava/util/function/Predicate;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectors static excludeByKey([Lnet/minecraft/resources/ResourceKey;)Ljava/util/function/Predicate;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectors static foundInOverworld()Ljava/util/function/Predicate;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectors static foundInTheEnd()Ljava/util/function/Predicate;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectors static foundInTheNether()Ljava/util/function/Predicate;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectors static includeByKey(Ljava/util/Collection;)Ljava/util/function/Predicate;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectors static includeByKey([Lnet/minecraft/resources/ResourceKey;)Ljava/util/function/Predicate;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectors static spawnsOneOf(Ljava/util/Set;)Ljava/util/function/Predicate;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectors static spawnsOneOf([Lnet/minecraft/world/entity/EntityType;)Ljava/util/function/Predicate;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectors static tag(Lnet/minecraft/tags/TagKey;)Ljava/util/function/Predicate;
+net/fabricmc/fabric/api/biome/v1/BiomeSelectors static vanilla()Ljava/util/function/Predicate;
+net/fabricmc/fabric/api/biome/v1/ModificationPhase class
+net/fabricmc/fabric/api/biome/v1/ModificationPhase static field ADDITIONS Lnet/fabricmc/fabric/api/biome/v1/ModificationPhase;
+net/fabricmc/fabric/api/biome/v1/ModificationPhase static field POST_PROCESSING Lnet/fabricmc/fabric/api/biome/v1/ModificationPhase;
+net/fabricmc/fabric/api/biome/v1/ModificationPhase static field REMOVALS Lnet/fabricmc/fabric/api/biome/v1/ModificationPhase;
+net/fabricmc/fabric/api/biome/v1/ModificationPhase static field REPLACEMENTS Lnet/fabricmc/fabric/api/biome/v1/ModificationPhase;
+net/fabricmc/fabric/api/biome/v1/ModificationPhase static valueOf(Ljava/lang/String;)Lnet/fabricmc/fabric/api/biome/v1/ModificationPhase;
+net/fabricmc/fabric/api/biome/v1/ModificationPhase static values()[Lnet/fabricmc/fabric/api/biome/v1/ModificationPhase;
+net/fabricmc/fabric/api/biome/v1/NetherBiomes class
+net/fabricmc/fabric/api/biome/v1/NetherBiomes static addNetherBiome(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/world/level/biome/Climate$ParameterPoint;)V
+net/fabricmc/fabric/api/biome/v1/NetherBiomes static addNetherBiome(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/world/level/biome/Climate$TargetPoint;)V
+net/fabricmc/fabric/api/biome/v1/NetherBiomes static canGenerateInNether(Lnet/minecraft/resources/ResourceKey;)Z
+net/fabricmc/fabric/api/biome/v1/TheEndBiomes class
+net/fabricmc/fabric/api/biome/v1/TheEndBiomes static addBarrensBiome(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/resources/ResourceKey;D)V
+net/fabricmc/fabric/api/biome/v1/TheEndBiomes static addHighlandsBiome(Lnet/minecraft/resources/ResourceKey;D)V
+net/fabricmc/fabric/api/biome/v1/TheEndBiomes static addMainIslandBiome(Lnet/minecraft/resources/ResourceKey;D)V
+net/fabricmc/fabric/api/biome/v1/TheEndBiomes static addMidlandsBiome(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/resources/ResourceKey;D)V
+net/fabricmc/fabric/api/biome/v1/TheEndBiomes static addSmallIslandsBiome(Lnet/minecraft/resources/ResourceKey;D)V
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifier class
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifier codec()Lcom/mojang/serialization/MapCodec;
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifier getPhase()Lnet/fabricmc/fabric/api/biome/v1/ModificationPhase;
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifier matches(Lnet/fabricmc/fabric/api/biome/v1/BiomeSelectionContext;)Z
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifier modify(Lnet/fabricmc/fabric/api/biome/v1/BiomeSelectionContext;Lnet/fabricmc/fabric/api/biome/v1/BiomeModificationContext;)V
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifier static field CODEC Lcom/mojang/serialization/Codec;
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifiers class
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifiers static addCarvers(Lnet/minecraft/core/HolderSet;Lnet/minecraft/core/HolderSet;)Lnet/fabricmc/fabric/api/biome/v1/data/BiomeModifier;
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifiers static addFeatures(Lnet/minecraft/core/HolderSet;Lnet/minecraft/core/HolderSet;Lnet/minecraft/world/level/levelgen/GenerationStep$Decoration;)Lnet/fabricmc/fabric/api/biome/v1/data/BiomeModifier;
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifiers static addSpawns(Lnet/minecraft/core/HolderSet;Ljava/util/List;)Lnet/fabricmc/fabric/api/biome/v1/data/BiomeModifier;
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifiers static field REGISTRY_KEY Lnet/minecraft/resources/ResourceKey;
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifiers static none()Lnet/fabricmc/fabric/api/biome/v1/data/BiomeModifier;
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifiers static registerType(Lnet/minecraft/resources/Identifier;Lcom/mojang/serialization/MapCodec;)Lcom/mojang/serialization/MapCodec;
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifiers static removeCarvers(Lnet/minecraft/core/HolderSet;Lnet/minecraft/core/HolderSet;)Lnet/fabricmc/fabric/api/biome/v1/data/BiomeModifier;
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifiers static removeFeatures(Lnet/minecraft/core/HolderSet;Lnet/minecraft/core/HolderSet;Ljava/util/List;)Lnet/fabricmc/fabric/api/biome/v1/data/BiomeModifier;
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifiers static removeSpawns(Lnet/minecraft/core/HolderSet;Lnet/minecraft/core/HolderSet;)Lnet/fabricmc/fabric/api/biome/v1/data/BiomeModifier;
+net/fabricmc/fabric/api/biome/v1/data/BiomeModifiers static setAttributes(Lnet/minecraft/core/HolderSet;Lnet/minecraft/world/attribute/EnvironmentAttributeMap;)Lnet/fabricmc/fabric/api/biome/v1/data/BiomeModifier;
 == fabric-block-api-v1 3.2.1+d014d2f6ed (Fabric API 0.170.0+26.4.1)
 net/fabricmc/fabric/api/block/v1/BlockFunctionalityTags class
 net/fabricmc/fabric/api/block/v1/BlockFunctionalityTags static field CAN_CLIMB_TRAPDOOR_ABOVE Lnet/minecraft/tags/TagKey;
@@ -1541,6 +1685,43 @@ net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$StartLevelTick class
 net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$StartLevelTick onStartTick(Lnet/minecraft/server/level/ServerLevel;)V
 net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$StartTick class
 net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$StartTick onStartTick(Lnet/minecraft/server/MinecraftServer;)V
+== fabric-loot-api-v3 4.0.20+d014d2f6ed (Fabric API 0.170.0+26.4.1)
+net/fabricmc/fabric/api/loot/v3/FabricLootPoolBuilder add(Ljava/util/Collection;)Lnet/minecraft/world/level/storage/loot/LootPool$Builder;
+net/fabricmc/fabric/api/loot/v3/FabricLootPoolBuilder add(Lnet/minecraft/world/level/storage/loot/entries/LootPoolEntryContainer;)Lnet/minecraft/world/level/storage/loot/LootPool$Builder;
+net/fabricmc/fabric/api/loot/v3/FabricLootPoolBuilder apply(Ljava/util/Collection;)Lnet/minecraft/world/level/storage/loot/LootPool$Builder;
+net/fabricmc/fabric/api/loot/v3/FabricLootPoolBuilder apply(Lnet/minecraft/world/level/storage/loot/functions/LootItemFunction;)Lnet/minecraft/world/level/storage/loot/LootPool$Builder;
+net/fabricmc/fabric/api/loot/v3/FabricLootPoolBuilder class
+net/fabricmc/fabric/api/loot/v3/FabricLootPoolBuilder static copyOf(Lnet/minecraft/world/level/storage/loot/LootPool;)Lnet/minecraft/world/level/storage/loot/LootPool$Builder;
+net/fabricmc/fabric/api/loot/v3/FabricLootPoolBuilder when(Ljava/util/Collection;)Lnet/minecraft/world/level/storage/loot/LootPool$Builder;
+net/fabricmc/fabric/api/loot/v3/FabricLootPoolBuilder when(Lnet/minecraft/world/level/storage/loot/predicates/LootItemCondition;)Lnet/minecraft/world/level/storage/loot/LootPool$Builder;
+net/fabricmc/fabric/api/loot/v3/FabricLootTableBuilder apply(Ljava/util/Collection;)Lnet/minecraft/world/level/storage/loot/LootTable$Builder;
+net/fabricmc/fabric/api/loot/v3/FabricLootTableBuilder apply(Lnet/minecraft/world/level/storage/loot/functions/LootItemFunction;)Lnet/minecraft/world/level/storage/loot/LootTable$Builder;
+net/fabricmc/fabric/api/loot/v3/FabricLootTableBuilder class
+net/fabricmc/fabric/api/loot/v3/FabricLootTableBuilder modifyPools(Ljava/util/function/Consumer;)Lnet/minecraft/world/level/storage/loot/LootTable$Builder;
+net/fabricmc/fabric/api/loot/v3/FabricLootTableBuilder pool(Lnet/minecraft/world/level/storage/loot/LootPool;)Lnet/minecraft/world/level/storage/loot/LootTable$Builder;
+net/fabricmc/fabric/api/loot/v3/FabricLootTableBuilder pools(Ljava/util/Collection;)Lnet/minecraft/world/level/storage/loot/LootTable$Builder;
+net/fabricmc/fabric/api/loot/v3/FabricLootTableBuilder static copyOf(Lnet/minecraft/world/level/storage/loot/LootTable;)Lnet/minecraft/world/level/storage/loot/LootTable$Builder;
+net/fabricmc/fabric/api/loot/v3/LootTableEvents class
+net/fabricmc/fabric/api/loot/v3/LootTableEvents static field ALL_LOADED Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/loot/v3/LootTableEvents static field MODIFY Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/loot/v3/LootTableEvents static field MODIFY_DROPS Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/loot/v3/LootTableEvents static field REPLACE Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/loot/v3/LootTableEvents$Loaded class
+net/fabricmc/fabric/api/loot/v3/LootTableEvents$Loaded onLootTablesLoaded(Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/core/Registry;)V
+net/fabricmc/fabric/api/loot/v3/LootTableEvents$Modify class
+net/fabricmc/fabric/api/loot/v3/LootTableEvents$Modify modifyLootTable(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/world/level/storage/loot/LootTable$Builder;Lnet/fabricmc/fabric/api/loot/v3/LootTableSource;Lnet/minecraft/core/HolderLookup$Provider;)V
+net/fabricmc/fabric/api/loot/v3/LootTableEvents$ModifyDrops class
+net/fabricmc/fabric/api/loot/v3/LootTableEvents$ModifyDrops modifyLootTableDrops(Lnet/minecraft/core/Holder;Lnet/minecraft/world/level/storage/loot/LootContext;Ljava/util/List;)V
+net/fabricmc/fabric/api/loot/v3/LootTableEvents$Replace class
+net/fabricmc/fabric/api/loot/v3/LootTableEvents$Replace replaceLootTable(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/world/level/storage/loot/LootTable;Lnet/fabricmc/fabric/api/loot/v3/LootTableSource;Lnet/minecraft/core/HolderLookup$Provider;)Lnet/minecraft/world/level/storage/loot/LootTable;
+net/fabricmc/fabric/api/loot/v3/LootTableSource class
+net/fabricmc/fabric/api/loot/v3/LootTableSource isBuiltin()Z
+net/fabricmc/fabric/api/loot/v3/LootTableSource static field DATA_PACK Lnet/fabricmc/fabric/api/loot/v3/LootTableSource;
+net/fabricmc/fabric/api/loot/v3/LootTableSource static field MOD Lnet/fabricmc/fabric/api/loot/v3/LootTableSource;
+net/fabricmc/fabric/api/loot/v3/LootTableSource static field REPLACED Lnet/fabricmc/fabric/api/loot/v3/LootTableSource;
+net/fabricmc/fabric/api/loot/v3/LootTableSource static field VANILLA Lnet/fabricmc/fabric/api/loot/v3/LootTableSource;
+net/fabricmc/fabric/api/loot/v3/LootTableSource static valueOf(Ljava/lang/String;)Lnet/fabricmc/fabric/api/loot/v3/LootTableSource;
+net/fabricmc/fabric/api/loot/v3/LootTableSource static values()[Lnet/fabricmc/fabric/api/loot/v3/LootTableSource;
 == fabric-menu-api-v1 2.0.50+d014d2f6ed (Fabric API 0.170.0+26.4.1)
 net/fabricmc/fabric/api/menu/v1/ExtendedMenuProvider class
 net/fabricmc/fabric/api/menu/v1/ExtendedMenuProvider getScreenOpeningData(Lnet/minecraft/server/level/ServerPlayer;)Ljava/lang/Object;
@@ -2070,6 +2251,80 @@ net/fabricmc/fabric/api/networking/v1/context/PacketContext$Key class
 net/fabricmc/fabric/api/networking/v1/context/PacketContext$ReadKey class
 net/fabricmc/fabric/api/networking/v1/context/PacketContextProvider class
 net/fabricmc/fabric/api/networking/v1/context/PacketContextProvider getPacketContext()Lnet/fabricmc/fabric/api/networking/v1/context/PacketContext;
+== fabric-object-builder-api-v1 25.0.20+d014d2f6ed (Fabric API 0.170.0+26.4.1)
+net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityType addValidBlock(Lnet/minecraft/world/level/block/Block;)V
+net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityType class
+net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder addBlock(Lnet/minecraft/world/level/block/Block;)Lnet/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder addBlocks(Ljava/util/Collection;)Lnet/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder addBlocks([Lnet/minecraft/world/level/block/Block;)Lnet/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder build()Lnet/minecraft/world/level/block/entity/BlockEntityType;
+net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder build(Lcom/mojang/datafixers/types/Type;)Lnet/minecraft/world/level/block/entity/BlockEntityType;
+net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder canPotentiallyExecuteCommands(Z)Lnet/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder class
+net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder static create(Lnet/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder$Factory;[Lnet/minecraft/world/level/block/Block;)Lnet/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder$Factory class
+net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder$Factory create(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/world/level/block/entity/BlockEntity;
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder <init>()V
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder blockSoundSet(Lnet/minecraft/resources/ResourceKey;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder build()Lnet/minecraft/world/level/block/state/properties/BlockSetType;
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder buttonActivatedByArrows(Z)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder buttonClickOffSound(Lnet/minecraft/sounds/SoundEvent;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder buttonClickOnSound(Lnet/minecraft/sounds/SoundEvent;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder class
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder doorCloseSound(Lnet/minecraft/sounds/SoundEvent;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder doorOpenSound(Lnet/minecraft/sounds/SoundEvent;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder openableByHand(Z)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder openableByWindCharge(Z)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder pressurePlateActivationRule(Lnet/minecraft/world/level/block/state/properties/BlockSetType$PressurePlateSensitivity;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder pressurePlateClickOffSound(Lnet/minecraft/sounds/SoundEvent;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder pressurePlateClickOnSound(Lnet/minecraft/sounds/SoundEvent;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder static copyOf(Lnet/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder static copyOf(Lnet/minecraft/world/level/block/state/properties/BlockSetType;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder trapdoorCloseSound(Lnet/minecraft/sounds/SoundEvent;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder trapdoorOpenSound(Lnet/minecraft/sounds/SoundEvent;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/BlockSetTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/WoodTypeBuilder <init>()V
+net/fabricmc/fabric/api/object/builder/v1/block/type/WoodTypeBuilder blockSoundSet(Lnet/minecraft/resources/ResourceKey;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/WoodTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/WoodTypeBuilder build(Lnet/minecraft/resources/Identifier;Lnet/minecraft/world/level/block/state/properties/BlockSetType;)Lnet/minecraft/world/level/block/state/properties/WoodType;
+net/fabricmc/fabric/api/object/builder/v1/block/type/WoodTypeBuilder class
+net/fabricmc/fabric/api/object/builder/v1/block/type/WoodTypeBuilder fenceGateCloseSound(Lnet/minecraft/sounds/SoundEvent;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/WoodTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/WoodTypeBuilder fenceGateOpenSound(Lnet/minecraft/sounds/SoundEvent;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/WoodTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/WoodTypeBuilder hangingSignBlockSoundSet(Lnet/minecraft/resources/ResourceKey;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/WoodTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/WoodTypeBuilder static copyOf(Lnet/fabricmc/fabric/api/object/builder/v1/block/type/WoodTypeBuilder;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/WoodTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/block/type/WoodTypeBuilder static copyOf(Lnet/minecraft/world/level/block/state/properties/WoodType;)Lnet/fabricmc/fabric/api/object/builder/v1/block/type/WoodTypeBuilder;
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry class
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry static field MODIFY Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry static register(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;)V
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry static register(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier;)V
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry$ModifyConsumer accept(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;)V
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry$ModifyConsumer class
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry$ModifyContext class
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry$ModifyContext modify(Ljava/util/Collection;Lnet/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry$ModifyConsumer;)V
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry$ModifyContext modify(Ljava/util/function/Predicate;Lnet/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry$ModifyConsumer;)V
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry$ModifyContext modify(Lnet/minecraft/world/entity/EntityType;Lnet/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry$ModifyConsumer;)V
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry$ModifyContext modifyAll(Lnet/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry$ModifyConsumer;)V
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry$ModifyDefaultAttribute class
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry$ModifyDefaultAttribute modify(Lnet/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry$ModifyContext;)V
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityDataRegistry class
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityDataRegistry static get(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/network/syncher/EntityDataSerializer;
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityDataRegistry static getId(Lnet/minecraft/network/syncher/EntityDataSerializer;)Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityDataRegistry static register(Lnet/minecraft/resources/Identifier;Lnet/minecraft/network/syncher/EntityDataSerializer;)V
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType class
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder alwaysUpdateVelocity(Z)Lnet/minecraft/world/entity/EntityType$Builder;
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder canPotentiallyExecuteCommands(Z)Lnet/minecraft/world/entity/EntityType$Builder;
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder class
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder static createLiving(Lnet/minecraft/world/entity/EntityType$EntityFactory;Lnet/minecraft/world/entity/MobCategory;Ljava/util/function/UnaryOperator;)Lnet/minecraft/world/entity/EntityType$Builder;
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder static createMob(Lnet/minecraft/world/entity/EntityType$EntityFactory;Lnet/minecraft/world/entity/MobCategory;Ljava/util/function/UnaryOperator;)Lnet/minecraft/world/entity/EntityType$Builder;
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder$Living class
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder$Living defaultAttributes(Ljava/util/function/Supplier;)Lnet/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder$Living;
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder$Mob class
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder$Mob defaultAttributes(Ljava/util/function/Supplier;)Lnet/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder$Living;
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder$Mob defaultAttributes(Ljava/util/function/Supplier;)Lnet/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder$Mob;
+net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder$Mob spawnPlacement(Lnet/minecraft/world/entity/SpawnPlacementType;Lnet/minecraft/world/level/levelgen/Heightmap$Types;Lnet/minecraft/world/entity/SpawnPlacements$SpawnPredicate;)Lnet/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder$Mob;
+net/fabricmc/fabric/api/object/builder/v1/entity/MinecartComparatorLogic class
+net/fabricmc/fabric/api/object/builder/v1/entity/MinecartComparatorLogic getComparatorValue(Lnet/minecraft/world/entity/vehicle/minecart/AbstractMinecart;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)I
+net/fabricmc/fabric/api/object/builder/v1/entity/MinecartComparatorLogicRegistry class
+net/fabricmc/fabric/api/object/builder/v1/entity/MinecartComparatorLogicRegistry static getCustomComparatorLogic(Lnet/minecraft/world/entity/EntityType;)Lnet/fabricmc/fabric/api/object/builder/v1/entity/MinecartComparatorLogic;
+net/fabricmc/fabric/api/object/builder/v1/entity/MinecartComparatorLogicRegistry static register(Lnet/minecraft/world/entity/EntityType;Lnet/fabricmc/fabric/api/object/builder/v1/entity/MinecartComparatorLogic;)V
 == fabric-particles-v1 5.0.43+d014d2f6ed (Fabric API 0.170.0+26.4.1)
 net/fabricmc/fabric/api/client/particle/v1/FabricSpriteSet class
 net/fabricmc/fabric/api/client/particle/v1/FabricSpriteSet getAtlas()Lnet/minecraft/client/renderer/texture/TextureAtlas;
@@ -2215,6 +2470,66 @@ net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes getFirstMatch(Lnet/mi
 net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes getFirstMatch(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/item/crafting/RecipeInput;Lnet/minecraft/world/level/Level;Lnet/minecraft/resources/ResourceKey;)Ljava/util/Optional;
 net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes getFirstMatch(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/item/crafting/RecipeInput;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/crafting/RecipeHolder;)Ljava/util/Optional;
 net/fabricmc/fabric/api/recipe/v1/sync/SynchronizedRecipes recipes()Ljava/util/Collection;
+== fabric-registry-sync-v0 8.1.16+d014d2f6ed (Fabric API 0.170.0+26.4.1)
+net/fabricmc/fabric/api/client/registry/v0/FabricClientRegistryBuilder attribute(Lnet/fabricmc/fabric/api/event/registry/RegistryAttribute;)Lnet/fabricmc/fabric/api/client/registry/v0/FabricClientRegistryBuilder;
+net/fabricmc/fabric/api/client/registry/v0/FabricClientRegistryBuilder buildAndRegister()Lnet/minecraft/core/WritableRegistry;
+net/fabricmc/fabric/api/client/registry/v0/FabricClientRegistryBuilder class
+net/fabricmc/fabric/api/client/registry/v0/FabricClientRegistryBuilder static create(Lnet/minecraft/resources/ResourceKey;)Lnet/fabricmc/fabric/api/client/registry/v0/FabricClientRegistryBuilder;
+net/fabricmc/fabric/api/client/registry/v0/FabricClientRegistryBuilder static createDefaulted(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/resources/Identifier;)Lnet/fabricmc/fabric/api/client/registry/v0/FabricClientRegistryBuilder;
+net/fabricmc/fabric/api/client/registry/v0/FabricClientRegistryBuilder static from(Lnet/minecraft/core/WritableRegistry;)Lnet/fabricmc/fabric/api/client/registry/v0/FabricClientRegistryBuilder;
+net/fabricmc/fabric/api/event/registry/DynamicRegistries class
+net/fabricmc/fabric/api/event/registry/DynamicRegistries static getAllDynamicRegistries()Ljava/util/List;
+net/fabricmc/fabric/api/event/registry/DynamicRegistries static getReloadableRegistries()Ljava/util/List;
+net/fabricmc/fabric/api/event/registry/DynamicRegistries static getWorldRegistries()Ljava/util/List;
+net/fabricmc/fabric/api/event/registry/DynamicRegistries static register(Lnet/minecraft/resources/ResourceKey;Lcom/mojang/serialization/Codec;)V
+net/fabricmc/fabric/api/event/registry/DynamicRegistries static registerReloadable(Lnet/minecraft/resources/ResourceKey;Lcom/mojang/serialization/Codec;)V
+net/fabricmc/fabric/api/event/registry/DynamicRegistries static registerSynced(Lnet/minecraft/resources/ResourceKey;Lcom/mojang/serialization/Codec;Lcom/mojang/serialization/Codec;[Lnet/fabricmc/fabric/api/event/registry/DynamicRegistries$SyncOption;)V
+net/fabricmc/fabric/api/event/registry/DynamicRegistries static registerSynced(Lnet/minecraft/resources/ResourceKey;Lcom/mojang/serialization/Codec;[Lnet/fabricmc/fabric/api/event/registry/DynamicRegistries$SyncOption;)V
+net/fabricmc/fabric/api/event/registry/DynamicRegistries$SyncOption class
+net/fabricmc/fabric/api/event/registry/DynamicRegistries$SyncOption static field SKIP_WHEN_EMPTY Lnet/fabricmc/fabric/api/event/registry/DynamicRegistries$SyncOption;
+net/fabricmc/fabric/api/event/registry/DynamicRegistries$SyncOption static valueOf(Ljava/lang/String;)Lnet/fabricmc/fabric/api/event/registry/DynamicRegistries$SyncOption;
+net/fabricmc/fabric/api/event/registry/DynamicRegistries$SyncOption static values()[Lnet/fabricmc/fabric/api/event/registry/DynamicRegistries$SyncOption;
+net/fabricmc/fabric/api/event/registry/DynamicRegistrySetupCallback class
+net/fabricmc/fabric/api/event/registry/DynamicRegistrySetupCallback onRegistrySetup(Lnet/fabricmc/fabric/api/event/registry/DynamicRegistryView;)V
+net/fabricmc/fabric/api/event/registry/DynamicRegistrySetupCallback static field EVENT Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/event/registry/DynamicRegistryView asRegistryAccess()Lnet/minecraft/core/RegistryAccess;
+net/fabricmc/fabric/api/event/registry/DynamicRegistryView class
+net/fabricmc/fabric/api/event/registry/DynamicRegistryView getOptional(Lnet/minecraft/resources/ResourceKey;)Ljava/util/Optional;
+net/fabricmc/fabric/api/event/registry/DynamicRegistryView registerEntryAdded(Lnet/minecraft/resources/ResourceKey;Lnet/fabricmc/fabric/api/event/registry/RegistryEntryAddedCallback;)V
+net/fabricmc/fabric/api/event/registry/DynamicRegistryView stream()Ljava/util/stream/Stream;
+net/fabricmc/fabric/api/event/registry/FabricRegistry addAlias(Lnet/minecraft/resources/Identifier;Lnet/minecraft/resources/Identifier;)V
+net/fabricmc/fabric/api/event/registry/FabricRegistry class
+net/fabricmc/fabric/api/event/registry/FabricRegistryBuilder attribute(Lnet/fabricmc/fabric/api/event/registry/RegistryAttribute;)Lnet/fabricmc/fabric/api/event/registry/FabricRegistryBuilder;
+net/fabricmc/fabric/api/event/registry/FabricRegistryBuilder buildAndRegister()Lnet/minecraft/core/WritableRegistry;
+net/fabricmc/fabric/api/event/registry/FabricRegistryBuilder class
+net/fabricmc/fabric/api/event/registry/FabricRegistryBuilder static create(Ljava/lang/Class;Lnet/minecraft/resources/Identifier;)Lnet/fabricmc/fabric/api/event/registry/FabricRegistryBuilder;
+net/fabricmc/fabric/api/event/registry/FabricRegistryBuilder static create(Lnet/minecraft/resources/ResourceKey;)Lnet/fabricmc/fabric/api/event/registry/FabricRegistryBuilder;
+net/fabricmc/fabric/api/event/registry/FabricRegistryBuilder static createDefaulted(Ljava/lang/Class;Lnet/minecraft/resources/Identifier;Lnet/minecraft/resources/Identifier;)Lnet/fabricmc/fabric/api/event/registry/FabricRegistryBuilder;
+net/fabricmc/fabric/api/event/registry/FabricRegistryBuilder static createDefaulted(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/resources/Identifier;)Lnet/fabricmc/fabric/api/event/registry/FabricRegistryBuilder;
+net/fabricmc/fabric/api/event/registry/FabricRegistryBuilder static from(Lnet/minecraft/core/WritableRegistry;)Lnet/fabricmc/fabric/api/event/registry/FabricRegistryBuilder;
+net/fabricmc/fabric/api/event/registry/RegistryAttribute class
+net/fabricmc/fabric/api/event/registry/RegistryAttribute static field MODDED Lnet/fabricmc/fabric/api/event/registry/RegistryAttribute;
+net/fabricmc/fabric/api/event/registry/RegistryAttribute static field OPTIONAL Lnet/fabricmc/fabric/api/event/registry/RegistryAttribute;
+net/fabricmc/fabric/api/event/registry/RegistryAttribute static field SAVE_DATA_VALIDATED Lnet/fabricmc/fabric/api/event/registry/RegistryAttribute;
+net/fabricmc/fabric/api/event/registry/RegistryAttribute static field SYNCED Lnet/fabricmc/fabric/api/event/registry/RegistryAttribute;
+net/fabricmc/fabric/api/event/registry/RegistryAttribute static valueOf(Ljava/lang/String;)Lnet/fabricmc/fabric/api/event/registry/RegistryAttribute;
+net/fabricmc/fabric/api/event/registry/RegistryAttribute static values()[Lnet/fabricmc/fabric/api/event/registry/RegistryAttribute;
+net/fabricmc/fabric/api/event/registry/RegistryAttributeHolder addAttribute(Lnet/fabricmc/fabric/api/event/registry/RegistryAttribute;)Lnet/fabricmc/fabric/api/event/registry/RegistryAttributeHolder;
+net/fabricmc/fabric/api/event/registry/RegistryAttributeHolder class
+net/fabricmc/fabric/api/event/registry/RegistryAttributeHolder hasAttribute(Lnet/fabricmc/fabric/api/event/registry/RegistryAttribute;)Z
+net/fabricmc/fabric/api/event/registry/RegistryAttributeHolder static get(Lnet/minecraft/core/Registry;)Lnet/fabricmc/fabric/api/event/registry/RegistryAttributeHolder;
+net/fabricmc/fabric/api/event/registry/RegistryAttributeHolder static get(Lnet/minecraft/resources/ResourceKey;)Lnet/fabricmc/fabric/api/event/registry/RegistryAttributeHolder;
+net/fabricmc/fabric/api/event/registry/RegistryEntryAddedCallback class
+net/fabricmc/fabric/api/event/registry/RegistryEntryAddedCallback onEntryAdded(ILnet/minecraft/resources/Identifier;Ljava/lang/Object;)V
+net/fabricmc/fabric/api/event/registry/RegistryEntryAddedCallback static allEntries(Lnet/minecraft/core/Registry;Ljava/util/function/Consumer;)V
+net/fabricmc/fabric/api/event/registry/RegistryEntryAddedCallback static event(Lnet/minecraft/core/Registry;)Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/event/registry/RegistryIdRemapCallback class
+net/fabricmc/fabric/api/event/registry/RegistryIdRemapCallback onRemap(Lnet/fabricmc/fabric/api/event/registry/RegistryIdRemapCallback$RemapState;)V
+net/fabricmc/fabric/api/event/registry/RegistryIdRemapCallback static event(Lnet/minecraft/core/Registry;)Lnet/fabricmc/fabric/api/event/Event;
+net/fabricmc/fabric/api/event/registry/RegistryIdRemapCallback$RemapState class
+net/fabricmc/fabric/api/event/registry/RegistryIdRemapCallback$RemapState getIdFromNew(I)Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/event/registry/RegistryIdRemapCallback$RemapState getIdFromOld(I)Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/event/registry/RegistryIdRemapCallback$RemapState getRawIdChangeMap()Lit/unimi/dsi/fastutil/ints/Int2IntMap;
 == fabric-renderer-api-v1 18.0.5+d014d2f6ed (Fabric API 0.170.0+26.4.1)
 net/fabricmc/fabric/api/client/renderer/v1/Renderer altModelBlockRenderer(ZZLnet/minecraft/client/color/block/BlockColors;)Lnet/fabricmc/fabric/api/client/renderer/v1/render/AltModelBlockRenderer;
 net/fabricmc/fabric/api/client/renderer/v1/Renderer class
@@ -2812,6 +3127,42 @@ net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static registr
 net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static registryContains([Lnet/minecraft/resources/ResourceKey;)Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
 net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static tagsPopulated(Lnet/minecraft/resources/ResourceKey;[Lnet/minecraft/tags/TagKey;)Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
 net/fabricmc/fabric/api/resource/conditions/v1/ResourceConditions static tagsPopulated([Lnet/minecraft/tags/TagKey;)Lnet/fabricmc/fabric/api/resource/conditions/v1/ResourceCondition;
+== fabric-resource-loader-v0 3.3.37+4fc5413fed (Fabric API 0.170.0+26.4.1)
+net/fabricmc/fabric/api/resource/IdentifiableResourceReloadListener class
+net/fabricmc/fabric/api/resource/IdentifiableResourceReloadListener getFabricDependencies()Ljava/util/Collection;
+net/fabricmc/fabric/api/resource/IdentifiableResourceReloadListener getFabricId()Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/resource/ModResourcePack class
+net/fabricmc/fabric/api/resource/ModResourcePack createOverlay(Ljava/lang/String;)Lnet/fabricmc/fabric/api/resource/ModResourcePack;
+net/fabricmc/fabric/api/resource/ModResourcePack createOverlay(Ljava/lang/String;)Lnet/fabricmc/fabric/api/resource/v1/pack/ModPackResources;
+net/fabricmc/fabric/api/resource/ModResourcePack getFabricModMetadata()Lnet/fabricmc/loader/api/metadata/ModMetadata;
+net/fabricmc/fabric/api/resource/ResourceManagerHelper addReloadListener(Lnet/fabricmc/fabric/api/resource/IdentifiableResourceReloadListener;)V
+net/fabricmc/fabric/api/resource/ResourceManagerHelper class
+net/fabricmc/fabric/api/resource/ResourceManagerHelper registerReloadListener(Lnet/fabricmc/fabric/api/resource/IdentifiableResourceReloadListener;)V
+net/fabricmc/fabric/api/resource/ResourceManagerHelper registerReloadListener(Lnet/minecraft/resources/Identifier;Ljava/util/function/Function;)V
+net/fabricmc/fabric/api/resource/ResourceManagerHelper static get(Lnet/minecraft/server/packs/PackType;)Lnet/fabricmc/fabric/api/resource/ResourceManagerHelper;
+net/fabricmc/fabric/api/resource/ResourceManagerHelper static registerBuiltinResourcePack(Lnet/minecraft/resources/Identifier;Ljava/lang/String;Lnet/fabricmc/loader/api/ModContainer;Z)Z
+net/fabricmc/fabric/api/resource/ResourceManagerHelper static registerBuiltinResourcePack(Lnet/minecraft/resources/Identifier;Lnet/fabricmc/loader/api/ModContainer;Ljava/lang/String;Lnet/fabricmc/fabric/api/resource/ResourcePackActivationType;)Z
+net/fabricmc/fabric/api/resource/ResourceManagerHelper static registerBuiltinResourcePack(Lnet/minecraft/resources/Identifier;Lnet/fabricmc/loader/api/ModContainer;Lnet/fabricmc/fabric/api/resource/ResourcePackActivationType;)Z
+net/fabricmc/fabric/api/resource/ResourceManagerHelper static registerBuiltinResourcePack(Lnet/minecraft/resources/Identifier;Lnet/fabricmc/loader/api/ModContainer;Lnet/minecraft/network/chat/Component;Lnet/fabricmc/fabric/api/resource/ResourcePackActivationType;)Z
+net/fabricmc/fabric/api/resource/ResourcePackActivationType class
+net/fabricmc/fabric/api/resource/ResourcePackActivationType isEnabledByDefault()Z
+net/fabricmc/fabric/api/resource/ResourcePackActivationType static field ALWAYS_ENABLED Lnet/fabricmc/fabric/api/resource/ResourcePackActivationType;
+net/fabricmc/fabric/api/resource/ResourcePackActivationType static field DEFAULT_ENABLED Lnet/fabricmc/fabric/api/resource/ResourcePackActivationType;
+net/fabricmc/fabric/api/resource/ResourcePackActivationType static field NORMAL Lnet/fabricmc/fabric/api/resource/ResourcePackActivationType;
+net/fabricmc/fabric/api/resource/ResourcePackActivationType static valueOf(Ljava/lang/String;)Lnet/fabricmc/fabric/api/resource/ResourcePackActivationType;
+net/fabricmc/fabric/api/resource/ResourcePackActivationType static values()[Lnet/fabricmc/fabric/api/resource/ResourcePackActivationType;
+net/fabricmc/fabric/api/resource/ResourceReloadListenerKeys class
+net/fabricmc/fabric/api/resource/ResourceReloadListenerKeys static field FONTS Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/resource/ResourceReloadListenerKeys static field FUNCTIONS Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/resource/ResourceReloadListenerKeys static field LANGUAGES Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/resource/ResourceReloadListenerKeys static field MODELS Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/resource/ResourceReloadListenerKeys static field SOUNDS Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/resource/ResourceReloadListenerKeys static field TEXTURES Lnet/minecraft/resources/Identifier;
+net/fabricmc/fabric/api/resource/SimpleResourceReloadListener apply(Ljava/lang/Object;Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
+net/fabricmc/fabric/api/resource/SimpleResourceReloadListener class
+net/fabricmc/fabric/api/resource/SimpleResourceReloadListener load(Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
+net/fabricmc/fabric/api/resource/SimpleResourceReloadListener reload(Lnet/minecraft/server/packs/resources/PreparableReloadListener$SharedState;Ljava/util/concurrent/Executor;Lnet/minecraft/server/packs/resources/PreparableReloadListener$PreparationBarrier;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
+net/fabricmc/fabric/api/resource/SimpleSynchronousResourceReloadListener class
 == fabric-resource-loader-v1 3.1.9+d014d2f6ed (Fabric API 0.170.0+26.4.1)
 net/fabricmc/fabric/api/resource/v1/DataResourceLoader class
 net/fabricmc/fabric/api/resource/v1/DataResourceLoader registerReloadListener(Lnet/minecraft/resources/Identifier;Ljava/util/function/Function;)V

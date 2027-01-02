@@ -1815,6 +1815,11 @@ final class Mixins {
         if (ctor == null) {
             return out;
         }
+        // a constructor that never returns (super(...), then a throw: one only javac needs, as Architectury's
+        // MixinLightningBolt) has no initializers: Mixin's getConstructorRange finds no end, and takes none
+        if (ctor.code().get().elementStream().noneMatch(e -> e instanceof ReturnInstruction)) {
+            return out;
+        }
         boolean pastSuper = false;
         List<CodeElement> pending = null;
         for (CodeElement e : ctor.code().get()) {

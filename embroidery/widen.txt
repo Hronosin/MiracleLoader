@@ -11,3 +11,18 @@ method net/minecraft/client/renderer/entity/LivingEntityRenderer addLayer (Lnet/
 method net/minecraft/world/inventory/MenuType <init> (Lnet/minecraft/world/inventory/MenuType$MenuSupplier;Lnet/minecraft/world/flag/FeatureFlagSet;)V
 class net/minecraft/world/item/CreativeModeTab$Output
 class net/minecraft/world/item/CreativeModeTab$TabVisibility
+class net/minecraft/world/level/biome/Biome$ClimateSettings
+method net/minecraft/world/level/biome/Biome$ClimateSettings <init> (ZFLnet/minecraft/world/level/biome/Biome$TemperatureModifier;F)V
+field net/minecraft/world/level/biome/Biome climateSettings Lnet/minecraft/world/level/biome/Biome$ClimateSettings;
+field net/minecraft/world/level/biome/Biome attributes Lnet/minecraft/world/attribute/EnvironmentAttributeMap;
+field net/minecraft/world/level/biome/Biome specialEffects Lnet/minecraft/world/level/biome/BiomeSpecialEffects;
+field net/minecraft/world/level/biome/BiomeGenerationSettings carvers Lnet/minecraft/core/HolderSet;
+field net/minecraft/world/level/biome/BiomeGenerationSettings features Ljava/util/List;
+field net/minecraft/world/level/biome/BiomeGenerationSettings boneMealFeatures Ljava/util/function/Supplier;
+field net/minecraft/world/level/biome/BiomeGenerationSettings featureSet Ljava/util/function/Supplier;
+field net/minecraft/world/level/chunk/ChunkGenerator featuresPerStep Ljava/util/function/Supplier;
+field net/minecraft/core/MappedRegistry registrationInfos Ljava/util/Map;
+field net/minecraft/world/entity/ai/attributes/DefaultAttributes SUPPLIERS Ljava/util/Map;
+field net/minecraft/world/entity/ai/attributes/AttributeSupplier instances Ljava/util/Map;
+field net/minecraft/network/syncher/EntityDataSerializers SERIALIZERS Lnet/minecraft/util/CrudeIncrementalIntIdentityHashBiMap;
+field net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder builder Lcom/google/common/collect/ImmutableMap$Builder;

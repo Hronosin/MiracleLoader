@@ -53,6 +53,12 @@ public final class ServerPlayerEvents {
                 return true;
             });
 
+    static {
+        // a player's death is a living entity's: asked there (Fabric's own listener)
+        ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> entity instanceof ServerPlayer p
+                ? ALLOW_DEATH.invoker().allowDeath(p, source, amount) : true);
+    }
+
     private ServerPlayerEvents() {
     }
 

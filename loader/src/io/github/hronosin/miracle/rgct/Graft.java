@@ -178,7 +178,11 @@ final class Graft {
         }
         Set<String> required = new LinkedHashSet<>();
         if (!strict) {
-            required(m, cl, iface, required, new java.util.HashSet<>());
+            Set<String> inherited = new java.util.HashSet<>();
+            required(m, cl, iface, required, inherited, new java.util.HashSet<>());
+            // a default an interface on the way up gives (Architectury's InjectedBlockExtension.arch$holder, over
+            // InjectedRegistryEntryExtension's abstract one): the object has it, nothing left to ask (since 1.55)
+            required.removeAll(inherited);
         } else if (!m.interfaces().isEmpty()) {
             throw new IllegalArgumentException(who + ": a graft can't extend other interfaces (" + String.join(", ",
                     m.interfaces().stream().map(i -> i.asInternalName().replace('/', '.')).toList())
@@ -339,8 +343,11 @@ final class Graft {
                 Set.copyOf(owned));
     }
 
-    /** The abstract methods ({@code name + descriptor}) of every interface {@code iface} extends, however far up. */
-    private static void required(ClassModel iface, ClassLoader cl, String name, Set<String> out, Set<String> seen) {
+    /**
+     * The abstract methods ({@code name + descriptor}) of every interface {@code iface} extends, however far up,
+     * into {@code out}; their default methods into {@code defaults}.
+     */
+    private static void required(ClassModel iface, ClassLoader cl, String name, Set<String> out, Set<String> defaults, Set<String> seen) {
         for (var e : iface.interfaces()) {
             String sup = e.asInternalName();
             if (!seen.add(sup)) {
@@ -353,9 +360,12 @@ final class Graft {
                     for (MethodModel mm : s.methods()) {
                         if (mm.flags().has(AccessFlag.ABSTRACT)) {
                             out.add(mm.methodName().stringValue() + mm.methodType().stringValue());
+                        } else if (!mm.flags().has(AccessFlag.STATIC) && !mm.flags().has(AccessFlag.PRIVATE)
+                                && !mm.methodName().equalsString("<clinit>")) {
+                            defaults.add(mm.methodName().stringValue() + mm.methodType().stringValue());
                         }
                     }
-                    required(s, cl, name, out, seen);
+                    required(s, cl, name, out, defaults, seen);
                 }
             } catch (IOException ex) {
                 throw new IllegalArgumentException("graft " + name + ": can't read " + sup.replace('/', '.') + ": " + ex, ex);

@@ -40,6 +40,11 @@ Order, by how many mods each would bring: Embroidery, Mosaic, New Forging, Black
 
 ## Proposed earlier
 
+- **Dimensions in MiracleToolChain, world generation in Event Horizon** (Hronosin, 2027-01-02): after Architectury (1.56). Fabric API's `dimensions-v1` is left out of Embroidery; instead, by the layers rule, as the content registries stand on the Sacraments:
+  - *MTC, `Kingdoms` (plainly `Dimensions`)*: a dimension from code, its dimension type and level JSON made by MiracleToolChain and given as a built-in pack through `Canon`; ready shapes as the game's (like the overworld, a void, flat).
+  - *MTC, `Rapture` (plainly `Teleport`)*: moving a player or any entity to another dimension, where, facing where, at what speed.
+  - *Embroidery*: Fabric's `FabricDimensions` on MTC's.
+  - *Event Horizon, `Genesis` (plainly `WorldGen`)*: generation beyond the data files: noise settings, chunk generators, biome sources, later structures; and dimensions made and removed on a running server (Fabric has none; mods take Fantasy for it), for minigame instances and dungeons that come and go.
 - **Could it make Dark Souls?** (Hronosin, 2027-01-01): what MiracleToolChain and Event Horizon lack for a mod that plays like Dark Souls or Elden Ring, with nothing but them. Checked against the code of 1.52.1. Names are suggestions; by the layers rule, primitives in MTC, tricks in EH.
   - *There already*: stats (`Accretion.stat`), a boss's phases (`Rosary` with `Beads`), a boss's model and animations (`sculpted()`, controllers, `Rites`), attack shapes (`Shape` with `Singularity.entities`), leaps and knockback (`Tidal`), telegraphs (`Hawking`, `Nebula`), world and player progress (`Sacristy`, `Phylactery`), chests and menus, drops (`QuantumFoam`), mod-to-mod balance (`Penrose`), slow motion (`Joshua`, `Dilation`), lights, shaders, the YOU DIED and grace templates.
   - *The keystone: animations the server knows* (MTC). Today they play on clients only, and a file's `sound_effects` and `particle_effects` aren't played. Needed: the server keeps which animation an entity is in and since when, late joiners get it too, and marks on the timeline call code ("the sword is out from 0.4 to 0.7 s"). `Clay` and `Liturgy` have no rendering in them, so the same reading can pose bones on the server.

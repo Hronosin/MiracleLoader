@@ -1917,7 +1917,7 @@ expect_not opwgb-shelf-no-parts ".part"
 # field only written, a first value made with the object, an accessor named like the class's own method, a setter of a
 # final field a class tweaker made mutable; and a mixin into another Fabric mod's class, with that mod there or not
 out="$("${MIRACLE[@]}" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-rack.jar" 2>&1)"; code=$?
-expect exhume-rack "6 mixin(s): 17 translate, 4 with a caveat, 0 not yet"
+expect exhume-rack "7 mixin(s): 21 translate, 4 with a caveat, 0 not yet"
 # (1.46) into a lambda of the target at a call named owner.name(desc), as Mixin's MemberInfo reads it (More Culling's
 # ModelManager_cullShapeMixin); an anonymous class of the mixin reaching its members (More Culling's sodium mixin's emitter)
 expect exhume-rack "ok    @ModifyArg@INVOKE +@Local rackmod\$pegged [lambda\$pegs\$0]: modifyArg(Rgct.call(\"net.minecraft.world.level.Rack\", \"box\", \"(Ljava/lang/String;I)Ljava/lang/String;\"), 0), locals by name"
@@ -1941,7 +1941,11 @@ expect opwgb-rack "[rackmod] filling 4 slots"                                # @
 expect opwgb-rack "[rackmod] rack access: bea, peg a peg"                    # the accessor over the class's getMaker; the setter of a final field
 expect opwgb-rack "[rackmod] rack hangs: coat@4 x8, pegs ASH3/3,ELM3/3"      # (1.46) an inner class through the graft: a @Shadow, its own field and method; the lambda's argument
 expect opwgb-rack "[rackmod] no ledger: ClassNotFoundException"              # the shelf mod isn't there: its class neither
-expect opwgb-rack "[OPWGB] rackmod: 3 mixin(s) applied"
+expect opwgb-rack "[rackmod] the buttery says buttery, a Buttery with floor -1"   # (1.55) a mixin whose constructor only throws (Architectury's MixinLightningBolt)
+expect_not opwgb-rack "does more than give its fields"
+expect opwgb-rack "[rackmod] kin of buttery"                              # (1.55) an abstract method an interface below gives as a default
+expect_not opwgb-rack "from an interface it extends"
+expect opwgb-rack "[OPWGB] rackmod: 4 mixin(s) applied"
 # a mixin into a class of a mod that isn't here (1.44): Mixin's warning, as under Fabric (Loader 0.20.1, Mixin 0.17.5: a
 # config of a mod of Fabric Loader before 0.19.4), its accessor not grafted onto a class that isn't there; a @Pseudo one silent
 expect opwgb-rack "[OPWGB/WARN] @Mixin target test.shelf.Ledger was not found rack.mixins.json:LedgerMixin from mod rackmod"
@@ -1953,7 +1957,7 @@ rerun opwgb-rack
 expect_code opwgb-rack-ledger 0
 expect opwgb-rack-ledger "OPWGB: translating fabric-rack.jar"                # made again: a class it missed is here now
 expect opwgb-rack-ledger "[rackmod] ledger: ledger:3 (audited), entries 3"  # into the shelf mod's class, and its field read
-expect opwgb-rack-ledger "[OPWGB] rackmod: 6 mixin(s) applied"
+expect opwgb-rack-ledger "[OPWGB] rackmod: 7 mixin(s) applied"
 expect opwgb-rack-ledger "[rackmod] pseudo: the ledger counted"                   # the @Pseudo one, its target here
 expect_not opwgb-rack-ledger "was not found"
 rerun opwgb-rack
@@ -1982,7 +1986,7 @@ expect exhume-rack-strict "ok*   target [test/shelf/Ledger]: not here (another m
 # exhume of several jars, or a mods folder (1.44): a mixin into another mod's class is judged against that mod's
 out="$("${MIRACLE[@]}" exhume --detail --game "$ROOT/build/fake-minecraft.jar" "$T/fabric-rack.jar" "$T/fabric-shelf.jar" 2>&1)"; code=$?
 expect_code exhume-rack-shelf 0
-expect exhume-rack-shelf "6 mixin(s): 19 translate, 2 with a caveat, 0 not yet"
+expect exhume-rack-shelf "7 mixin(s): 23 translate, 2 with a caveat, 0 not yet"
 expect exhume-rack-shelf "ok    @Accessor getEntries [entries]: limb"
 expect exhume-rack-shelf "ok    @Inject@HEAD rackmod\$counted [total]: interceptHead"
 expect_not exhume-rack-shelf "not here"
@@ -1990,7 +1994,7 @@ rm -rf "$STRICT/mods" && mkdir -p "$STRICT/mods" && cp "$T/fabric-rack.jar" "$T/
 out="$("${MIRACLE[@]}" exhume --game "$ROOT/build/fake-minecraft.jar" "$STRICT/mods" 2>&1)"; code=$?
 expect exhume-mods-folder "rackmod 1.0.0 (fabric-rack.jar)"
 expect exhume-mods-folder "shelfmod 2.0.0 (fabric-shelf.jar)"
-expect exhume-mods-folder "6 mixin(s): 19 translate, 2 with a caveat, 0 not yet"
+expect exhume-mods-folder "7 mixin(s): 23 translate, 2 with a caveat, 0 not yet"
 
 # jar-in-jar: a Fabric mod carrying a Fabric mod and a plain library, let out as Fabric Loader would
 NEST="$ROOT/build/nest-src"
@@ -2562,9 +2566,9 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    Event and EventFactory: nothing more, nothing less (42 members)"
     expect embroidery-selftest "ok    interaction events: nothing more, nothing less (58 members)"
     # every stand-in against Fabric API's jar (test-fixtures/fabric-api-members.txt), and how much of each module is here
-    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1's reference read: 29 modules, 587 classes, 2748 members"
-    expect embroidery-selftest "ok    every public class of ours under net/fabricmc/fabric/api/ is Fabric API's (433 classes, 2 classes or members known otherwise)"
-    expect embroidery-selftest "ok    every public or protected member of theirs is Fabric API's own, signature and all (2332 members)"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1's reference read: 34 modules, 645 classes, 3036 members"
+    expect embroidery-selftest "ok    every public class of ours under net/fabricmc/fabric/api/ is Fabric API's (497 classes, 2 classes or members known otherwise)"
+    expect embroidery-selftest "ok    every public or protected member of theirs is Fabric API's own, signature and all (2574 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-api-base: 69 of 82 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-api-lookup-api-v1: whole (50 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-block-api-v1: 6 of 33 members"
@@ -2572,13 +2576,14 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-command-api-v2: 18 of 22 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-content-registries-v0: 19 of 37 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-convention-tags-v2: whole (668 members)"
-    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-entity-events-v1: 10 of 68 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-entity-events-v1: 58 of 68 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-events-interaction-v0: whole (54 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-item-api-v1: whole (114 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-lifecycle-events-v1: whole (80 members)"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-loot-api-v3: whole (28 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-message-api-v1: whole (63 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-model-loading-api-v1: 48 of 104 members"
-    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-networking-api-v1: 129 of 210 members"
+    expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-networking-api-v1: 133 of 210 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-creative-tab-api-v1: whole (44 members)"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-tag-api-v1: 4 of 5 members"
     expect embroidery-selftest "ok    Fabric API 0.170.0+26.4.1, fabric-key-mapping-api-v1: 13 of 13 members"
@@ -2756,7 +2761,7 @@ if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/2
     expect embroidery-selftest "ok    packet context: a value set is there, null removes it, orElse and orElseThrow as Fabric's"
     expect embroidery-selftest "ok    packet context: in scope while running with it, hidden without, none outside"
     expect embroidery-selftest "ok    packet context: a packet coded on a connection's pipeline has the connection's context in scope"
-    expect embroidery-selftest "ok    the modules Embroidery says are whole (fabric-api-lookup-api-v1, fabric-convention-tags-v2, fabric-creative-tab-api-v1, fabric-data-attachment-api-v1, fabric-events-interaction-v0, fabric-item-api-v1, fabric-lifecycle-events-v1, fabric-menu-api-v1, fabric-message-api-v1, fabric-permission-api-v1, fabric-rendering-fluids-v1, fabric-screen-api-v1, fabric-transfer-api-v1) are those checked whole"
+    expect embroidery-selftest "ok    the modules Embroidery says are whole (fabric-api-lookup-api-v1, fabric-convention-tags-v2, fabric-creative-tab-api-v1, fabric-data-attachment-api-v1, fabric-events-interaction-v0, fabric-item-api-v1, fabric-lifecycle-events-v1, fabric-loot-api-v3, fabric-menu-api-v1, fabric-message-api-v1, fabric-permission-api-v1, fabric-rendering-fluids-v1, fabric-screen-api-v1, fabric-transfer-api-v1) are those checked whole"
     expect embroidery-selftest "ok    ADD_SUPPRESSED: an answer that decides early still throws what was kept, the rest not asked"
     expect embroidery-selftest "ok    CHAIN: each listener given what the one before returned, in the parameter of the return type; the value itself if nobody listens"
     expect embroidery-selftest "ok    exceptions: SUPPRESS skips the listener, SUPPRESS_AND_LOG too, ADD_SUPPRESSED throws the first when all are done with the rest added, PROPAGATE at once, and an Error always goes on"
@@ -2878,6 +2883,139 @@ for v in 26.3 26.4.1; do
     fi
 done
 
+# --- Embroidery: entity events, loot, entity tracking for Architectury (group C) ---
+# Fabric API's ServerLivingEntityEvents, EntitySleepEvents, ServerMobEffectEvents (with FabricMobEffect and
+# the command that did it), loot-api-v3 (whole: tables replaced and changed as they load, all told, drops
+# changed) and EntityTrackingEvents: Fabric API's shapes, what the hooks' glue does, and where the hooks land
+# in the game's code as baked for 26.3 and for 26.4.1; then lacuna finding none of them missing in a mod
+# that uses each.
+for v in 26.3 26.4.1; do
+    if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/$v/client.jar" ]; then
+        mccp="$("${MIRACLE[@]}" classpath $v 2>/dev/null | tail -1)"
+        out="$("$JAVA" -cp "build/miracle-loader.jar:build/miracle-toolchain.jar:build/opwgb.jar:build/miracle-embroidery.jar:$mccp" io.github.hronosin.miracle.embroidery.SelfTest 2>&1)"
+        code=$?
+        t=embroidery-quilting-$v
+        expect_code $t 0
+        expect $t " 0 failed"
+        expect $t "ok    entity events, loot tables, entity tracking: every public member is Fabric API's own, signature and all"
+        expect $t "ok    entity events, loot tables, entity tracking: all of Fabric's is here"
+        expect $t "ok    entity events, loot tables, entity tracking: nothing more, nothing less (80 members)"
+        expect $t "ok    ALLOW_DAMAGE: every listener asked until one says no, then none (Fabric's STOP_ON_FALSE): [first 2.0, second 2.0, first 9.0]"
+        expect $t "ok    ALLOW_DEATH: any living entity's death asked, a player's own listeners among them (ServerPlayerEvents listens): [player 7.0, Zombie 7.0, Zombie 8.0]"
+        expect $t "ok    MOB_CONVERSION: told with the old mob, the new one and the conversion's parameters; the new one goes on"
+        expect $t "ok    AFTER_DEATH: told"
+        expect $t "ok    ALLOW_BED: a block a listener says is a bed is read as one (a red bed), one nobody does as it is: [bed false, bed false]"
+        expect $t "ok    ALLOW_SLEEPING: a listener's problem stops the player (Either.left), none lets the game go on"
+        expect $t "ok    ALLOW_RESETTING_TIME: asked only of a player asleep long enough; a no keeps the night"
+        expect $t "ok    ALLOW_NEARBY_MONSTERS: a listener's answer before the game's, the game's if all pass"
+        expect $t "ok    MODIFY_SLEEPING_DIRECTION: each listener given the last one's (Fabric's CHAIN)"
+        expect $t "ok    the server's sleeping direction: a bed's facing turned by the listeners; a block with none gives them null, and the player is stopped"
+        expect $t "ok    START_SLEEPING: told only if the entity did start"
+        expect $t "ok    an effect's context outside any command: not from one, no name"
+        expect $t "ok    an effect's context in a command: its first word, the innermost command's, gone when it's done: true effect give effect effect"
+        expect $t "ok    an effect's context: gone even when the command throws"
+        expect $t "ok    ALLOW_ADD: the listeners first, then the game; a no keeps the effect off, the game not asked: [allow add false, game asked, allow add false]"
+        expect $t "ok    BEFORE_ADD, AFTER_ADD: the effect hears first (FabricMobEffect's onEffectAdded, onEffectStarted), then the listeners, with the command: [effect added, before add, effect started, after add effect]"
+        expect $t "ok    removeEffect of an effect the entity hasn't: the game's alone, nobody asked"
+        expect $t "ok    ALLOW_EARLY_REMOVE, BEFORE_REMOVE: asked first; a no keeps the effect, the game not asked; else the effect and the listeners told, then the game: [allow remove 100, effect removed, before remove 100, game removes, allow remove 9]"
+        expect $t "ok    removeAllEffects: each told it's going (the effect itself first), all cleared, the one a listener keeps put back"
+        expect $t "ok    AFTER_REMOVE: each effect gone told"
+        expect $t "ok    a client's entity: nothing asked nor told, the game's say"
+        expect $t "ok    START_TRACKING, STOP_TRACKING: told with the tracked entity and the player"
+        expect $t "ok    LootTableSource: built in but for a data pack's"
+        expect $t "ok    FabricLootTableBuilder.copyOf: the table's parameter set, pools and random sequence"
+        expect $t "ok    FabricLootPoolBuilder.copyOf: the pool's rolls, bonus rolls, entries and condition"
+        expect $t "ok    a loot table builder's pools replaced (what modifyPools does)"
+        expect $t "ok    REPLACE, MODIFY: the replaced table changed, told as REPLACED; one nobody replaces changed as it came: [replace chest VANILLA, modify chest REPLACED, replace other DATA_PACK, modify other DATA_PACK]"
+        expect $t "ok    Minecraft $v, a mod naming them all: [living entities hurt, dying, converted, sleep, mob effects, entity tracking, loot tables loaded, loot tables replaced, changed, loot drops]"
+        expect $t "ok    Minecraft $v, hurtServer: the damage asked right before isSleeping() (a no returns false there), each return hooked for after the damage (told at the last, as Fabric's TAIL): [HOOK, return, LivingEntity.isDeadOrDying, HOOK, return, HOOK, return, HOOK, return, LivingEntity.isSleeping, HOOK, return, LivingEntity.isDeadOrDying, HOOK, return]"
+        expect $t "ok    Minecraft $v, LivingEntity.die: the death told right before the level hears of it (Fabric's LivingEntityMixin): [return, HOOK, return, Level.broadcastEntityEvent, return]"
+        expect $t "ok    Minecraft $v, ServerPlayer.die: the death told at its end (Fabric's ServerPlayerMixin TAIL): [ServerPlayer.getKillCredit, HOOK, return]"
+        expect $t "ok    Minecraft $v, Mob.convertTo: the new mob changed on its way into the level (Fabric's MobMixin): [return, return, WRAPPED, return]"
+        expect $t "ok    Minecraft $v, startSleeping: the bed's block read the listeners' way, its occupied state set theirs, the start told at each return: [WRAPPED, HOOK, return, HOOK, return, WRAPPED, HOOK, return]"
+        expect $t "ok    Minecraft $v, stopSleeping: waking up told first thing: [HOOK, return, LivingEntity.clearSleepingPos, return]"
+        expect $t "ok    Minecraft $v, checkBedExists: the listeners' say at its return: [HOOK, return]"
+        expect $t "ok    Minecraft $v, waking up (stopSleeping's lambda): the bed's block read, its occupied state set and the stand-up position found the listeners' way: [WRAPPED, WRAPPED, WRAPPED, return]"
+        expect $t "ok    Minecraft $v, getBedOrientation: the bed's facing turned by the listeners: [WRAPPED, return]"
+        expect $t "ok    Minecraft $v, Player.startSleepInBed: the listeners asked first thing (Fabric's PlayerMixin): [HOOK, return, return, return]"
+        expect $t "ok    Minecraft $v, isSleepingLongEnough: the listeners' say at its return: [Player.isSleeping, HOOK, return]"
+        expect $t "ok    Minecraft $v, ServerPlayer.startSleepInBed: the facing the listeners', none stopping the player before anything else; the monsters nearby and the spawn point theirs: [WRAPPED, HOOK, return, ServerPlayer.isSleeping, return, return, return, WRAPPED, return, WRAPPED, return, Player.startSleepInBed, return]"
+        expect $t "ok    Minecraft $v, canBeAffected: wrapped whole (Fabric's @WrapMethod): [WRAPPED, return]"
+        expect $t "ok    Minecraft $v, addEffect: before the effect is added, once the entity can have it: [LivingEntity.canBeAffected, return, HOOK, return, Map.get, LivingEntity.onEffectAdded, return]"
+        expect $t "ok    Minecraft $v, forceAddEffect: before the effect is added, right after canBeAffected (Fabric's shift AFTER): [LivingEntity.canBeAffected, HOOK, return, return, Map.put, return]"
+        expect $t "ok    Minecraft $v, onEffectAdded: after the effect is added, at its return: [LivingEntity.sendEffectToPassengers, HOOK, return]"
+        expect $t "ok    Minecraft $v, removeEffect: wrapped whole (Fabric's @WrapMethod): [WRAPPED, return]"
+        expect $t "ok    Minecraft $v, tickEffects: an effect run out told before the iterator lets it go: [HOOK, return, Iterator.remove, LivingEntity.onEffectsRemoved, return]"
+        expect $t "ok    Minecraft $v, removeAllEffects: the effects' clearing wrapped: [return, return, WRAPPED, LivingEntity.onEffectsRemoved, return]"
+        expect $t "ok    Minecraft $v, onEffectsRemoved: each effect gone told at its returns: [HOOK, return, LivingEntity.refreshDirtyAttributes, HOOK, return]"
+        expect $t "ok    Minecraft $v, CommandQueueEntry.execute: wrapped whole, for the command's name: [WRAPPED, return]"
+        expect $t "ok    Minecraft $v, brigadier's ContextChain.runExecutable: wrapped whole, for the command's name: [WRAPPED, return]"
+        expect $t "ok    Minecraft $v, ServerEntity.addPairing: the tracking's start told at its end, the spawn packet sent: [ServerEntity.sendPairingData, HOOK, return]"
+        expect $t "ok    Minecraft $v, ServerEntity.removePairing: the tracking's end told first thing: [HOOK, return, Entity.stopSeenByPlayer, return]"
+        expect $t "ok    Minecraft $v, ReloadableServerRegistries.reload: the reloadable registries' loading wrapped (Fabric's ReloadableServerRegistriesMixin): [WRAPPED, CompletableFuture.thenApplyAsync, return]"
+        expect $t "ok    Minecraft $v, a registry entry read from a resource: the read wrapped (Fabric's ResourceManagerRegistryLoadTaskMixin): [WRAPPED, return]"
+        expect $t "ok    Minecraft $v, LootTable.getRandomItemsRaw: wrapped whole (Fabric's LootTableMixin @WrapMethod): [WRAPPED, return]"
+        expect $t "[Miracle/WARN] A listener of io.github.hronosin.miracle.embroidery.SelfTest\$Yes threw an exception, skipping it: java.lang.IllegalStateException: b"
+        expect $t "[Miracle/WARN] A listener of io.github.hronosin.miracle.embroidery.SelfTest\$Yes threw an exception, skipping it: java.lang.IllegalStateException: b"
+        expect $t "[Miracle/WARN] A listener of io.github.hronosin.miracle.embroidery.SelfTest\$Yes threw an exception, skipping it: java.lang.IllegalStateException: d"
+        expect $t "[Miracle/WARN] A listener of io.github.hronosin.miracle.embroidery.SelfTest\$Yes threw an exception, skipping it: java.lang.IllegalStateException: b"
+        expect $t "[Miracle/WARN] A listener of io.github.hronosin.miracle.embroidery.SelfTest\$Yes threw an exception, skipping it: java.lang.IllegalStateException: d"
+        expect $t "ok    witness: every behavior, every exception handling, an Error and a hand-made invoker: the same listeners in the same order, the same answers, the same exceptions (and those added to them) as without it"
+        expect $t "ok    witness: on, each firing is a line, a stopped one saying who stopped it, an exception who threw it"
+        expect $t "ok    witness: off, an event's invoker is its factory's own (the empty one too); on, a watcher; on for other events, the factory's own"
+        expect $t "ok    witness: a listener's exception comes through as the very same object, said with its listener"
+        expect $t "ok    witness: an event is named by the field holding it, and its listeners by the class they were written in"
+        expect $t "ok    witness: an event heard more than 3 times a second, not named, is 3 lines and then one saying how often it fired; from then on, so each ten seconds"
+        expect $t "ok    witness: named by its field, an event has every firing said, and the others nothing; named by its holder too; off again, nothing"
+        expect $t "ok    Fabric API 0.170.0+26.4.1, fabric-entity-events-v1: 58 of 68 members"
+        expect $t "ok    Fabric API 0.170.0+26.4.1, fabric-loot-api-v3: whole (28 members)"
+        expect $t "ok    Fabric API 0.170.0+26.4.1, fabric-networking-api-v1: 133 of 210 members"
+    fi
+done
+if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/26.3/client.jar" ]; then
+    QC="$ROOT/build/quilting-lacuna"
+    rm -rf "$QC" && mkdir -p "$QC/src/com/example/quilting" "$QC/classes"
+    cat > "$QC/src/com/example/quilting/Uses.java" <<'JAVA'
+package com.example.quilting;
+
+import net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.effect.ServerMobEffectEvents;
+import net.fabricmc.fabric.api.loot.v3.FabricLootTableBuilder;
+import net.fabricmc.fabric.api.loot.v3.LootTableEvents;
+import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
+
+public class Uses {
+    static void all() {
+        ServerLivingEntityEvents.AFTER_DAMAGE.register((e, s, base, taken, blocked) -> { });
+        ServerLivingEntityEvents.MOB_CONVERSION.register((from, to, params) -> { });
+        EntitySleepEvents.ALLOW_SLEEPING.register((player, pos) -> null);
+        ServerMobEffectEvents.ALLOW_ADD.register((effect, entity, context) -> !context.isFromCommand());
+        ServerMobEffectEvents.AFTER_ADD.register((effect, entity, context) -> { });
+        ServerMobEffectEvents.ALLOW_EARLY_REMOVE.register((effect, entity, context) -> true);
+        LootTableEvents.MODIFY.register((key, builder, source, registries) -> {
+            if (source.isBuiltin()) {
+                ((FabricLootTableBuilder) builder).modifyPools(pool -> { });
+            }
+        });
+        LootTableEvents.REPLACE.register((key, table, source, registries) -> null);
+        EntityTrackingEvents.START_TRACKING.register((entity, player) -> { });
+        EntityTrackingEvents.STOP_TRACKING.register((entity, player) -> { });
+    }
+}
+JAVA
+    echo '{"schemaVersion": 1, "id": "quilting-uses", "version": "1.0.0", "depends": {"fabric-api": "*"}}' > "$QC/classes/fabric.mod.json"
+    mccp="$("${MIRACLE[@]}" classpath 26.3 2>/dev/null | tail -1)"
+    "$JAVAC_BIN" -nowarn -d "$QC/classes" -cp "build/miracle-embroidery.jar:$mccp" "$QC/src/com/example/quilting/Uses.java" > /dev/null 2>&1
+    "$JARTOOL" cfM "$QC/quilting-uses.jar" -C "$QC/classes" .
+    gap lacuna --detail "$QC/quilting-uses.jar"
+    expect_code quilting-lacuna 0
+    expect quilting-lacuna "1 mod(s): Miracle Embroidery has all of Fabric API they use"
+    expect_not quilting-lacuna "entity/event/v1"
+    expect_not quilting-lacuna "loot/v3"
+    expect_not quilting-lacuna "EntityTrackingEvents"
+fi
+
 # --- Embroidery: creativetab, particle, menu for Architectury (group B) ---
 # Fabric API's creative tabs (the tabs' contents changed by listeners, the mods' tabs placed on pages), menus opened
 # with data (Fabric's open-screen payload) and particle providers (with sprites), as Architectury uses them: the
@@ -2946,6 +3084,101 @@ JAVA
     expect_not gussets-lacuna "creativetab/v1"
     expect_not gussets-lacuna "client/particle/v1"
     expect_not gussets-lacuna "menu/v1"
+fi
+# --- Embroidery: biomes, registries, builders, resources for Architectury (group D) ---
+# Fabric API's biome modifications, mod registries (their attributes and entry-added events), default attributes and
+# entity data serializers, and the old (v0) resource loader standing on v1, as Architectury uses them: the self-test
+# of them on 26.3 and on 26.4.1, and lacuna finding none of the four missing in a mod that calls each.
+if [ -f build/miracle-embroidery.jar ] && [ -f "$REAL_CACHE/minecraft/versions/26.3/client.jar" ]; then
+    for gv in 26.3 26.4.1; do
+        [ -f "$REAL_CACHE/minecraft/versions/$gv/client.jar" ] || continue
+        mccp="$("${MIRACLE[@]}" classpath "$gv" 2>/dev/null | tail -1)"
+        out="$("$JAVA" -cp "build/miracle-loader.jar:build/miracle-toolchain.jar:build/opwgb.jar:build/miracle-embroidery.jar:$mccp" io.github.hronosin.miracle.embroidery.SelfTest 2>&1)"
+        code=$?
+        expect_code "pleats-selftest-$gv" 0
+        expect "pleats-selftest-$gv" " 0 failed"
+        expect "pleats-selftest-$gv" "ok    biomes: the phases run additions, removals, replacements, post-processing"
+        expect "pleats-selftest-$gv" "ok    biomes: spawns of a MISC entity are refused, as Fabric's"
+        expect "pleats-selftest-$gv" "ok    biomes: a modification without a selector or a modifier is refused"
+        expect "pleats-selftest-$gv" "ok    biomes: selectors by key pick those named, or all but those"
+        expect "pleats-selftest-$gv" "ok    biomes: the game's own biomes are vanilla, another's not"
+        expect "pleats-selftest-$gv" "ok    registries: a registry not under the root is refused, as Fabric's"
+        expect "pleats-selftest-$gv" "ok    registries: attributes are kept by the registry's key"
+        expect "pleats-selftest-$gv" "ok    registries: a registry under the root is taken; its event is one, the same each time asked"
+        expect "pleats-selftest-$gv" "ok    registries: a registry not a MappedRegistry has no entry-added event (Fabric's message)"
+        expect "pleats-selftest-$gv" "ok    registries: allEntries hears those there and those added; the event has the raw id and the id"
+        expect "pleats-selftest-$gv" "ok    entity data serializers: a null id or serializer is refused (Fabric's messages)"
+        expect "pleats-selftest-$gv" "ok    resource v0: one helper a pack type, the same each time asked"
+        expect "pleats-selftest-$gv" "ok    resource v0: activation types are v1's, enabled by default when DEFAULT_ or ALWAYS_ENABLED"
+        expect "pleats-selftest-$gv" "ok    resource v0: the listener keys are v1's"
+        expect "pleats-selftest-$gv" "ok    resource v0: a simple listener loads, waits at the barrier, then applies what it loaded"
+        expect "pleats-selftest-$gv" "ok    resource v0: a server reload's registries and features are in its shared state, set by the first listener"
+        expect "pleats-selftest-$gv" "ok    resource v0: a listener made per reload gets the reload's registries"
+        expect "pleats-selftest-$gv" "ok    Fabric API 0.170.0+26.4.1, fabric-biome-api-v1: 105 of 128 members"
+        expect "pleats-selftest-$gv" "ok    Fabric API 0.170.0+26.4.1, fabric-object-builder-api-v1: 12 of 57 members"
+        expect "pleats-selftest-$gv" "ok    Fabric API 0.170.0+26.4.1, fabric-registry-sync-v0: 20 of 47 members"
+        expect "pleats-selftest-$gv" "ok    Fabric API 0.170.0+26.4.1, fabric-resource-loader-v0: 25 of 28 members"
+    done
+    # a mod calling all four, compiled against Embroidery as a mod is against Fabric API: lacuna has nothing of them missing
+    GD="$ROOT/build/pleats-lacuna"
+    rm -rf "$GD" && mkdir -p "$GD/src/com/example/pleats" "$GD/classes"
+    cat > "$GD/src/com/example/pleats/Uses.java" <<'JAVA'
+package com.example.pleats;
+
+import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
+import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
+import net.fabricmc.fabric.api.biome.v1.ModificationPhase;
+import net.fabricmc.fabric.api.event.registry.FabricRegistryBuilder;
+import net.fabricmc.fabric.api.event.registry.RegistryAttribute;
+import net.fabricmc.fabric.api.event.registry.RegistryEntryAddedCallback;
+import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
+import net.fabricmc.fabric.api.object.builder.v1.entity.FabricEntityDataRegistry;
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
+import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
+import net.minecraft.core.MappedRegistry;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.level.biome.Biomes;
+
+public class Uses {
+    static Object all(EntityType<? extends LivingEntity> type) {
+        Identifier id = Identifier.fromNamespaceAndPath("uses", "x");
+        BiomeModifications.create(id).add(ModificationPhase.ADDITIONS, BiomeSelectors.includeByKey(Biomes.PLAINS),
+                (selection, context) -> context.getWeather().setTemperature(selection.hasTag(null) ? 1f : 0f));
+        MappedRegistry<String> things = FabricRegistryBuilder.create(String.class, id).attribute(RegistryAttribute.SYNCED).buildAndRegister();
+        RegistryEntryAddedCallback.event(things).register((raw, name, value) -> { });
+        FabricDefaultAttributeRegistry.register(type, AttributeSupplier.builder());
+        FabricEntityDataRegistry.register(id, EntityDataSerializers.INT);
+        ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
+            @Override
+            public Identifier getFabricId() {
+                return id;
+            }
+
+            @Override
+            public void onResourceManagerReload(ResourceManager manager) {
+            }
+        });
+        return things;
+    }
+}
+JAVA
+    echo '{"schemaVersion": 1, "id": "pleats-uses", "version": "1.0.0", "depends": {"fabric-api": "*"}}' > "$GD/classes/fabric.mod.json"
+    mccp="$("${MIRACLE[@]}" classpath 26.3 2>/dev/null | tail -1)"
+    "$JAVAC_BIN" -nowarn -d "$GD/classes" -cp "build/miracle-embroidery.jar:$mccp" "$GD/src/com/example/pleats/Uses.java" > /dev/null 2>&1
+    "$JARTOOL" cfM "$GD/pleats-uses.jar" -C "$GD/classes" .
+    gap lacuna --detail "$GD/pleats-uses.jar"
+    expect_code pleats-lacuna 0
+    expect pleats-lacuna "1 mod(s): Miracle Embroidery has all of Fabric API they use"
+    expect_not pleats-lacuna "biome/v1"
+    expect_not pleats-lacuna "event/registry"
+    expect_not pleats-lacuna "object/builder/v1"
+    expect_not pleats-lacuna "api.resource."
 fi
 # --- consecrate: installing into a (fake) Prism Launcher ------------------------------------
 PRISM="$ROOT/build/test-prism"

@@ -119,9 +119,12 @@ final class Stitches {
         items(rgct, p, client, done);
         permissions(rgct, p, client, done);
         attachments(rgct, p, client, done);
+        quilting(rgct, p, done);
+        sachets(rgct, p, done);
         conditions(rgct, done);
         Gussets.install(rgct, p, client, done);
-        if (p.names("resource/v1/ResourceLoader")) {
+        Pleats.install(rgct, p, client, done);
+        if (Pleats.reloadListeners(p)) {
             if (client) {
                 rgct.target("net.minecraft.server.packs.resources.ReloadableResourceManager")
                         .method("createReload", "(Ljava/util/concurrent/Executor;Ljava/util/concurrent/Executor;"
@@ -131,6 +134,7 @@ final class Stitches {
             rgct.target("net.minecraft.server.ReloadableServerResources")
                     .method("listeners", "()Ljava/util/List;")
                     .interceptReturn(ctx -> ctx.setReturnValue(Reloads.serverListeners(ctx.returnValue())));
+            Pleats.serverReloadState(rgct);
             done.add("reload listeners");
         }
         if (client) {
@@ -493,7 +497,7 @@ final class Stitches {
             rgct.target(PLAYER_LIST).method("respawn", "(" + SERVER_PLAYER_D + "ZLnet/minecraft/world/entity/Entity$RemovalReason;)" + SERVER_PLAYER_D)
                     .interceptReturn(ctx -> Selvage.respawned(ctx.arg(0), ctx.returnValue(), ctx.arg(1)));
         }
-        if (p.names(pe, "ALLOW_DEATH")) {
+        if (p.names(pe, "ALLOW_DEATH") || p.names(LIVING_EVENTS, "ALLOW_DEATH")) {
             // Fabric's redirect of the second isDeadOrDying(): the one after the damage is taken,
             // where the method's tookFullDamage is already in scope (the first, at the head, isn't asked)
             rgct.target("net.minecraft.world.entity.LivingEntity")
@@ -539,6 +543,274 @@ final class Stitches {
         }
         if (!did.isEmpty()) {
             done.add(String.join(", ", did));
+        }
+    }
+
+    private static final String LIVING_EVENTS = "entity/event/v1/ServerLivingEntityEvents";
+    private static final String SLEEP_EVENTS = "entity/event/v1/EntitySleepEvents";
+    private static final String EFFECT_EVENTS = "entity/event/v1/effect/ServerMobEffectEvents";
+    private static final String LIVING = "net.minecraft.world.entity.LivingEntity";
+    private static final String HURT_D = "(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/damagesource/DamageSource;F)Z";
+    private static final String BED_D = "(Lnet/minecraft/world/level/block/AbstractBedBlock;Lnet/minecraft/world/level/block/state/BlockState;"
+            + "Lnet/minecraft/world/attribute/BedRule;Lnet/minecraft/core/BlockPos;)Lcom/mojang/datafixers/util/Either;";
+    private static final Rgct.Call GET_BLOCK_STATE = Rgct.call("net.minecraft.world.level.Level", "getBlockState",
+            "(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;");
+    private static final Rgct.Call SET_BLOCK = Rgct.call("net.minecraft.world.level.Level", "setBlockAndUpdate",
+            "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Z");
+
+    /**
+     * Fabric API's entity events Embroidery's other hooks don't fire (since Embroidery 0.24):
+     * living entities hurt, killed and converted (ServerLivingEntityEvents), beds and sleep
+     * (EntitySleepEvents), mob effects (ServerMobEffectEvents, FabricMobEffect), and players
+     * tracking entities (EntityTrackingEvents), each where Fabric's mixins fire them.
+     */
+    private static void quilting(Rgct rgct, Pattern p, List<String> done) {
+        boolean allowDamage = p.names(LIVING_EVENTS, "ALLOW_DAMAGE");
+        boolean afterDamage = p.names(LIVING_EVENTS, "AFTER_DAMAGE");
+        if (allowDamage || afterDamage) {
+            Rgct.MethodTarget hurt = rgct.target(LIVING).method("hurtServer", HURT_D);
+            if (allowDamage) {
+                // Fabric's inject at isSleeping(): after the early outs, before anything is done
+                hurt.interceptCall(Rgct.call(LIVING, "isSleeping", "()Z"), ctx -> {
+                    if (!Quilting.allowDamage(ctx.self(), ctx.arg(1), ctx.arg(2))) {
+                        ctx.cancel(false);
+                    }
+                });
+            }
+            if (afterDamage) {
+                // Fabric's TAIL: the last return only, where the outcome is in scope
+                hurt.interceptReturn(ctx -> {
+                    if (ctx.localNames().stream().anyMatch(l -> l.startsWith("success:"))) {
+                        Quilting.afterDamage(ctx.self(), ctx.arg(1), ctx.local("originalDamage"), ctx.arg(2), ctx.local("blocked"));
+                    }
+                });
+            }
+        }
+        if (p.names(LIVING_EVENTS, "AFTER_DEATH")) {
+            rgct.target(LIVING).method("die", "(Lnet/minecraft/world/damagesource/DamageSource;)V")
+                    .interceptCall(Rgct.call("net.minecraft.world.level.Level", "broadcastEntityEvent", "(Lnet/minecraft/world/entity/Entity;B)V"),
+                            ctx -> Quilting.died(ctx.self(), ctx.arg(0)));
+            rgct.target("net.minecraft.server.level.ServerPlayer").method("die", "(Lnet/minecraft/world/damagesource/DamageSource;)V")
+                    .interceptReturn(ctx -> Quilting.died(ctx.self(), ctx.arg(0)));
+        }
+        if (p.names(LIVING_EVENTS, "MOB_CONVERSION")) {
+            rgct.target("net.minecraft.world.entity.Mob").method("convertTo", "(Lnet/minecraft/world/entity/EntityType;"
+                            + "Lnet/minecraft/world/entity/ConversionParams;Lnet/minecraft/world/entity/EntitySpawnReason;"
+                            + "Lnet/minecraft/world/entity/ConversionParams$AfterConversion;)Lnet/minecraft/world/entity/Mob;")
+                    .modifyArg(Rgct.call(SERVER_LEVEL, "addFreshEntity", "(Lnet/minecraft/world/entity/Entity;)Z"), 0,
+                            (Object converted, Here here) -> Quilting.converted(here.self(), converted, here.arg(1)));
+        }
+        if (allowDamage || afterDamage || p.names(LIVING_EVENTS, "ALLOW_DEATH") || p.names(LIVING_EVENTS, "AFTER_DEATH")
+                || p.names(LIVING_EVENTS, "MOB_CONVERSION")) {
+            done.add("living entities hurt, dying, converted");
+        }
+        if (sleeping(rgct, p)) {
+            done.add("sleep");
+        }
+        if (p.namesUnder("entity/event/v1/effect/") || p.declares("onEffectAdded", MOB_EFFECT_D)
+                || p.declares("onEffectStarted", MOB_EFFECT_D) || p.declares("onEffectRemoved", MOB_EFFECT_D)) {
+            effects(rgct);
+            done.add("mob effects");
+        }
+        String tracking = "networking/v1/EntityTrackingEvents";
+        if (p.names(tracking, "START_TRACKING") || p.names(tracking, "STOP_TRACKING")) {
+            Rgct.ClassTarget se = rgct.target("net.minecraft.server.level.ServerEntity");
+            if (p.names(tracking, "START_TRACKING")) {
+                se.method("addPairing", "(" + SERVER_PLAYER_D + ")V").interceptReturn(ctx -> Quilting.startTracking(ctx.self(), ctx.arg(0)));
+            }
+            if (p.names(tracking, "STOP_TRACKING")) {
+                se.method("removePairing", "(" + SERVER_PLAYER_D + ")V").interceptHead(ctx -> Quilting.stopTracking(ctx.self(), ctx.arg(0)));
+            }
+            done.add("entity tracking");
+        }
+    }
+
+    private static final String MOB_EFFECT_D = "(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/LivingEntity;)V";
+
+    /** EntitySleepEvents, each where Fabric's LivingEntity, Player and ServerPlayer mixins fire it; whether any was asked. */
+    private static boolean sleeping(Rgct rgct, Pattern p) {
+        boolean any = false;
+        if (p.names(SLEEP_EVENTS, "START_SLEEPING")) {
+            rgct.target(LIVING).method("startSleeping", "(Lnet/minecraft/core/BlockPos;)Z")
+                    .interceptReturn(ctx -> Quilting.startedSleeping(ctx.self(), ctx.arg(0), (Boolean) ctx.returnValue()));
+            any = true;
+        }
+        if (p.names(SLEEP_EVENTS, "STOP_SLEEPING")) {
+            rgct.target(LIVING).method("stopSleeping", "()V").interceptHead(ctx -> Quilting.stoppingSleeping(ctx.self()));
+            any = true;
+        }
+        String wakeUp = "lambda$stopSleeping$0";
+        if (p.names(SLEEP_EVENTS, "ALLOW_BED")) {
+            rgct.target(LIVING).method("checkBedExists", "()Z").interceptReturn(ctx -> {
+                Boolean r = Quilting.bedExists(ctx.self(), (Boolean) ctx.returnValue());
+                if (r != null) {
+                    ctx.setReturnValue(r);
+                }
+            });
+            for (String m : List.of("startSleeping", wakeUp)) {
+                rgct.target(LIVING).method(m, m.equals(wakeUp) ? "(Lnet/minecraft/core/BlockPos;)V" : "(Lnet/minecraft/core/BlockPos;)Z")
+                        .modifyResult(GET_BLOCK_STATE, (Object state, Here here) -> Quilting.bedState(here.self(), here.arg(0), state));
+            }
+            any = true;
+        }
+        if (p.names(SLEEP_EVENTS, "SET_BED_OCCUPATION_STATE")) {
+            for (String m : List.of("startSleeping", wakeUp)) {
+                rgct.target(LIVING).method(m, m.equals(wakeUp) ? "(Lnet/minecraft/core/BlockPos;)V" : "(Lnet/minecraft/core/BlockPos;)Z")
+                        .wrap(SET_BLOCK, (Object level, Object pos, Object state, Redirect.Call3<Object, Object, Object, Object> original) ->
+                                Quilting.occupy(original.here().self(), level, pos, state, (l, at, st) -> (Boolean) original.call(l, at, st)));
+            }
+            any = true;
+        }
+        if (p.names(SLEEP_EVENTS, "MODIFY_WAKE_UP_POSITION")) {
+            rgct.target(LIVING).method(wakeUp, "(Lnet/minecraft/core/BlockPos;)V")
+                    .wrap(Rgct.call("net.minecraft.world.level.block.AbstractBedBlock", "findStandUpPosition",
+                                    "(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/level/CollisionGetter;"
+                                            + "Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;F)Ljava/util/Optional;"),
+                            (Object type, Object level, Object pos, Object direction, Object yRot,
+                             Redirect.Call5<Object, Object, Object, Object, Object, Object> original) ->
+                                    Quilting.wakeUpPosition(original.here().self(), pos, () -> original.call(type, level, pos, direction, yRot)));
+            any = true;
+        }
+        if (p.names(SLEEP_EVENTS, "MODIFY_SLEEPING_DIRECTION")) {
+            rgct.target(LIVING).method("getBedOrientation", "()Lnet/minecraft/core/Direction;")
+                    .wrap(Rgct.call("net.minecraft.world.level.block.BedBlock", "getBedOrientation",
+                                    "(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/Direction;"),
+                            (Object level, Object pos, Redirect.Call2<Object, Object, Object> original) ->
+                                    Quilting.sleepDirection(original.here().self(), pos, original.call(level, pos)));
+            // the server's: the bed's facing, then the listeners'; none stops the player right there
+            rgct.target("net.minecraft.server.level.ServerPlayer").method("startSleepInBed", BED_D)
+                    .wrap(Rgct.call("net.minecraft.world.level.block.state.BlockState", "getValue",
+                                    "(Lnet/minecraft/world/level/block/state/properties/Property;)Ljava/lang/Comparable;"),
+                            (Object state, Object property, Redirect.Call2<Object, Object, Object> original) -> {
+                                Here here = original.here();
+                                return Quilting.bedFacing(here.self(), here.arg(3), state, property, () -> original.call(state, property));
+                            })
+                    .interceptCall(Rgct.call("net.minecraft.server.level.ServerPlayer", "isSleeping", "()Z"), 0, ctx -> {
+                        if (ctx.local("direction") == null) {
+                            ctx.cancel(Quilting.noDirection());
+                        }
+                    });
+            any = true;
+        }
+        if (p.names(SLEEP_EVENTS, "ALLOW_SLEEPING")) {
+            rgct.target("net.minecraft.world.entity.player.Player").method("startSleepInBed", BED_D).interceptHead(ctx -> {
+                Object problem = Quilting.allowSleeping(ctx.self(), ctx.arg(3));
+                if (problem != null) {
+                    ctx.cancel(problem);
+                }
+            });
+            any = true;
+        }
+        if (p.names(SLEEP_EVENTS, "ALLOW_RESETTING_TIME")) {
+            rgct.target("net.minecraft.world.entity.player.Player").method("isSleepingLongEnough", "()Z")
+                    .interceptReturn(ctx -> ctx.setReturnValue(Quilting.resettingTime(ctx.self(), (Boolean) ctx.returnValue())));
+            any = true;
+        }
+        if (p.names(SLEEP_EVENTS, "ALLOW_SETTING_SPAWN")) {
+            rgct.target("net.minecraft.server.level.ServerPlayer").method("startSleepInBed", BED_D)
+                    .wrapVoid(Rgct.call("net.minecraft.server.level.ServerPlayer", "setRespawnPosition",
+                                    "(Lnet/minecraft/server/level/ServerPlayer$RespawnConfig;Z)V"),
+                            (Object player, Object config, Object message, Redirect.Do3<Object, Object, Object> original) -> {
+                                if (Quilting.allowSettingSpawn(player, config)) {
+                                    original.call(player, config, message);
+                                }
+                            });
+            any = true;
+        }
+        if (p.names(SLEEP_EVENTS, "ALLOW_NEARBY_MONSTERS")) {
+            rgct.target("net.minecraft.server.level.ServerPlayer").method("startSleepInBed", BED_D)
+                    .modifyResult(Rgct.call("java.util.List", "isEmpty", "()Z"),
+                            (Boolean empty, Here here) -> Quilting.noMonsters(here.self(), here.arg(3), empty));
+            any = true;
+        }
+        return any;
+    }
+
+    /** ServerMobEffectEvents (and what FabricMobEffect hears), where Fabric's effect mixins fire them, with the command that did it. */
+    private static final String INST = "Lnet/minecraft/world/effect/MobEffectInstance;";
+
+    private static void effects(Rgct rgct) {
+        Rgct.ClassTarget living = rgct.target(LIVING);
+        living.method("canBeAffected", "(" + INST + ")Z")
+                .wrapMethod((Object self, Object effect, Redirect.Call2<Object, Object, Boolean> original) ->
+                        Quilting.canBeAffected(self, effect, () -> original.call(self, effect)));
+        living.method("addEffect", "(" + INST + "Lnet/minecraft/world/entity/Entity;)Z")
+                .interceptCall(Rgct.call("java.util.Map", "get", "(Ljava/lang/Object;)Ljava/lang/Object;"),
+                        ctx -> Quilting.beforeAdd(ctx.self(), ctx.arg(0)));
+        living.method("forceAddEffect", "(" + INST + "Lnet/minecraft/world/entity/Entity;)V")
+                .interceptAfterCall(Rgct.call(LIVING, "canBeAffected", "(" + INST + ")Z"),
+                        ctx -> Quilting.beforeAdd(ctx.self(), ctx.arg(0)));
+        living.method("onEffectAdded", "(" + INST + "Lnet/minecraft/world/entity/Entity;)V")
+                .interceptReturn(ctx -> Quilting.afterAdd(ctx.self(), ctx.arg(0)));
+        living.method("removeEffect", "(Lnet/minecraft/core/Holder;)Z")
+                .wrapMethod((Object self, Object holder, Redirect.Call2<Object, Object, Boolean> original) ->
+                        Quilting.removeEffect(self, holder, () -> original.call(self, holder)));
+        living.method("tickEffects", "()V")
+                .interceptCall(Rgct.call("java.util.Iterator", "remove", "()V"),
+                        ctx -> Quilting.beforeRemove(ctx.self(), ctx.local("effect")));
+        living.method("removeAllEffects", "()Z")
+                .wrapVoid(Rgct.call("java.util.Map", "clear", "()V"),
+                        (Object map, Redirect.Do1<Object> original) -> Quilting.removeAll(original.here().self(), map, () -> original.call(map)));
+        living.method("onEffectsRemoved", "(Ljava/util/Collection;)V")
+                .interceptReturn(ctx -> Quilting.afterRemove(ctx.self(), ctx.arg(0)));
+        // the command that did it: a queued top-level command, and a brigadier context run
+        rgct.target("net.minecraft.commands.execution.CommandQueueEntry").method("execute", "(Lnet/minecraft/commands/execution/ExecutionContext;)V")
+                .wrapMethodVoid((Object self, Object context, Redirect.Do2<Object, Object> original) -> {
+                    Object node = Quilting.queuedNode(((net.minecraft.commands.execution.CommandQueueEntry<?>) self).action());
+                    Quilting.inCommand(node, () -> {
+                        original.call(self, context);
+                        return null;
+                    });
+                });
+        rgct.target("com.mojang.brigadier.context.ContextChain").method("runExecutable",
+                        "(Lcom/mojang/brigadier/context/CommandContext;Ljava/lang/Object;Lcom/mojang/brigadier/ResultConsumer;Z)I")
+                .wrapMethod((Object context, Object source, Object results, Object forked, Redirect.Call4<Object, Object, Object, Object, Integer> original) ->
+                        Quilting.inCommand(Quilting.firstNode(context), () -> original.call(context, source, results, forked)));
+    }
+
+    /**
+     * Fabric API's loot tables (loot-api-v3, since Embroidery 0.24): replaced and changed as a
+     * reload reads them, all of them told once loaded, and their drops changed as they roll, where
+     * Fabric's loot mixins do it. Its builders' own methods are the injected interfaces'.
+     */
+    private static void sachets(Rgct rgct, Pattern p, List<String> done) {
+        String loot = "loot/v3/LootTableEvents";
+        boolean loading = p.names(loot, "REPLACE") || p.names(loot, "MODIFY");
+        boolean drops = p.names(loot, "MODIFY_DROPS");
+        if (loading || drops || p.names(loot, "ALL_LOADED")) {
+            rgct.target("net.minecraft.server.ReloadableServerRegistries").method("reload", "(Lnet/minecraft/core/LayeredRegistryAccess;"
+                            + "Ljava/util/List;Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/concurrent/Executor;)"
+                            + "Ljava/util/concurrent/CompletableFuture;")
+                    .wrap(Rgct.call("net.minecraft.resources.RegistryDataLoader", "load", "(Lnet/minecraft/server/packs/resources/ResourceManager;"
+                                    + "Ljava/util/List;Ljava/util/List;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;"),
+                            (Object manager, Object lookups, Object registries, Object executor,
+                             Redirect.Call4<Object, Object, Object, Object, Object> original) ->
+                                    Sachets.reloading(manager, original.here().local("loadingContextWithTags"),
+                                            () -> original.call(manager, lookups, registries, executor)));
+            done.add("loot tables loaded");
+        }
+        if (loading) {
+            rgct.target("net.minecraft.resources.ResourceManagerRegistryLoadTask")
+                    .method("lambda$load$2", "(Lnet/minecraft/resources/FileToIdConverter;Lnet/minecraft/resources/RegistryOps;"
+                            + "Lnet/minecraft/resources/Identifier;Lnet/minecraft/server/packs/resources/Resource;)"
+                            + "Lnet/minecraft/resources/RegistryLoadTask$PendingRegistration;")
+                    .wrap(Rgct.call("net.minecraft.resources.RegistryLoadTask$PendingRegistration", "loadFromResource",
+                                    "(Lcom/mojang/serialization/Decoder;Lnet/minecraft/resources/RegistryOps;Lnet/minecraft/resources/ResourceKey;"
+                                            + "Lnet/minecraft/server/packs/resources/Resource;)Lcom/mojang/datafixers/util/Either;"),
+                            (Object decoder, Object ops, Object key, Object resource, Redirect.Call4<Object, Object, Object, Object, Object> original) ->
+                                    Sachets.loaded(original.here().self(), ops, key, resource, original.call(decoder, ops, key, resource)));
+            done.add("loot tables replaced, changed");
+        }
+        if (drops) {
+            rgct.target("net.minecraft.world.level.storage.loot.LootTable").method("getRandomItemsRaw",
+                            "(Lnet/minecraft/world/level/storage/loot/LootContext;Ljava/util/function/Consumer;)V")
+                    .wrapMethodVoid((Object self, Object context, Object consumer, Redirect.Do3<Object, Object, Object> original) ->
+                            Sachets.rolled(self, context, consumer, c -> original.call(self, context, c)));
+            done.add("loot drops");
+        }
+        if (p.calls("modifyPools") || p.names("loot/v3/FabricLootTableBuilder")) {
+            // Fabric's @Mutable: modifyPools replaces the builder's pools
+            rgct.target("net.minecraft.world.level.storage.loot.LootTable$Builder").sesame(Rgct.Sesame.MUTABLE, "pools");
         }
     }
 

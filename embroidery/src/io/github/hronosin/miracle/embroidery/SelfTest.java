@@ -280,6 +280,9 @@ final class SelfTest {
             check("permissions and attachments: tested (" + (e.getCause() == null ? e : e.getCause()) + ")", false);
         }
         SelfTestGussets.run(SelfTest::check);
+        // entity events, loot tables, entity tracking (for Architectury, group C)
+        SelfTestQuilting.run(SelfTest::check);
+        SelfTestPleats.run(SelfTest::check);
         wholeModules();
         fabricApi();
         witness();
@@ -2109,7 +2112,8 @@ final class SelfTest {
     private static final Set<String> WHOLE = Set.of("fabric-lifecycle-events-v1", "fabric-events-interaction-v0",
             "fabric-api-lookup-api-v1", "fabric-transfer-api-v1", "fabric-message-api-v1",
             "fabric-rendering-fluids-v1", "fabric-item-api-v1", "fabric-convention-tags-v2", "fabric-screen-api-v1",
-            "fabric-permission-api-v1", "fabric-data-attachment-api-v1", "fabric-creative-tab-api-v1", "fabric-menu-api-v1");
+            "fabric-permission-api-v1", "fabric-data-attachment-api-v1", "fabric-creative-tab-api-v1", "fabric-menu-api-v1",
+            "fabric-loot-api-v3");
 
     /** Public classes, or members, of ours under Fabric's api packages that Fabric API doesn't have, and why. */
     private static final Map<String, String> NOT_FABRICS = Map.of(

@@ -188,13 +188,89 @@ public final class Reloads implements ResourceLoader {
         list.addAll(ordered);
     }
 
-    /** The server's data listeners, with the mods' in order. */
+    /** The registries and features of the server reload being set up on this thread (Fabric's SetupMarkerResourceReloader's). */
+    private static final ThreadLocal<Object[]> RELOADING = new ThreadLocal<>();
+
+    /** A server reload is being set up on this thread: its registries (with their tags) and features kept for its listeners. */
+    static void serverReloading(Object loadResult, Object features) {
+        stash(((net.minecraft.server.ReloadableServerRegistries.LoadResult) loadResult).lookupWithUpdatedTags(),
+                (net.minecraft.world.flag.FeatureFlagSet) features);
+    }
+
+    static void stash(net.minecraft.core.HolderLookup.Provider registries, net.minecraft.world.flag.FeatureFlagSet features) {
+        RELOADING.set(new Object[] {registries, features});
+    }
+
+    /**
+     * The server's data listeners, with the mods' in order; first, one that puts the reload's
+     * registries and features into its shared state ({@code ResourceLoader.REGISTRY_LOOKUP_KEY},
+     * {@code FEATURE_FLAG_SET_KEY}), as Fabric's marker does.
+     */
     @SuppressWarnings("unchecked")
     static Object serverListeners(Object list) {
+        Object[] reloading = RELOADING.get();
+        RELOADING.remove();
         if (SERVER.listeners.isEmpty()) {
             return list;
         }
-        return SERVER.order((List<PreparableReloadListener>) list);
+        List<PreparableReloadListener> ordered = new ArrayList<>(SERVER.order((List<PreparableReloadListener>) list));
+        if (reloading != null) {
+            ordered.addFirst(new Marker((net.minecraft.core.HolderLookup.Provider) reloading[0], (net.minecraft.world.flag.FeatureFlagSet) reloading[1]));
+        }
+        return ordered;
+    }
+
+    /** What sets a server reload's shared state up for the listeners after it; reloads nothing itself. */
+    private record Marker(net.minecraft.core.HolderLookup.Provider registries, net.minecraft.world.flag.FeatureFlagSet features)
+            implements PreparableReloadListener {
+        @Override
+        public void prepareSharedState(SharedState state) {
+            state.set(ResourceLoader.REGISTRY_LOOKUP_KEY, registries);
+            state.set(ResourceLoader.FEATURE_FLAG_SET_KEY, features);
+        }
+
+        @Override
+        public java.util.concurrent.CompletableFuture<Void> reload(SharedState state, java.util.concurrent.Executor prepare,
+                                                                  PreparationBarrier barrier, java.util.concurrent.Executor apply) {
+            return barrier.wait(null);
+        }
+    }
+
+    private static final Map<PackType, net.fabricmc.fabric.api.resource.ResourceManagerHelper> HELPERS = new java.util.EnumMap<>(PackType.class);
+
+    /** Fabric's resource loader v0 helper for {@code type}: each call goes to v1's loader, as in Fabric's ResourceManagerHelperImpl. */
+    public static synchronized net.fabricmc.fabric.api.resource.ResourceManagerHelper helper(PackType type) {
+        return HELPERS.computeIfAbsent(type, Helper::new);
+    }
+
+    /** Fabric's ResourceManagerHelperImpl. */
+    private static final class Helper implements net.fabricmc.fabric.api.resource.ResourceManagerHelper {
+        private final ResourceLoader loader;
+
+        Helper(PackType type) {
+            this.loader = ResourceLoader.get(type);
+        }
+
+        @Override
+        public void registerReloadListener(net.fabricmc.fabric.api.resource.IdentifiableResourceReloadListener listener) {
+            loader.registerReloadListener(listener.getFabricId(), listener);
+            listener.getFabricDependencies().forEach(dependency -> loader.addListenerOrdering(dependency, listener.getFabricId()));
+        }
+
+        @Override
+        public void registerReloadListener(Identifier identifier,
+                                           java.util.function.Function<net.minecraft.core.HolderLookup.Provider,
+                                                   net.fabricmc.fabric.api.resource.IdentifiableResourceReloadListener> factory) {
+            java.util.Objects.requireNonNull(factory);
+            loader.registerReloadListener(identifier, new PreparableReloadListener() {
+                @Override
+                public java.util.concurrent.CompletableFuture<Void> reload(SharedState state, java.util.concurrent.Executor prepare,
+                                                                          PreparationBarrier barrier, java.util.concurrent.Executor apply) {
+                    net.minecraft.core.HolderLookup.Provider registries = state.get(ResourceLoader.REGISTRY_LOOKUP_KEY);
+                    return factory.apply(registries).reload(state, prepare, barrier, apply);
+                }
+            });
+        }
     }
 
     /**
